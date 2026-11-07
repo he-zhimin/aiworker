@@ -1,0 +1,14 @@
+<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#0a1a3a;display:flex;gap:10px;padding:10px}
+.stage{background:#1e40af;width:384px;height:538px}pre{color:#ffb4b4;font:12px monospace;max-width:820px;white-space:pre-wrap}</style></head><body>
+<div class="stage" id="a"></div><div class="stage" id="b"></div><pre id="log"></pre>
+<script type="module">
+import { createDigitalEmployeeScene } from '/src/components/brand/digitalEmployeeScene.ts'
+const log = (m) => { document.getElementById('log').textContent += m + '\n' }
+addEventListener('error', (e) => log('window.onerror: ' + e.message))
+addEventListener('unhandledrejection', (e) => log('unhandled: ' + (e.reason && e.reason.message || e.reason)))
+try {
+  createDigitalEmployeeScene(document.getElementById('a'), { reducedMotion: false, modelUrl: '/models/bw-rigged.glb', onError: (e) => log('A onError: ' + (e && e.message || e)) })
+  createDigitalEmployeeScene(document.getElementById('b'), { reducedMotion: true, modelUrl: '/models/bw-tpose.glb', onError: (e) => log('B onError: ' + (e && e.message || e)) })
+  log('scenes created')
+} catch (e) { log('create threw: ' + e.message) }
+</script></body></html>

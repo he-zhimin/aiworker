@@ -1,0 +1,74 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8" /><style>body{margin:0;background:#1e40af;display:flex;gap:8px;padding:8px}canvas{display:block;outline:1px solid #0a1a3a}</style></head>
+<body>
+<script type="module">
+import * as THREE from '/node_modules/three/build/three.module.js'
+import { GLTFLoader } from '/node_modules/three/examples/jsm/loaders/GLTFLoader.js'
+import { RoomEnvironment } from '/node_modules/three/examples/jsm/environments/RoomEnvironment.js'
+
+const W = 450, H = 360
+const pmrem = new THREE.PMREMGenerator(new THREE.WebGLRenderer())
+const envRT = pmrem.fromScene(new RoomEnvironment(), 0.02)
+
+const VARIANTS = [
+  { label: 'neutral', morphs: {} },
+  { label: 'eyeBlink L+R = 1', morphs: { eyeBlinkLeft: 1, eyeBlinkRight: 1 } },
+  { label: 'eyesClosed = 1', morphs: { eyesClosed: 1 } },
+]
+
+new GLTFLoader().load('/models/digital-employee.glb', (gltf) => {
+  // 一次加载，三个变体各自克隆
+  for (const v of VARIANTS) {
+    const model = gltf.scene.clone(true)
+    for (const n of ['LeftHand', 'RightHand']) {
+      const b = model.getObjectByName(n); if (b) b.scale.setScalar(0)
+    }
+    const applied = []
+    model.traverse((o) => {
+      if (!o.isMesh || !o.morphTargetDictionary || !o.morphTargetInfluences) return
+      for (const [name, val] of Object.entries(v.morphs)) {
+        const idx = o.morphTargetDictionary[name]
+        if (idx === undefined) { applied.push(name + ':MISSING'); continue }
+        o.morphTargetInfluences[idx] = val
+        applied.push(`${name}#${idx}`)
+      }
+    })
+
+    model.updateWorldMatrix(true, true)
+    const box = new THREE.Box3().setFromObject(model)
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true })
+    renderer.setSize(W, H); renderer.setPixelRatio(1)
+    renderer.outputColorSpace = THREE.SRGBColorSpace
+    renderer.toneMapping = THREE.NeutralToneMapping
+    document.body.appendChild(renderer.domElement)
+
+    const scene = new THREE.Scene()
+    scene.environment = envRT.texture
+    scene.environmentIntensity = 0.5
+    scene.add(new THREE.HemisphereLight(0xcfe2ff, 0x14224a, 0.18))
+    const key = new THREE.DirectionalLight(0xfff0dd, 1.1); key.position.set(-1.6, 2.4, 2.6)
+    const rim = new THREE.DirectionalLight(0x8ab6ff, 1.4); rim.position.set(-1.4, 2.0, -2.6)
+    const fill = new THREE.DirectionalLight(0xcfe0ff, 0.35); fill.position.set(2.4, 1, 1.8)
+    scene.add(key, rim, fill, model)
+
+    // 头部特写：包围盒顶部往下 20% 处为眼高
+    const height = box.max.y - box.min.y
+    const eyeY = box.max.y - height * 0.20
+    const cam = new THREE.PerspectiveCamera(18, W / H, 0.01, 50)
+    cam.position.set(0, eyeY, 0.75)
+    cam.lookAt(0, eyeY, 0)
+    renderer.render(scene, cam)
+
+    renderer.domElement.title = v.label
+    const cap = document.createElement('div')
+    cap.textContent = v.label + (applied.length ? ' [' + applied.join(',') + ']' : '')
+    cap.style.cssText = 'position:absolute;font:12px monospace;color:#cfe2ff;background:#0a1a3a;padding:2px 4px'
+    document.body.appendChild(cap)
+  }
+  document.title = 'BLINK READY'
+}, undefined, (e) => { document.title = 'LOAD FAIL ' + e })
+</script>
+</body>
+</html>

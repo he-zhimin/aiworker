@@ -1,0 +1,81 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8" /><style>body{margin:0;background:#1e40af;display:flex;gap:8px;padding:8px}canvas{display:block}figcaption{position:absolute;font:12px monospace;color:#cfe2ff;background:#0a1a3a;padding:2px 5px}</style></head>
+<body>
+<script type="module">
+import * as THREE from '/node_modules/three/build/three.module.js'
+import { GLTFLoader } from '/node_modules/three/examples/jsm/loaders/GLTFLoader.js'
+import { RoomEnvironment } from '/node_modules/three/examples/jsm/environments/RoomEnvironment.js'
+
+const W = 380, H = 330
+const pmrem = new THREE.PMREMGenerator(new THREE.WebGLRenderer())
+const envRT = pmrem.fromScene(new RoomEnvironment(), 0.02)
+
+// 用显式 dt 推进 mixer，结果与 rAF/虚拟时间无关，可复现
+const VARIANTS = [
+  { label: 'no animation', animT: null, blink: 0 },
+  { label: 'idle_eyes @0.5s', animT: 0.5, blink: 0 },
+  { label: 'idle_eyes @3.0s', animT: 3.0, blink: 0 },
+  { label: 'idle_eyes @8.0s', animT: 8.0, blink: 0 },
+]
+
+new GLTFLoader().load('/models/digital-employee.glb', (gltf) => {
+  const eyeIdle = gltf.animations.find((c) => /idle_eyes/i.test(c.name))
+  for (const v of VARIANTS) {
+    const model = gltf.scene.clone(true)
+    for (const n of ['LeftHand', 'RightHand']) {
+      const b = model.getObjectByName(n); if (b) b.scale.setScalar(0)
+    }
+
+    if (v.animT !== null && eyeIdle) {
+      const mixer = new THREE.AnimationMixer(model)
+      mixer.clipAction(eyeIdle).play()
+      const step = 1 / 60
+      for (let t = 0; t < v.animT; t += step) mixer.update(step)
+    }
+
+    // 记录眼骨相对静止姿态的旋转量
+    let eyeInfo = ''
+    for (const n of ['LeftEye', 'RightEye']) {
+      const b = model.getObjectByName(n)
+      if (b) eyeInfo += ` ${n}:q(${b.quaternion.x.toFixed(2)},${b.quaternion.y.toFixed(2)},${b.quaternion.z.toFixed(2)},${b.quaternion.w.toFixed(2)})`
+    }
+
+    model.updateWorldMatrix(true, true)
+    const box = new THREE.Box3().setFromObject(model)
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true })
+    renderer.setSize(W, H); renderer.setPixelRatio(1)
+    renderer.outputColorSpace = THREE.SRGBColorSpace
+    renderer.toneMapping = THREE.NeutralToneMapping
+    const wrap = document.createElement('figure')
+    wrap.style.cssText = 'position:relative;margin:0'
+    wrap.appendChild(renderer.domElement)
+    const cap = document.createElement('figcaption')
+    cap.textContent = v.label
+    wrap.appendChild(cap)
+    document.body.appendChild(wrap)
+
+    const scene = new THREE.Scene()
+    scene.environment = envRT.texture
+    scene.environmentIntensity = 0.5
+    scene.add(new THREE.HemisphereLight(0xcfe2ff, 0x14224a, 0.18))
+    const key = new THREE.DirectionalLight(0xfff0dd, 1.1); key.position.set(-1.6, 2.4, 2.6)
+    const rim = new THREE.DirectionalLight(0x8ab6ff, 2.1); rim.position.set(-1.4, 2.0, -2.6)
+    const fill = new THREE.DirectionalLight(0xcfe0ff, 0.35); fill.position.set(2.4, 1, 1.8)
+    scene.add(key, rim, fill, model)
+
+    const height = box.max.y - box.min.y
+    const eyeY = box.max.y - height * 0.20
+    const cam = new THREE.PerspectiveCamera(18, W / H, 0.01, 50)
+    cam.position.set(0, eyeY, 0.75)
+    cam.lookAt(0, eyeY, 0)
+    renderer.render(scene, cam)
+
+    cap.textContent = v.label + eyeInfo
+  }
+  document.title = 'EYES READY'
+}, undefined, (e) => { document.title = 'FAIL ' + e })
+</script>
+</body>
+</html>

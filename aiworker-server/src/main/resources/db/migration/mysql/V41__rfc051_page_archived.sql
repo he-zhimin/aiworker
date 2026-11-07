@@ -1,0 +1,4 @@
+-- V41: RFC-051 PR-7 — soft-archive flag.
+SET @c := (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'aiworker_wiki_page' AND COLUMN_NAME = 'archived');
+SET @s := IF(@c = 0, 'ALTER TABLE aiworker_wiki_page ADD COLUMN archived TINYINT NOT NULL DEFAULT 0', 'SELECT 1');
+PREPARE stmt FROM @s; EXECUTE stmt; DEALLOCATE PREPARE stmt;

@@ -1,0 +1,1266 @@
+@import "tailwindcss";
+
+/* ================================================================
+   CSS Variables — Light / Dark theme
+   ================================================================ */
+:root {
+  /* font system */
+  --mc-font-body: 'Inter', 'Avenir Next', 'SF Pro Display', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --mc-font-mono: 'JetBrains Mono', 'Fira Code', 'SF Mono', Consolas, monospace;
+
+  /* type scale */
+  --mc-text-xs: 11px;
+  --mc-text-sm: 13px;
+  --mc-text-base: 15px;
+  --mc-text-lg: 18px;
+  --mc-text-xl: 24px;
+  --mc-text-2xl: 32px;
+  --mc-leading-tight: 1.25;
+  --mc-leading-normal: 1.5;
+  --mc-leading-relaxed: 1.75;
+
+  /* radius system — 参考 AICoding/frontend 的收敛阶梯 8/10/12/14 */
+  --mc-radius-sm: 8px;
+  --mc-radius-md: 10px;
+  --mc-radius-lg: 12px;
+  --mc-radius-xl: 14px;
+  --mc-radius-full: 999px;
+
+  /* brand — 字节中台青蓝系 #3370ff */
+  --mc-primary: #3370ff;
+  --mc-primary-light: #adc6ff;
+  --mc-primary-hover: #285ce0;
+  --mc-primary-bg: #eef4ff;
+  --mc-accent: #165dff;
+  --mc-accent-soft: #e8f0fe;
+
+  /* surfaces — 冷白浅灰底色 */
+  --mc-bg: #f5f7fa;
+  --mc-bg-elevated: #ffffff;
+  /* 扁平卡片表面（参考项目 .page-card / .glass-panel）。
+     刻意与 --mc-surface-overlay / --mc-panel-* 区分：后者是 9 个文件里
+     backdrop-filter 面板的承重件，必须保持半透明。 */
+  --mc-card-bg: #ffffff;
+  --mc-card-border: #e6e9f0;
+  --mc-bg-sunken: #eff1f4;
+  --mc-bg-muted: #f2f4f7;
+  --mc-bg-hover: #eef0f4;
+  --mc-surface-strong: #f9fafb;
+  --mc-surface-overlay: rgba(255, 255, 255, 0.78);
+  --mc-panel-top: rgba(255, 255, 255, 0.96);
+  --mc-panel-bottom: rgba(247, 248, 250, 0.95);
+  --mc-panel-raised: rgba(255, 255, 255, 0.9);
+
+  /* borders */
+  --mc-border: #e6e9f0;
+  --mc-border-light: #eef1f6;
+  --mc-border-strong: #d5dae5;
+
+  /* text — 三级灰度 */
+  --mc-text-primary: #1f2937;
+  --mc-text-secondary: #6b7280;
+  --mc-text-tertiary: #9ca3af;
+  --mc-text-inverse: #ffffff;
+
+  /* shadows — 多层柔性（参考项目 card-shadow / card-shadow-hover），
+     中性冷灰 rgba(16,24,40) 比纯黑更耐看；暗色版见 html.dark（必须更强）
+     soft   = 静态卡片
+     medium = 悬浮态 / 抬升面板
+     strong = 模态框 / 抽屉 */
+  --mc-shadow-soft: 0 1px 2px rgba(16, 24, 40, 0.04), 0 6px 22px rgba(16, 24, 40, 0.06);
+  --mc-shadow-medium: 0 2px 6px rgba(16, 24, 40, 0.06), 0 12px 32px rgba(16, 24, 40, 0.10);
+  --mc-shadow-strong: 0 4px 12px rgba(16, 24, 40, 0.08), 0 20px 48px rgba(16, 24, 40, 0.14);
+  --mc-glow: radial-gradient(circle at top, rgba(51, 112, 255, 0.12), transparent 55%);
+
+  /* shell / chrome geometry — Phase 2 的 calc(100vh - var(--mc-viewport-chrome))
+     依赖这三个值，改这里就能让所有满高容器跟随顶栏显隐 */
+  --mc-header-h: 60px;
+  --mc-main-pad-y: 14px;
+  --mc-viewport-chrome: calc(var(--mc-main-pad-y) * 2 + var(--mc-header-h));
+
+  /* sidebar */
+  --mc-sidebar-bg: #ffffff;
+  --mc-sidebar-border: #eef1f6;
+  --mc-sidebar-hover: rgba(51, 112, 255, 0.08);
+  /* 扁平底色：折叠态图标栏与降级场景使用 */
+  --mc-sidebar-active: rgba(51, 112, 255, 0.14);
+  /* 展开态激活项的水平渐变两端（参考项目的 is-active 处理） */
+  --mc-sidebar-active-1: rgba(51, 112, 255, 0.14);
+  --mc-sidebar-active-2: rgba(51, 112, 255, 0.08);
+  --mc-sidebar-text: #4e5969;
+  --mc-sidebar-text-active: #3370ff;
+  --mc-sidebar-group-title: #9ca3af;
+  --mc-sidebar-logo-name: #1f2937;
+  /* 侧栏现在是实底（不再悬浮玻璃），页脚也必须不透明 */
+  --mc-sidebar-footer-bg: #ffffff;
+  --mc-sidebar-floating-bg: rgba(255, 255, 255, 0.96);
+
+  /* chat */
+  --mc-chat-bg: #f7f8fa;
+  --mc-chat-header-bg: #ffffff;
+  --mc-assistant-bubble-bg: #f1f3f7;
+  --mc-assistant-bubble-border: #eceff4;
+  --mc-assistant-bubble-color: #1f2329;
+  --mc-user-bubble-bg: #e8efff;
+  --mc-user-bubble-color: #1f2329;
+  --mc-input-bg: #ffffff;
+  --mc-input-border: #dee3ec;
+  --mc-input-text: #1f2329;
+
+  /* code blocks — light mode */
+  --mc-code-bg: #f5f6f8;
+  --mc-code-header-bg: #eef0f5;
+  --mc-code-header-border: rgba(31, 35, 41, 0.06);
+  --mc-code-lang-color: #646a73;
+  --mc-code-copy-color: #646a73;
+  --mc-code-copy-hover-bg: rgba(51, 112, 255, 0.06);
+  --mc-code-copy-hover-color: #3370ff;
+  --mc-code-text: #1f2329;
+  --mc-code-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+
+  /* inline code */
+  --mc-inline-code-bg: rgba(51, 112, 255, 0.08);
+  --mc-inline-code-color: #285ce0;
+
+  /* markdown */
+  --mc-table-header-bg: #f2f4f7;
+  --mc-table-border: #eef0f5;
+  --mc-blockquote-bg: rgba(51, 112, 255, 0.05);
+  --mc-blockquote-border: #adc6ff;
+  --mc-blockquote-color: #646a73;
+  --mc-link-color: #285ce0;
+  --mc-hr-color: #eef0f5;
+
+  /* misc */
+  --mc-tool-call-bg: #f0f4ff;
+  --mc-tool-call-border: #d0daff;
+  --mc-tool-call-color: #285ce0;
+  --mc-attachment-bg: #eef3ff;
+  --mc-attachment-border: #c9d6fe;
+  --mc-attachment-color: #285ce0;
+  --mc-thinking-bg: #f5f7fb;
+  --mc-thinking-text: #4e5969;
+  --mc-mermaid-bg: #fafbfc;
+  --mc-mermaid-border: #eef0f5;
+  --mc-code-line-number: rgba(31, 35, 41, 0.28);
+  --mc-thinking-hover: rgba(51, 112, 255, 0.06);
+  --mc-thinking-icon-bg: rgba(51, 112, 255, 0.1);
+  --mc-thinking-border: rgba(51, 112, 255, 0.2);
+  --mc-danger: #d54941;
+  --mc-danger-bg: #ffe8e7;
+  --mc-danger-border: #ffc9c6;
+  --mc-danger-hover: #c2362e;
+  --mc-success: #0daa6c;
+  --mc-warning: #ff8800;
+  --mc-warning-hover: #e67700;
+  --mc-info: #3370ff;
+
+  /* scrollbar */
+  --mc-scrollbar-thumb: #cdd3df;
+  --mc-scrollbar-thumb-hover: #8f959e;
+
+  /* workflow canvas */
+  --mc-canvas-dot: rgba(0, 0, 0, 0.12);
+  --mc-edge: #cdd3df;
+  --mc-edge-strong: #8f959e;
+
+  /* Element Plus light override — 同步为字节蓝 #3370ff。
+     light-N 按 Element Plus 的混色规则由主色与白色按 N*10% 混合推导；
+     暗色版必须以 #4d94ff 为基向上变亮，见下方 html.dark 块。 */
+  --el-color-primary: #3370ff;
+  --el-color-primary-light-3: #709bff;
+  --el-color-primary-light-5: #99b8ff;
+  --el-color-primary-light-7: #c2d4ff;
+  --el-color-primary-light-8: #d6e2ff;
+  --el-color-primary-light-9: #ebf1ff;
+  --el-color-primary-dark-2: #295acc;
+
+  --el-border-radius-base: 8px;
+  --el-border-radius-small: 6px;
+  --el-border-radius-round: 20px;
+
+  --el-border-color: #e6e9f0;
+  --el-border-color-light: #eef1f6;
+  --el-border-color-lighter: #f3f5f9;
+  --el-border-color-extra-light: #f7f9fc;
+
+  --el-fill-color-blank: #ffffff;
+  --el-fill-color-light: #f4f6fb;
+  --el-fill-color-lighter: #f8fafc;
+  --el-fill-color-extra-light: #fbfcfe;
+
+  --el-text-color-primary: #1f2937;
+  --el-text-color-regular: #374151;
+  --el-text-color-secondary: #6b7280;
+  --el-text-color-placeholder: #9ca3af;
+
+  --el-bg-color: #ffffff;
+  --el-bg-color-overlay: #ffffff;
+  --el-bg-color-page: #f5f7fa;
+
+  --el-font-family: var(--mc-font-body);
+  --el-box-shadow-light: var(--mc-shadow-soft);
+
+  color-scheme: light;
+}
+
+/* 顶栏在小屏隐藏（见 MainLayout 的 768px 块），满高容器要跟着少减 60px。
+   用变量覆写而不是在每个文件里写媒体查询，Phase 2 的清扫才能跨断点保持正确。 */
+@media (max-width: 768px) {
+  :root {
+    --mc-viewport-chrome: 28px;
+  }
+}
+@media (max-width: 480px) {
+  :root {
+    --mc-viewport-chrome: 16px;
+  }
+}
+
+html.dark {
+  /* brand — 字节蓝暗色版 */
+  --mc-primary: #4d94ff;
+  --mc-primary-light: #3370ff;
+  --mc-primary-hover: #5d9fff;
+  --mc-primary-bg: rgba(51, 112, 255, 0.15);
+  --mc-accent: #165dff;
+  --mc-accent-soft: rgba(51, 112, 255, 0.12);
+
+  /* surfaces — 深蓝灰底色 */
+  --mc-bg: #0d1117;
+  --mc-bg-elevated: #161b22;
+  --mc-card-bg: #161b22;
+  --mc-card-border: #21262d;
+  --mc-bg-sunken: #1c2129;
+  --mc-bg-muted: #13171d;
+  --mc-bg-hover: #1c2129;
+  --mc-surface-strong: #1a1f27;
+  --mc-surface-overlay: rgba(22, 27, 34, 0.85);
+  --mc-panel-top: rgba(22, 27, 34, 0.98);
+  --mc-panel-bottom: rgba(13, 17, 23, 0.96);
+  --mc-panel-raised: rgba(28, 33, 41, 0.92);
+
+  /* borders */
+  --mc-border: #2d333b;
+  --mc-border-light: #21262d;
+  --mc-border-strong: #3d444d;
+
+  /* text */
+  --mc-text-primary: #ecf0f6;
+  --mc-text-secondary: #b0b8c1;
+  --mc-text-tertiary: #6e7681;
+  --mc-text-inverse: #0d1117;
+
+  /* shadows — 暗色下必须更强：亮色那套 4% 的中性黑影在 #0d1117 上完全不可见，
+     所以这里换成纯黑且提高不透明度，而不是沿用同一配方 */
+  --mc-shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.40), 0 6px 22px rgba(0, 0, 0, 0.34);
+  --mc-shadow-medium: 0 2px 6px rgba(0, 0, 0, 0.45), 0 12px 32px rgba(0, 0, 0, 0.42);
+  --mc-shadow-strong: 0 4px 12px rgba(0, 0, 0, 0.50), 0 20px 48px rgba(0, 0, 0, 0.55);
+  --mc-glow: radial-gradient(circle at top, rgba(77, 148, 255, 0.1), transparent 55%);
+
+  /* sidebar */
+  --mc-sidebar-bg: #0d1117;
+  --mc-sidebar-border: #21262d;
+  --mc-sidebar-hover: rgba(77, 148, 255, 0.12);
+  --mc-sidebar-active: rgba(77, 148, 255, 0.18);
+  --mc-sidebar-active-1: rgba(77, 148, 255, 0.18);
+  --mc-sidebar-active-2: rgba(77, 148, 255, 0.10);
+  --mc-sidebar-text: #b0b8c1;
+  --mc-sidebar-text-active: #4d94ff;
+  --mc-sidebar-group-title: #6e7681;
+  --mc-sidebar-logo-name: #ecf0f6;
+  --mc-sidebar-footer-bg: #0d1117;
+  --mc-sidebar-floating-bg: rgba(22, 27, 34, 0.96);
+
+  /* chat */
+  --mc-chat-bg: #0d1117;
+  --mc-chat-header-bg: #161b22;
+  --mc-assistant-bubble-bg: #1b212b;
+  --mc-assistant-bubble-border: #262d38;
+  --mc-assistant-bubble-color: #ecf0f6;
+  --mc-user-bubble-bg: #223052;
+  --mc-user-bubble-color: #e8f0ff;
+  --mc-input-bg: #0d1117;
+  --mc-input-border: #2d333b;
+  --mc-input-text: #ecf0f6;
+
+  /* code blocks — dark mode */
+  --mc-code-bg: #111519;
+  --mc-code-header-bg: #181c22;
+  --mc-code-header-border: rgba(255, 255, 255, 0.05);
+  --mc-code-lang-color: #6e7681;
+  --mc-code-copy-color: #6e7681;
+  --mc-code-copy-hover-bg: rgba(77, 148, 255, 0.1);
+  --mc-code-copy-hover-color: #4d94ff;
+  --mc-code-text: #c5ced6;
+  --mc-code-shadow: rgba(0, 0, 0, 0.25);
+
+  /* inline code */
+  --mc-inline-code-bg: rgba(51, 112, 255, 0.14);
+  --mc-inline-code-color: #adc6ff;
+
+  /* markdown */
+  --mc-table-header-bg: #1c2129;
+  --mc-table-border: #2d333b;
+  --mc-blockquote-bg: rgba(51, 112, 255, 0.07);
+  --mc-blockquote-border: #3370ff;
+  --mc-blockquote-color: #b0b8c1;
+  --mc-link-color: #4d94ff;
+  --mc-hr-color: #2d333b;
+
+  /* misc */
+  --mc-tool-call-bg: rgba(51, 112, 255, 0.08);
+  --mc-tool-call-border: rgba(51, 112, 255, 0.18);
+  --mc-tool-call-color: #adc6ff;
+  --mc-attachment-bg: rgba(51, 112, 255, 0.1);
+  --mc-attachment-border: rgba(51, 112, 255, 0.2);
+  --mc-attachment-color: #adc6ff;
+  --mc-thinking-bg: #161b22;
+  --mc-thinking-text: #b0b8c1;
+  --mc-mermaid-bg: #0d1117;
+  --mc-mermaid-border: #2d333b;
+  --mc-code-line-number: rgba(110, 118, 129, 0.9);
+  --mc-thinking-hover: rgba(51, 112, 255, 0.08);
+  --mc-thinking-icon-bg: rgba(51, 112, 255, 0.12);
+  --mc-thinking-border: rgba(51, 112, 255, 0.18);
+  --mc-danger: #f0625a;
+  --mc-danger-bg: rgba(240, 98, 90, 0.14);
+  --mc-danger-border: rgba(240, 98, 90, 0.35);
+  --mc-danger-hover: #d94d46;
+  --mc-success: #34c759;
+  --mc-warning: #ff9500;
+  --mc-warning-hover: #e68600;
+  --mc-info: #4d94ff;
+
+  /* scrollbar */
+  --mc-scrollbar-thumb: #3d444d;
+  --mc-scrollbar-thumb-hover: #6e7681;
+
+  /* workflow canvas */
+  --mc-canvas-dot: rgba(255, 255, 255, 0.1);
+  --mc-edge: #3d444d;
+  --mc-edge-strong: #6e7681;
+
+  color-scheme: dark;
+}
+
+/* Vue Flow theme bridge — its default stylesheet ships hard-coded
+   light colors for handles / mini-map / control buttons. Map them to
+   our theme tokens so dark mode inherits cleanly.
+
+   Each selector is bumped to (0,2,0) specificity by scoping to
+   `.workflow-canvas` because vue-flow's component CSS imports inside
+   WorkflowCanvas.vue land in the bundle AFTER main.css; equal
+   specificity would lose. */
+.workflow-canvas .vue-flow__handle {
+  background: var(--mc-edge-strong, #777);
+  border-color: var(--mc-bg-elevated, #fff);
+}
+.workflow-canvas .vue-flow__edge-path {
+  stroke: var(--mc-edge, #999);
+}
+.workflow-canvas .vue-flow__edge-text {
+  fill: var(--mc-text-secondary, #555);
+  font-size: 11px;
+}
+.workflow-canvas .vue-flow__edge-textbg {
+  fill: var(--mc-bg-elevated, #fff);
+}
+.workflow-canvas .vue-flow__background {
+  background: transparent;
+}
+.workflow-canvas .vue-flow__minimap {
+  background: var(--mc-bg-sunken, rgba(0, 0, 0, 0.04));
+  border: 1px solid var(--mc-border-light, rgba(0, 0, 0, 0.08));
+  border-radius: 6px;
+}
+.workflow-canvas .vue-flow__minimap-mask {
+  fill: var(--mc-bg-muted, rgba(0, 0, 0, 0.06));
+  stroke: var(--mc-border, transparent);
+}
+.workflow-canvas .vue-flow__controls {
+  box-shadow: var(--mc-shadow-soft, 0 2px 6px rgba(0, 0, 0, 0.1));
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--mc-bg-elevated, #ffffff);
+  border: 1px solid var(--mc-border-light, rgba(0, 0, 0, 0.08));
+}
+.workflow-canvas .vue-flow__controls-button {
+  background: var(--mc-bg-elevated, #ffffff);
+  border-bottom: 1px solid var(--mc-border-light, rgba(0, 0, 0, 0.08));
+  fill: var(--mc-text-primary, #333);
+  color: var(--mc-text-primary, #333);
+}
+.workflow-canvas .vue-flow__controls-button svg {
+  fill: currentColor;
+}
+.workflow-canvas .vue-flow__controls-button:hover {
+  background: var(--mc-bg-muted, rgba(0, 0, 0, 0.05));
+}
+/* Round the bottom button so the corner doesn't show the hardcoded grey
+   border vue-flow ships with. */
+.workflow-canvas .vue-flow__controls-button:last-child {
+  border-bottom: none;
+}
+/* Selection ring matches the brand accent in both modes. */
+.workflow-canvas .vue-flow__node.selected {
+  box-shadow: 0 0 0 2px var(--mc-primary, #4084ff);
+}
+
+/* ================================================================
+   Base resets
+   ================================================================ */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body, #app {
+  min-height: 100%;
+}
+
+body {
+  font-family: var(--mc-font-body);
+  background-color: var(--mc-bg);
+  color: var(--mc-text-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: "kern" on;
+  transition: background-color 0.2s ease, color 0.2s ease;
+  background-image:
+    radial-gradient(circle at top left, rgba(51, 112, 255, 0.04), transparent 28%),
+    radial-gradient(circle at bottom right, rgba(51, 112, 255, 0.03), transparent 26%);
+}
+
+html.dark body {
+  background-image:
+    radial-gradient(circle at top left, rgba(77, 148, 255, 0.06), transparent 28%),
+    radial-gradient(circle at bottom right, rgba(77, 148, 255, 0.04), transparent 26%);
+}
+
+/* 淡网格底纹（参考项目的 .grid-bg）：28px 蓝色细网格，向上渐隐。
+   放在 body 上而不是 MainLayout 里，因为 Login 不在 MainLayout 内，否则没有底纹。
+   z-index: -1 是必需的 —— 之前的写法是 position:fixed 且 z-index:auto，
+   会画在所有非定位内容之上（当时靠 soft-light + 1.5% 透明度才看不出来）。
+   现在用真实可见的网格，必须垫到内容之下。 */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(51, 112, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(51, 112, 255, 0.035) 1px, transparent 1px);
+  background-size: 28px 28px;
+  -webkit-mask-image: radial-gradient(ellipse 70% 42% at 50% -8%, rgba(0, 0, 0, 0.9), transparent 58%);
+          mask-image: radial-gradient(ellipse 70% 42% at 50% -8%, rgba(0, 0, 0, 0.9), transparent 58%);
+}
+
+html.dark body::before {
+  background-image:
+    linear-gradient(rgba(77, 148, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(77, 148, 255, 0.05) 1px, transparent 1px);
+}
+
+::selection {
+  background: var(--mc-primary-bg);
+  color: var(--mc-text-primary);
+}
+
+/* ================================================================
+   Scrollbar
+   ================================================================ */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--mc-scrollbar-thumb); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--mc-scrollbar-thumb-hover); }
+
+/* ================================================================
+   Markdown body (used in non-chat contexts)
+   ================================================================ */
+.markdown-body { line-height: 1.75; }
+
+/* Inline preview for tool-generated images (render_html_image / image gen).
+   Rendered by useMarkdownRenderer.link(); click opens full-size in a new tab. */
+.markdown-body .markdown-generated-image {
+  display: block;
+  max-width: min(560px, 100%);
+  max-height: 640px;
+  height: auto;
+  margin: 12px 0;
+  border-radius: 10px;
+  border: 1px solid var(--mc-code-header-border);
+  object-fit: contain;
+  cursor: zoom-in;
+}
+
+/* headings */
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3,
+.markdown-body h4,
+.markdown-body h5,
+.markdown-body h6 {
+  margin: 20px 0 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--mc-text-primary);
+}
+.markdown-body h1 { font-size: 1.5em; }
+.markdown-body h2 { font-size: 1.3em; }
+.markdown-body h3 { font-size: 1.15em; }
+.markdown-body h4 { font-size: 1em; }
+
+/* inline code */
+.markdown-body code {
+  font-family: var(--mc-font-mono);
+  font-size: 0.875rem;
+}
+.markdown-body :not(pre) > code {
+  background: var(--mc-inline-code-bg);
+  color: var(--mc-inline-code-color);
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 0.92em;
+}
+
+/* pre / code blocks */
+.markdown-body pre {
+  background: var(--mc-code-bg);
+  border-radius: 12px;
+  padding: 16px;
+  overflow-x: auto;
+  margin: 14px 0;
+}
+.markdown-body pre code,
+.markdown-body pre code.hljs {
+  background: none !important;
+  color: var(--mc-code-text);
+  padding: 0 !important;
+  border-radius: 0;
+  font-size: 0.875rem;
+  display: block;
+  overflow-x: auto;
+  line-height: 1.7;
+}
+
+/* code-block container (from useMarkdownRenderer)
+   ---------------------------------------------------------------
+   These rules live globally so they apply consistently to every
+   markdown-body context (chat bubbles, agent context preview, etc.)
+   and don't depend on the Vue scope hash. The ! markers on padding
+   and height defeat the global `.markdown-body pre` rule and any
+   stray <summary> browser defaults that previously inflated the
+   header to 400+px tall. */
+.markdown-body .code-block {
+  margin: 14px 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--mc-code-bg);
+  border: 1px solid var(--mc-code-header-border);
+}
+.markdown-body .code-block__header {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px !important;
+  margin: 0 !important;
+  /* Hard cap — earlier versions (auto / min-height: 0) were being inflated
+     by the SVG inside the copy button rendering at its UA-default 300×150
+     when DOMPurify normalised attributes. Fixed height + overflow:hidden
+     defeats that regardless of child sizing. */
+  height: 38px !important;
+  min-height: 38px !important;
+  max-height: 38px !important;
+  line-height: 1 !important;
+  font-size: 12px !important;
+  background: var(--mc-code-header-bg);
+  border-bottom: 1px solid var(--mc-code-header-border);
+  box-sizing: border-box;
+  overflow: hidden;
+}
+/* Defence in depth: pin the icon to its declared 14×14 even if the inline
+   width/height attrs get normalised away. Without this the SVG can default
+   to 300×150, which is what was inflating the header. */
+.markdown-body .code-block__header svg {
+  width: 14px !important;
+  height: 14px !important;
+  flex-shrink: 0;
+  display: inline-block;
+  vertical-align: middle;
+}
+.markdown-body .code-block__header > * {
+  flex-shrink: 0;
+  min-width: 0;
+}
+.markdown-body .code-block__lang {
+  font-size: 12px;
+  color: var(--mc-code-lang-color);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+.markdown-body .code-block__lines {
+  /* Hidden by default — only shown for collapsed details (rule below). */
+  display: none;
+}
+.markdown-body .code-block__copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: var(--mc-code-copy-color);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.markdown-body .code-block__copy:hover {
+  background: var(--mc-code-copy-hover-bg);
+  color: var(--mc-code-copy-hover-color);
+}
+/* Kill the GLOBAL .markdown-body pre padding (16px) and margin (14px) — those
+   are what created the visible "tall header" gap between summary and code. */
+.markdown-body .code-block pre {
+  margin: 0 !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+.markdown-body .code-block pre code,
+.markdown-body .code-block pre code.hljs {
+  background: transparent !important;
+  padding: 0 !important;
+  color: var(--mc-code-text);
+  display: block;
+  line-height: 1.55;
+}
+/* Line-numbered gutter via CSS counter */
+.markdown-body .code-block ol.hljs-lines {
+  counter-reset: ln;
+  padding: 12px 0;
+  margin: 0;
+  list-style: none;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+.markdown-body .code-block ol.hljs-lines > li {
+  counter-increment: ln;
+  display: block;
+  padding: 0 16px 0 4em;
+  position: relative;
+  white-space: pre;
+  min-height: 1.55em;
+  line-height: 1.55;
+}
+.markdown-body .code-block ol.hljs-lines > li::before {
+  content: counter(ln);
+  position: absolute;
+  left: 0;
+  width: 3em;
+  text-align: right;
+  color: var(--mc-code-line-number);
+  user-select: none;
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+}
+/* <details>/<summary> reset — strip browser-default marker spacing that
+   pushed the header sky-high. */
+.markdown-body details.code-block--collapsible > summary {
+  display: block;
+  list-style: none;
+  cursor: pointer;
+}
+.markdown-body details.code-block--collapsible > summary::-webkit-details-marker,
+.markdown-body details.code-block--collapsible > summary::marker {
+  display: none;
+  content: '';
+}
+/* Show the line-count badge only when the block is collapsed. */
+.markdown-body details.code-block--collapsible:not([open]) .code-block__lines {
+  display: inline-block;
+  font-size: 11px;
+  color: var(--mc-code-lang-color);
+  margin: 0 12px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--mc-code-copy-hover-bg);
+  user-select: none;
+}
+.markdown-body details.code-block--collapsible:not([open]) > pre {
+  display: none;
+}
+
+/* ECharts chart block */
+.markdown-body .echarts-block {
+  margin: 14px 0;
+  border-radius: 12px;
+  overflow: hidden;
+  min-height: 350px;
+  width: 100%;
+  background: var(--mc-bg-elevated);
+  border: 1px solid var(--mc-border-light);
+}
+.markdown-body .echarts-block.echarts-error {
+  min-height: auto;
+  padding: 16px;
+  text-align: center;
+  color: var(--mc-text-tertiary);
+  font-size: 13px;
+}
+
+/* Streaming placeholder for echarts/mermaid blocks (shown until the fenced
+   source finishes streaming, then replaced by the real chart). */
+.markdown-body .chart-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 14px 0;
+  min-height: 120px;
+  border-radius: 12px;
+  background: var(--mc-bg-elevated);
+  border: 1px solid var(--mc-border-light);
+}
+.markdown-body .chart-loading__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--mc-border, #cbd5e1);
+  animation: mc-product-pulse 1.4s ease-in-out infinite;
+}
+.markdown-body .chart-loading__dot:nth-child(2) { animation-delay: 0.2s; }
+.markdown-body .chart-loading__dot:nth-child(3) { animation-delay: 0.4s; }
+
+/* ================================================================
+   Product cards (from ```product-cards fenced blocks — shopping /
+   price-comparison results rendered as a clickable card grid)
+   ================================================================ */
+.markdown-body .product-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+.markdown-body .product-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--mc-border-light);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--mc-bg-elevated);
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+.markdown-body a.product-card:hover {
+  border-color: var(--mc-primary, #4f46e5);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.1);
+  transform: translateY(-2px);
+}
+/* The whole card is an <a>, so the global `.markdown-body a:hover` underline
+   would streak across every line of card text. Suppress it — hover feedback
+   comes from the lift/shadow and the name turning primary instead. */
+.markdown-body a.product-card,
+.markdown-body a.product-card:hover,
+.markdown-body a.product-card:hover * {
+  text-decoration: none;
+}
+.markdown-body a.product-card:hover .product-card__name {
+  color: var(--mc-primary, #d96d46);
+}
+.markdown-body .product-card__media {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  background: var(--mc-bg-subtle, #f1f5f9);
+  overflow: hidden;
+}
+.markdown-body .product-card__media img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.markdown-body .product-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px 12px;
+}
+.markdown-body .product-card__name {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--mc-text-primary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.markdown-body .product-card__price {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 2px;
+}
+.markdown-body .product-card__price-now {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--mc-danger, #e11d48);
+}
+.markdown-body .product-card__price-was {
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
+  text-decoration: line-through;
+}
+.markdown-body .product-card__meta {
+  font-size: 12px;
+  color: var(--mc-text-secondary);
+}
+.markdown-body .product-card__low {
+  font-size: 11px;
+  color: var(--mc-text-tertiary);
+}
+.markdown-body .product-card__advice {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--mc-text-secondary);
+  margin-top: 2px;
+}
+.markdown-body .product-card__buy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: var(--mc-primary, #d96d46);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background 0.15s ease;
+}
+.markdown-body a.product-card:hover .product-card__buy {
+  background: var(--mc-primary-hover, #bb4f27);
+}
+.markdown-body .product-card__buy-arrow {
+  transition: transform 0.15s ease;
+}
+.markdown-body a.product-card:hover .product-card__buy-arrow {
+  transform: translateX(3px);
+}
+/* Streaming placeholder while the product-cards JSON is still incomplete. */
+.markdown-body .product-cards--loading {
+  display: flex;
+  gap: 6px;
+  padding: 16px 4px;
+}
+.markdown-body .product-cards__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mc-border, #cbd5e1);
+  animation: mc-product-pulse 1.4s ease-in-out infinite;
+}
+.markdown-body .product-cards__dot:nth-child(2) { animation-delay: 0.2s; }
+.markdown-body .product-cards__dot:nth-child(3) { animation-delay: 0.4s; }
+@keyframes mc-product-pulse {
+  0%, 80%, 100% { opacity: 0.3; }
+  40% { opacity: 1; }
+}
+
+/* ================================================================
+   Shared page shell
+   ================================================================ */
+.mc-page-shell {
+  height: 100%;
+  overflow-y: auto;
+  padding: 16px;
+}
+
+/* 扁平白卡（参考项目的 .page-card）。21 个页面用这个类，所以这里的改动
+   是全局几何翻转的主要来源。
+   注意：这里刻意不用 backdrop-filter —— 除了与扁平语言不符，非 none 的
+   backdrop-filter 会成为 position:fixed 后代的包含块，会把全屏工作流画布
+   钉在 frame 左上角而不是视口（历史上靠 body.workflow-canvas-fullscreen
+   的降级规则绕过，现在直接从源头去掉）。 */
+.mc-page-frame {
+  position: relative;
+  border: 1px solid var(--mc-border);
+  background: var(--mc-card-bg);
+  border-radius: 14px;
+  box-shadow: var(--mc-shadow-soft);
+}
+
+.mc-page-inner {
+  position: relative;
+  /* 不要加 z-index：它会创建层叠上下文，把页面内 position:fixed 的
+     .modal-overlay 困在页面层里（被顶栏 / 移动端侧栏盖住）。 */
+  padding: 20px;
+}
+
+.mc-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 16px;
+}
+
+.mc-page-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--mc-bg-muted);
+  border: 1px solid var(--mc-border-light);
+  color: var(--mc-accent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+
+.mc-page-title {
+  font-size: 22px;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--mc-text-primary);
+  margin: 0 0 4px;
+}
+
+.mc-page-desc {
+  max-width: 680px;
+  color: var(--mc-text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.mc-surface-card {
+  border: 1px solid var(--mc-card-border);
+  background: var(--mc-card-bg);
+  border-radius: 14px;
+  box-shadow: var(--mc-shadow-soft);
+  transition: box-shadow 0.2s ease;
+}
+
+.mc-surface-card:hover {
+  box-shadow: var(--mc-shadow-medium);
+}
+
+@media (max-width: 768px) {
+  .mc-page-shell {
+    overflow-y: auto !important;
+    height: auto !important;
+    min-height: 100%;
+  }
+
+  .mc-page-frame {
+    overflow: visible !important;
+    height: auto !important;
+    min-height: auto;
+  }
+
+  .mc-page-inner {
+    height: auto !important;
+    min-height: auto;
+  }
+}
+
+@media (max-width: 900px) {
+  .mc-page-inner {
+    padding: 18px;
+  }
+
+  .mc-page-frame {
+    border-radius: 12px;
+  }
+
+  .mc-page-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .mc-surface-card {
+    border-radius: 12px;
+  }
+}
+
+@media (max-width: 480px) {
+  .mc-page-shell {
+    padding: 8px;
+  }
+
+  .mc-page-inner {
+    padding: 12px;
+  }
+
+  .mc-page-frame {
+    border-radius: 10px;
+  }
+
+  .mc-page-title {
+    font-size: 20px;
+  }
+
+  .mc-surface-card {
+    border-radius: 10px;
+  }
+
+  .mc-page-header {
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+}
+
+/* ================================================================
+   Ambient / motif utilities
+   ================================================================
+   参考项目 AICoding/frontend 的招牌元素：页卡工具条、渐变染色指标卡、
+   统一状态点、入场动画。页面用类名套用即可。
+
+   染色一律走 color-mix() 而不是写死 rgba —— 这样亮/暗两套令牌下都成立，
+   不用像以前那样每个组件再补一遍 html.dark 覆写。 */
+.page-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.page-toolbar > strong {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--mc-text-primary);
+  letter-spacing: -0.01em;
+}
+
+/* 指标卡：浅色染色底 + 同色深字 + 同色细边框，比纯灰卡更可读 */
+.stat-card {
+  color: var(--mc-primary);
+  border: 1px solid color-mix(in srgb, var(--mc-primary) 16%, transparent);
+  border-radius: 14px;
+  padding: 16px 18px;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--mc-primary) 10%, transparent) 0%,
+    color-mix(in srgb, var(--mc-primary) 4%, transparent) 100%
+  );
+  box-shadow: var(--mc-shadow-soft);
+}
+
+.stat-card.warn {
+  color: var(--mc-warning);
+  border-color: color-mix(in srgb, var(--mc-warning) 20%, transparent);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--mc-warning) 12%, transparent) 0%,
+    color-mix(in srgb, var(--mc-warning) 4%, transparent) 100%
+  );
+}
+
+.stat-card.danger {
+  color: var(--mc-danger);
+  border-color: color-mix(in srgb, var(--mc-danger) 18%, transparent);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--mc-danger) 10%, transparent) 0%,
+    color-mix(in srgb, var(--mc-danger) 4%, transparent) 100%
+  );
+}
+
+.stat-card.success {
+  color: var(--mc-success);
+  border-color: color-mix(in srgb, var(--mc-success) 18%, transparent);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--mc-success) 10%, transparent) 0%,
+    color-mix(in srgb, var(--mc-success) 4%, transparent) 100%
+  );
+}
+
+.stat-value {
+  font-size: 26px;
+  font-weight: 700;
+  margin-top: 6px;
+  letter-spacing: -0.5px;
+}
+
+.stat-label {
+  font-size: 13px;
+  color: var(--mc-text-secondary);
+}
+
+/* 统一状态点：在线/成功/告警/危险/静默 */
+.status-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mc-success);
+  flex: 0 0 auto;
+}
+.status-dot.is-danger { background: var(--mc-danger); }
+.status-dot.is-warning { background: var(--mc-warning); }
+.status-dot.is-primary { background: var(--mc-primary); }
+.status-dot.is-muted { background: var(--mc-text-tertiary); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .fade-in {
+    animation: mc-fade-in 0.32s ease both;
+  }
+}
+@keyframes mc-fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* highlight.js token colors — Atom One Light (works on the warm beige
+   light-mode code bg). Dark mode swaps to One Dark in the html.dark block
+   below so colours stay legible against the deep brown #161210. */
+.hljs-keyword, .hljs-selector-tag, .hljs-built_in, .hljs-literal { color: #a626a4; }
+.hljs-string, .hljs-attr { color: #50a14f; }
+.hljs-number { color: #c18401; }
+.hljs-comment, .hljs-quote { color: #a0a1a7; font-style: italic; }
+.hljs-function .hljs-title, .hljs-title.function_ { color: #4078f2; }
+.hljs-type, .hljs-title.class_ { color: #c18401; }
+.hljs-variable, .hljs-template-variable { color: #e45649; }
+.hljs-tag { color: #e45649; }
+.hljs-name { color: #e45649; }
+.hljs-attribute { color: #c18401; }
+.hljs-symbol, .hljs-bullet { color: #0184bc; }
+.hljs-meta { color: #4078f2; }
+.hljs-params { color: #383a42; }
+.hljs-section { color: #e45649; font-weight: bold; }
+.hljs-addition { color: #50a14f; background: rgba(80, 161, 79, 0.1); }
+.hljs-deletion { color: #e45649; background: rgba(228, 86, 73, 0.1); }
+
+/* Dark mode: One Dark token palette */
+html.dark .hljs-keyword, html.dark .hljs-selector-tag, html.dark .hljs-built_in, html.dark .hljs-literal { color: #c678dd; }
+html.dark .hljs-string, html.dark .hljs-attr { color: #98c379; }
+html.dark .hljs-number { color: #d19a66; }
+html.dark .hljs-comment, html.dark .hljs-quote { color: #5c6370; font-style: italic; }
+html.dark .hljs-function .hljs-title, html.dark .hljs-title.function_ { color: #61afef; }
+html.dark .hljs-type, html.dark .hljs-title.class_ { color: #e5c07b; }
+html.dark .hljs-variable, html.dark .hljs-template-variable { color: #e06c75; }
+html.dark .hljs-tag { color: #e06c75; }
+html.dark .hljs-name { color: #e06c75; }
+html.dark .hljs-attribute { color: #d19a66; }
+html.dark .hljs-symbol, html.dark .hljs-bullet { color: #56b6c2; }
+html.dark .hljs-meta { color: #61afef; }
+html.dark .hljs-params { color: #abb2bf; }
+html.dark .hljs-section { color: #e06c75; font-weight: bold; }
+html.dark .hljs-addition { color: #98c379; background: rgba(152, 195, 121, 0.1); }
+html.dark .hljs-deletion { color: #e06c75; background: rgba(224, 108, 117, 0.1); }
+
+.markdown-body p { margin: 8px 0; }
+.markdown-body ul, .markdown-body ol { padding-left: 1.5rem; margin: 8px 0; }
+.markdown-body table {
+  border-collapse: collapse;
+  /* display:block + overflow-x:auto turns a wide table into its own horizontal
+     scroll region instead of overflowing the message bubble and getting clipped
+     by the list's overflow-x:hidden. Narrow tables still stretch to full width. */
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 12px 0;
+}
+.markdown-body th, .markdown-body td { border: 1px solid var(--mc-table-border); padding: 8px 12px; text-align: left; }
+.markdown-body th { background: var(--mc-table-header-bg); font-weight: 600; }
+.markdown-body blockquote {
+  border-left: 4px solid var(--mc-blockquote-border);
+  margin: 12px 0;
+  padding: 8px 16px;
+  color: var(--mc-blockquote-color);
+  background: var(--mc-blockquote-bg);
+  border-radius: 0 8px 8px 0;
+}
+.markdown-body blockquote p { margin: 4px 0; }
+.markdown-body hr { border: none; border-top: 1px solid var(--mc-hr-color); margin: 16px 0; }
+.markdown-body del { color: var(--mc-text-tertiary); }
+.markdown-body a { color: var(--mc-link-color); text-decoration: none; }
+.markdown-body a:hover { text-decoration: underline; }
+.markdown-body img { max-width: 100%; border-radius: 8px; }
+
+/* ================================================================
+   Element Plus dark mode override
+   ================================================================ */
+html.dark {
+  --el-bg-color: #161b22;
+  --el-bg-color-overlay: #1c2129;
+  --el-bg-color-page: #0d1117;
+  --el-text-color-primary: #ecf0f6;
+  --el-text-color-regular: #b0b8c1;
+  --el-text-color-secondary: #8f959e;
+  --el-text-color-placeholder: #646a73;
+  --el-border-color: #2d333b;
+  --el-border-color-light: #21262d;
+  --el-border-color-lighter: #1a1e24;
+  --el-fill-color-blank: #161b22;
+  --el-fill-color: #1c2129;
+  --el-fill-color-light: #1a1f27;
+  --el-fill-color-lighter: #161b22;
+  /* 暗色主色阶以 #4d94ff 为基向上变亮：Element Plus 在暗底上用 light-N
+     表示 hover / 禁用等更浅的层次，混向黑色会得到相反的效果 */
+  --el-color-primary: #4d94ff;
+  --el-color-primary-light-3: #82b4ff;
+  --el-color-primary-light-5: #a6caff;
+  --el-color-primary-light-7: #cadfff;
+  --el-color-primary-light-8: #dbeaff;
+  --el-color-primary-light-9: #edf4ff;
+  --el-color-primary-dark-2: #3e76cc;
+  --el-box-shadow-light: var(--mc-shadow-soft);
+  --el-mask-color: rgba(0, 0, 0, 0.65);
+}
+
+/* ================================================================
+   Element Plus component skin
+   ================================================================
+   圆角/边框/表头等对齐参考项目的扁平白卡语言。这些规则必须写在
+   element-plus/dist/index.css 之后（main.css 在 main.ts 里后导入），
+   且要保持低特指度以便页面可以覆盖。 */
+.el-card {
+  --el-card-bg-color: var(--mc-card-bg);
+  --el-card-border-color: var(--mc-card-border);
+  border-radius: 14px;
+}
+
+.el-dialog {
+  border-radius: 16px;
+  box-shadow: 0 12px 48px rgba(16, 24, 40, 0.16);
+}
+html.dark .el-dialog {
+  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.6);
+}
+
+.el-table {
+  --el-table-header-bg-color: #f8fafc;
+  --el-table-border-color: #eef1f6;
+  --el-table-row-hover-bg-color: #f4f7ff;
+  border-radius: 12px;
+  overflow: hidden;
+}
+html.dark .el-table {
+  --el-table-header-bg-color: #1a1f27;
+  --el-table-border-color: #21262d;
+  --el-table-row-hover-bg-color: #1c2129;
+}
+
+.el-button {
+  border-radius: 8px;
+  font-weight: 500;
+}
+
+.el-tabs__active-bar {
+  background-color: var(--mc-primary);
+}
+
+.el-pagination.is-background .el-pager li.is-active {
+  background-color: var(--mc-primary);
+}

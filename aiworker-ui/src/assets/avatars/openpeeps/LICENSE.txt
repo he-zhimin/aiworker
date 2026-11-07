@@ -1,0 +1,8 @@
+Open Peeps — Bust illustrations
+Author: Pablo Stanley (https://www.openpeeps.com/)
+License: CC0 1.0 Universal (Public Domain Dedication)
+License URL: https://creativecommons.org/publicdomain/zero/1.0/
+Downloaded: 2026-11-03
+
+Files in this directory are unmodified SVG bust assets from the Open Peeps
+library and may be used commercially and personally without attribution.

@@ -1,0 +1,702 @@
+package com.aiworker.team.service;
+
+import cn.hutool.json.JSONArray;
+import cn.hutool.json.JSONObject;
+import cn.hutool.json.JSONUtil;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import com.aiworker.team.model.AgentTeamEntity;
+import com.aiworker.team.model.TeamTaskCommentEntity;
+import com.aiworker.team.model.TeamTaskCreateCommand;
+import com.aiworker.team.model.TeamTaskEntity;
+import com.aiworker.team.model.TeamTaskStatus;
+import com.aiworker.team.model.TeamTaskEventEntity;
+import com.aiworker.team.repository.TeamTaskCommentMapper;
+import com.aiworker.team.repository.TeamTaskEventMapper;
+import com.aiworker.team.repository.TeamTaskMapper;
+
+import java.net.URI;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * Shared task board service. All status transitions are guarded conditional
+ * updates (state checked in the WHERE clause, success judged by affected-row
+ * count), so concurrent agents cannot double-claim or double-complete a task —
+ * the database is the arbiter, no in-process locking involved.
+ *
+ * @author aiworker Team
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class TeamTaskService {
+
+    /** Execution lease length; renewed by the runner while the member works. */
+    static final int LOCK_MINUTES = 60;
+
+    /** Dispatch attempts before the circuit breaker auto-fails the task. */
+    static final int MAX_DISPATCHES = 3;
+
+    public static final String AUTHOR_AGENT = "agent";
+    public static final String AUTHOR_USER = "user";
+    public static final String AUTHOR_SYSTEM = "system";
+
+    public static final String COMMENT_NOTE = "note";
+    public static final String COMMENT_BLOCKER = "blocker";
+
+    private final TeamTaskMapper taskMapper;
+    private final TeamTaskCommentMapper commentMapper;
+    private final TeamTaskEventMapper eventMapper;
+    private final TeamService teamService;
+
+    // ==================== creation ====================
+
+    @Transactional
+    public TeamTaskEntity createTask(TeamTaskCreateCommand cmd) {
+        AgentTeamEntity team = teamService.getTeam(cmd.getTeamId());
+        if (team == null || !TeamService.STATUS_ACTIVE.equals(team.getStatus())) {
+            throw new IllegalArgumentException("team not found or not active: " + cmd.getTeamId());
+        }
+        if (cmd.getSubject() == null || cmd.getSubject().isBlank()) {
+            throw new IllegalArgumentException("subject is required");
+        }
+        Long assignee = cmd.getAssigneeAgentId();
+        if (assignee == null) {
+            throw new IllegalArgumentException(
+                    "assignee is required — specify which team member should handle this task");
+        }
+        if (assignee.equals(team.getLeadAgentId())) {
+            throw new IllegalArgumentException(
+                    "cannot assign a task to the team lead; the lead orchestrates, members execute");
+        }
+        if (!teamService.isMember(cmd.getTeamId(), assignee)) {
+            throw new IllegalArgumentException("assignee " + assignee + " is not a member of this team");
+        }
+
+        // Dependency edges can only reference pre-existing tasks and blockedBy is
+        // immutable after creation, so the dependency graph is acyclic by
+        // construction — adding an edit path for blockedBy would break this
+        // invariant and require real cycle detection.
+        List<Long> blockers = cmd.getBlockedBy() == null ? List.of() : cmd.getBlockedBy();
+        for (Long blockerId : blockers) {
+            TeamTaskEntity blocker = taskMapper.selectById(blockerId);
+            if (blocker == null || !blocker.getTeamId().equals(cmd.getTeamId())) {
+                throw new IllegalArgumentException("blocking task not found in this team: " + blockerId);
+            }
+            if (TeamTaskStatus.isTerminal(blocker.getStatus())) {
+                throw new IllegalArgumentException("blocking task " + blockerId
+                        + " is already " + blocker.getStatus()
+                        + "; pass its result in the description instead of blocking on it");
+            }
+        }
+
+        TeamTaskEntity task = new TeamTaskEntity();
+        task.setTeamId(cmd.getTeamId());
+        task.setTaskNumber(teamService.nextTaskNumber(cmd.getTeamId()));
+        task.setSubject(cmd.getSubject());
+        task.setDescription(cmd.getDescription());
+        task.setStatus(blockers.isEmpty() ? TeamTaskStatus.PENDING : TeamTaskStatus.BLOCKED);
+        task.setPriority(cmd.getPriority() == null ? 0 : cmd.getPriority());
+        task.setTaskType(cmd.getTaskType() == null ? "general" : cmd.getTaskType());
+        task.setAssigneeAgentId(assignee);
+        task.setCreatedByAgentId(cmd.getCreatedByAgentId());
+        task.setBlockedBy(blockers.isEmpty() ? null : toJsonIdArray(blockers));
+        task.setRequireApproval(cmd.getRequireApproval());
+        task.setDispatchCount(0);
+        task.setLeadConversationId(cmd.getLeadConversationId());
+        task.setUsername(cmd.getUsername());
+        task.setChannel(cmd.getChannel());
+        task.setMetadata(cmd.getMetadata());
+        taskMapper.insert(task);
+        recordEvent(cmd.getTeamId(), task.getId(), TeamTaskEventEntity.CREATED,
+                cmd.getCreatedByAgentId() != null ? AUTHOR_AGENT
+                        : cmd.getUsername() != null ? AUTHOR_USER : AUTHOR_SYSTEM,
+                cmd.getCreatedByAgentId() != null ? String.valueOf(cmd.getCreatedByAgentId())
+                        : cmd.getUsername(),
+                "assignee: agent " + assignee);
+        log.info("Team {} task #{} created ({}), assignee={} status={}",
+                cmd.getTeamId(), task.getTaskNumber(), task.getId(), assignee, task.getStatus());
+        return task;
+    }
+
+    // ==================== claim / assign ====================
+
+    /**
+     * Atomically claim a pending, unowned task. Exactly one caller wins; losers
+     * get false. The WHERE clause is the mutex.
+     */
+    public boolean claimTask(Long taskId, Long agentId) {
+        return taskMapper.update(null, Wrappers.<TeamTaskEntity>lambdaUpdate()
+                .eq(TeamTaskEntity::getId, taskId)
+                .eq(TeamTaskEntity::getStatus, TeamTaskStatus.PENDING)
+                .isNull(TeamTaskEntity::getOwnerAgentId)
+                .set(TeamTaskEntity::getStatus, TeamTaskStatus.IN_PROGRESS)
+                .set(TeamTaskEntity::getOwnerAgentId, agentId)
+                .set(TeamTaskEntity::getLockExpiresAt, newLease())) == 1;
+    }
+
+    /**
+     * Assign a pending task to an agent (dispatch / admin path). Unlike claim,
+     * this overrides a previously set owner but still requires pending status.
+     */
+    public boolean assignTask(Long taskId, Long agentId) {
+        return taskMapper.update(null, Wrappers.<TeamTaskEntity>lambdaUpdate()
+                .eq(TeamTaskEntity::getId, taskId)
+                .eq(TeamTaskEntity::getStatus, TeamTaskStatus.PENDING)
+                .set(TeamTaskEntity::getStatus, TeamTaskStatus.IN_PROGRESS)
+                .set(TeamTaskEntity::getOwnerAgentId, agentId)
+                .set(TeamTaskEntity::getLockExpiresAt, newLease())) == 1;
+    }
+
+    /** Record the member conversation executing the task. */
+    public void attachConversation(Long taskId, String conversationId) {
+        taskMapper.update(null, Wrappers.<TeamTaskEntity>lambdaUpdate()
+                .eq(TeamTaskEntity::getId, taskId)
+                .set(TeamTaskEntity::getConversationId, conversationId));
+    }
+
+    // ==================== completion lifecycle ====================
+
+    /**
+     * Complete a task with a result summary. A pending task is auto-claimed
+     * first (single-call convenience; safe because the claim is atomic), but
+     * only by its assignee — otherwise any team member could complete another
+     * member's not-yet-dispatched task. When the task requires approval it
+     * parks in in_review instead of completed.
+     *
+     * @return ids of dependent tasks released to pending by this completion
+     */
+    @Transactional
+    public List<Long> completeTask(Long taskId, Long agentId, String result) {
+        TeamTaskEntity task = requireTask(taskId);
+        if (TeamTaskStatus.PENDING.equals(task.getStatus()) && agentId != null) {
+            if (task.getAssigneeAgentId() != null && !agentId.equals(task.getAssigneeAgentId())) {
+                throw new IllegalStateException("task #" + task.getTaskNumber()
+                        + " is assigned to another agent; only the assignee can claim and complete it");
+            }
+            claimTask(taskId, agentId);
+            task = requireTask(taskId);
+        }
+        if (agentId != null && task.getOwnerAgentId() != null && !agentId.equals(task.getOwnerAgentId())) {
+            throw new IllegalStateException("task #" + task.getTaskNumber()
+                    + " is owned by another agent; only the owner can complete it");
+        }
+        boolean toReview = Boolean.TRUE.equals(task.getRequireApproval());
+        String target = toReview ? TeamTaskStatus.IN_REVIEW : TeamTaskStatus.COMPLETED;
+        int rows = taskMapper.update(null, Wrappers.<TeamTaskEntity>lambdaUpdate()
+                .eq(TeamTaskEntity::getId, taskId)
+                .eq(TeamTaskEntity::getStatus, TeamTaskStatus.IN_PROGRESS)
+                .set(TeamTaskEntity::getStatus, target)
+                .set(TeamTaskEntity::getResult, result)
+                .set(TeamTaskEntity::getLockExpiresAt, null)
+                .set(TeamTaskEntity::getProgressPercent, 100));
+        if (rows != 1) {
+            throw new IllegalStateException("task #" + task.getTaskNumber()
+                    + " is " + task.getStatus() + " and cannot be completed");
+        }
+        recordEvent(task.getTeamId(), taskId,
+                toReview ? TeamTaskEventEntity.IN_REVIEW : TeamTaskEventEntity.COMPLETED,
+                agentId != null ? AUTHOR_AGENT : AUTHOR_SYSTEM,
+                agentId != null ? String.valueOf(agentId) : null, null);
+        return toReview ? List.of() : releaseDependents(task);
+    }
+
+    /** Human approval of an in_review task; releases dependents. */
+    @Transactional
+    public List<Long> approveTask(Long taskId) {
+        TeamTaskEntity task = requireTask(taskId);
+        int rows = taskMapper.update(null, Wrappers.<TeamTaskEntity>lambdaUpdate()
+                .eq(TeamTaskEntity::getId, taskId)
+                .eq(TeamTaskEntity::getStatus, TeamTaskStatus.IN_REVIEW)
+                .set(TeamTaskEntity::getStatus, TeamTaskStatus.COMPLETED));
+        if (rows != 1) {
+            throw new IllegalStateException("task #" + task.getTaskNumber() + " is not awaiting review");
+        }
+        return releaseDependents(task);
+    }
+
+    /** Human rejection of an in_review task; cancels it and releases dependents. */
+    @Transactional
+    public List<Long> rejectTask(Long taskId, String reason) {
+        TeamTaskEntity task = requireTask(taskId);
+        int rows = taskMapper.update(null, Wrappers.<TeamTaskEntity>lambdaUpdate()
+                .eq(TeamTaskEntity::getId, taskId)
+                .eq(TeamTaskEntity::getStatus, TeamTaskStatus.IN_REVIEW)
+                .set(TeamTaskEntity::getStatus, TeamTaskStatus.CANCELLED)
+                .set(TeamTaskEntity::getReason, reason));
+        if (rows != 1) {
+            throw new IllegalStateException("task #" + task.getTaskNumber() + " is not awaiting review");
+        }
+        return releaseDependents(task);
+    }
+
+    /** Fail a task (blocker escalation, runner error, circuit breaker). Does NOT release dependents. */
+    public boolean failTask(Long taskId, String reason) {
+        boolean failed = taskMapper.update(null, Wrappers.<TeamTaskEntity>lambdaUpdate()
+                .eq(TeamTaskEntity::getId, taskId)
+                .in(TeamTaskEntity::getStatus,
+                        TeamTaskStatus.PENDING, TeamTaskStatus.IN_PROGRESS, TeamTaskStatus.STALE)
+                .set(TeamTaskEntity::getStatus, TeamTaskStatus.FAILED)
+                .set(TeamTaskEntity::getReason, reason)
+                .set(TeamTaskEntity::getLockExpiresAt, null)) == 1;
+        if (failed) {
+            TeamTaskEntity task = taskMapper.selectById(taskId);
+            recordEvent(task == null ? null : task.getTeamId(), taskId,
+                    TeamTaskEventEntity.FAILED, AUTHOR_SYSTEM, null, reason);
+        }
+        return failed;
+    }
+
+    /** Cancel a non-terminal task; releases dependents so siblings are not deadlocked. */
+    @Transactional
+    public List<Long> cancelTask(Long taskId, String reason) {
+        TeamTaskEntity task = requireTask(taskId);
+        int rows = taskMapper.update(null, Wrappers.<TeamTaskEntity>lambdaUpdate()
+                .eq(TeamTaskEntity::getId, taskId)
+                .notIn(TeamTaskEntity::getStatus,
+                        TeamTaskStatus.COMPLETED, TeamTaskStatus.FAILED, TeamTaskStatus.CANCELLED)
+                .set(TeamTaskEntity::getStatus, TeamTaskStatus.CANCELLED)
+                .set(TeamTaskEntity::getReason, reason)
+                .set(TeamTaskEntity::getLockExpiresAt, null));
+        if (rows != 1) {
+            throw new IllegalStateException("task #" + task.getTaskNumber() + " is already terminal");
+        }
+        return releaseDependents(task);
+    }
+
+    /** Manual retry of a failed/stale task: back to pending, owner and breaker reset. */
+    public boolean retryTask(Long taskId) {
+        return taskMapper.update(null, Wrappers.<TeamTaskEntity>lambdaUpdate()
+                .eq(TeamTaskEntity::getId, taskId)
+                .in(TeamTaskEntity::getStatus, TeamTaskStatus.FAILED, TeamTaskStatus.STALE)
+                .set(TeamTaskEntity::getStatus, TeamTaskStatus.PENDING)
+                .set(TeamTaskEntity::getOwnerAgentId, null)
+                .set(TeamTaskEntity::getLockExpiresAt, null)
+                .set(TeamTaskEntity::getReason, null)
+                .set(TeamTaskEntity::getDispatchCount, 0)) == 1;
+    }
+
+    // ==================== progress / comments ====================
+
+    /** Update progress and renew the execution lease in one shot. */
+    public boolean updateProgress(Long taskId, Long agentId, Integer percent, String step) {
+        boolean updated = taskMapper.update(null, Wrappers.<TeamTaskEntity>lambdaUpdate()
+                .eq(TeamTaskEntity::getId, taskId)
+                .eq(TeamTaskEntity::getStatus, TeamTaskStatus.IN_PROGRESS)
+                .eq(agentId != null, TeamTaskEntity::getOwnerAgentId, agentId)
+                .set(percent != null, TeamTaskEntity::getProgressPercent, percent)
+                .set(step != null, TeamTaskEntity::getProgressStep, step)
+                .set(TeamTaskEntity::getLockExpiresAt, newLease())) == 1;
+        if (updated) {
+            TeamTaskEntity task = taskMapper.selectById(taskId);
+            recordEvent(task == null ? null : task.getTeamId(), taskId,
+                    TeamTaskEventEntity.PROGRESS, AUTHOR_AGENT,
+                    agentId != null ? String.valueOf(agentId) : null,
+                    (percent != null ? percent + "%" : "") + (step != null ? " — " + step : ""));
+        }
+        return updated;
+    }
+
+    /** Extend the execution lease (runner heartbeat). */
+    public void renewLock(Long taskId) {
+        taskMapper.update(null, Wrappers.<TeamTaskEntity>lambdaUpdate()
+                .eq(TeamTaskEntity::getId, taskId)
+                .eq(TeamTaskEntity::getStatus, TeamTaskStatus.IN_PROGRESS)
+                .set(TeamTaskEntity::getLockExpiresAt, newLease()));
+    }
+
+    /**
+     * Add a comment. A blocker comment on an in_progress task auto-fails the
+     * task; the caller (dispatch layer) is responsible for escalating to the
+     * lead when this returns true.
+     *
+     * @return true when the comment was a blocker that failed the task
+     */
+    @Transactional
+    public boolean addComment(Long taskId, String authorType, String authorId,
+                              String commentType, String content) {
+        TeamTaskEntity task = requireTask(taskId);
+        TeamTaskCommentEntity comment = new TeamTaskCommentEntity();
+        comment.setTaskId(taskId);
+        comment.setTeamId(task.getTeamId());
+        comment.setAuthorType(authorType);
+        comment.setAuthorId(authorId);
+        comment.setCommentType(commentType == null ? COMMENT_NOTE : commentType);
+        comment.setContent(content);
+        commentMapper.insert(comment);
+        recordEvent(task.getTeamId(), taskId,
+                COMMENT_BLOCKER.equals(comment.getCommentType())
+                        ? TeamTaskEventEntity.BLOCKER : TeamTaskEventEntity.COMMENT,
+                authorType, authorId, content);
+
+        if (COMMENT_BLOCKER.equals(comment.getCommentType())) {
+            boolean failed = failTask(taskId, "blocked: " + content);
+            if (failed) {
+                log.info("Team task {} auto-failed by blocker comment from {}:{}",
+                        taskId, authorType, authorId);
+            }
+            return failed;
+        }
+        return false;
+    }
+
+    public List<TeamTaskCommentEntity> listComments(Long taskId) {
+        return commentMapper.selectList(Wrappers.<TeamTaskCommentEntity>lambdaQuery()
+                .eq(TeamTaskCommentEntity::getTaskId, taskId)
+                .orderByAsc(TeamTaskCommentEntity::getCreateTime));
+    }
+
+    // ==================== timeline events ====================
+
+    /** Timeline detail cap, matching the column width. */
+    static final int MAX_EVENT_DETAIL_CHARS = 1000;
+
+    /**
+     * Record a lifecycle moment on the task's timeline. Best-effort side
+     * channel: any failure is logged and swallowed — a missing timeline row
+     * is acceptable, a task transition broken by the audit trail is not.
+     */
+    public void recordEvent(Long teamId, Long taskId, String eventType,
+                            String actorType, String actorId, String detail) {
+        try {
+            TeamTaskEventEntity event = new TeamTaskEventEntity();
+            event.setTeamId(teamId);
+            event.setTaskId(taskId);
+            event.setEventType(eventType);
+            event.setActorType(actorType);
+            event.setActorId(actorId);
+            event.setDetail(detail == null || detail.length() <= MAX_EVENT_DETAIL_CHARS
+                    ? detail : detail.substring(0, MAX_EVENT_DETAIL_CHARS));
+            eventMapper.insert(event);
+        } catch (Exception e) {
+            log.warn("Team task {} timeline event '{}' not recorded: {}",
+                    taskId, eventType, e.getMessage());
+        }
+    }
+
+    /** The task's timeline, oldest first. */
+    public List<TeamTaskEventEntity> listEvents(Long taskId) {
+        return eventMapper.selectList(Wrappers.<TeamTaskEventEntity>lambdaQuery()
+                .eq(TeamTaskEventEntity::getTaskId, taskId)
+                .orderByAsc(TeamTaskEventEntity::getCreateTime)
+                .orderByAsc(TeamTaskEventEntity::getId));
+    }
+
+    // ==================== deliverables ====================
+
+    /** Maximum deliverables per task; the board is a summary surface, not a file store. */
+    static final int MAX_DELIVERABLES = 10;
+
+    /** Download-path prefix of the generated-file cache — the only accepted deliverable URL form. */
+    static final String GENERATED_FILE_PATH = "/api/v1/files/generated/";
+
+    /** A produced-file reference surfaced on the task card. */
+    public record Deliverable(String name, String url, String time) {
+    }
+
+    /**
+     * Attach a produced-file reference to the task, stored under the
+     * "deliverables" key of the task's metadata JSON.
+     *
+     * Single-writer assumption: only the task owner's run thread calls this
+     * (tool-side gating) and no other code path writes metadata, so a plain
+     * read-modify-write is safe. If a second metadata writer ever appears,
+     * switch to a SQL-level JSON merge or optimistic locking.
+     */
+    @Transactional
+    public void addDeliverable(Long taskId, Long agentId, String name, String url) {
+        TeamTaskEntity task = requireTask(taskId);
+        if (TeamTaskStatus.isTerminal(task.getStatus())) {
+            throw new IllegalStateException("task #" + task.getTaskNumber() + " is "
+                    + task.getStatus() + "; deliverables can only be attached while it is active");
+        }
+        if (agentId != null && task.getOwnerAgentId() != null
+                && !agentId.equals(task.getOwnerAgentId())) {
+            throw new IllegalStateException("task #" + task.getTaskNumber()
+                    + " is owned by another agent; only the owner can attach deliverables");
+        }
+        if (name == null || name.isBlank() || url == null || url.isBlank()) {
+            throw new IllegalArgumentException("both name and url are required for a deliverable");
+        }
+        String trimmedUrl = url.trim();
+        if (!isGeneratedFileUrl(trimmedUrl)) {
+            throw new IllegalArgumentException("url must be a " + GENERATED_FILE_PATH
+                    + " download link produced by a render tool; external links are not accepted");
+        }
+
+        JSONObject metadata = task.getMetadata() == null || task.getMetadata().isBlank()
+                ? new JSONObject()
+                : JSONUtil.parseObj(task.getMetadata());
+        JSONArray deliverables = metadata.getJSONArray("deliverables");
+        if (deliverables == null) {
+            deliverables = new JSONArray();
+        }
+        if (deliverables.size() >= MAX_DELIVERABLES) {
+            throw new IllegalStateException("task #" + task.getTaskNumber() + " already has "
+                    + MAX_DELIVERABLES + " deliverables; consolidate outputs instead of adding more");
+        }
+        deliverables.add(new JSONObject()
+                .set("name", name.trim())
+                .set("url", trimmedUrl)
+                .set("time", LocalDateTime.now().toString()));
+        metadata.set("deliverables", deliverables);
+        taskMapper.update(null, Wrappers.<TeamTaskEntity>lambdaUpdate()
+                .eq(TeamTaskEntity::getId, taskId)
+                .set(TeamTaskEntity::getMetadata, metadata.toString()));
+        recordEvent(task.getTeamId(), taskId, TeamTaskEventEntity.DELIVERABLE,
+                AUTHOR_AGENT, agentId != null ? String.valueOf(agentId) : null, name.trim());
+        log.info("Team task {} deliverable attached: {}", taskId, name.trim());
+    }
+
+    /** Parse the task's deliverable list; empty on missing/malformed metadata. */
+    public List<Deliverable> listDeliverables(TeamTaskEntity task) {
+        if (task == null || task.getMetadata() == null || task.getMetadata().isBlank()) {
+            return List.of();
+        }
+        try {
+            JSONArray arr = JSONUtil.parseObj(task.getMetadata())
+                    .getJSONArray("deliverables");
+            if (arr == null) {
+                return List.of();
+            }
+            List<Deliverable> result = new ArrayList<>();
+            for (Object entry : arr) {
+                JSONObject obj = (JSONObject) entry;
+                result.add(new Deliverable(obj.getStr("name"), obj.getStr("url"), obj.getStr("time")));
+            }
+            return result;
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
+    /** Accept the cache's relative download path, or an absolute URL whose path is one. */
+    private static boolean isGeneratedFileUrl(String url) {
+        if (url.startsWith(GENERATED_FILE_PATH)) {
+            return true;
+        }
+        if (url.startsWith("http://") || url.startsWith("https://")) {
+            try {
+                String path = URI.create(url).getPath();
+                return path != null && path.startsWith(GENERATED_FILE_PATH);
+            } catch (Exception e) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    // ==================== dispatch support ====================
+
+    /**
+     * Reserve one dispatch attempt. Returns false — and auto-fails the task —
+     * once the circuit-breaker cap is exhausted, so a task that keeps bouncing
+     * cannot loop forever.
+     */
+    @Transactional
+    public boolean tryAcquireDispatch(Long taskId) {
+        int rows = taskMapper.update(null, Wrappers.<TeamTaskEntity>lambdaUpdate()
+                .eq(TeamTaskEntity::getId, taskId)
+                .lt(TeamTaskEntity::getDispatchCount, MAX_DISPATCHES)
+                .setSql("dispatch_count = dispatch_count + 1"));
+        if (rows == 1) {
+            return true;
+        }
+        boolean failed = failTask(taskId, "dispatch circuit breaker: exceeded "
+                + MAX_DISPATCHES + " attempts");
+        if (failed) {
+            log.warn("Team task {} auto-failed by dispatch circuit breaker", taskId);
+        }
+        return false;
+    }
+
+    /**
+     * Pending tasks eligible for dispatch, priority first. The dispatch layer
+     * picks at most one per assignee so a member never runs two tasks at once.
+     */
+    public List<TeamTaskEntity> findDispatchable(Long teamId) {
+        return taskMapper.selectList(Wrappers.<TeamTaskEntity>lambdaQuery()
+                .eq(TeamTaskEntity::getTeamId, teamId)
+                .eq(TeamTaskEntity::getStatus, TeamTaskStatus.PENDING)
+                .isNotNull(TeamTaskEntity::getAssigneeAgentId)
+                .orderByDesc(TeamTaskEntity::getPriority)
+                .orderByAsc(TeamTaskEntity::getCreateTime));
+    }
+
+    /** Whether the agent is already executing a task in this team. */
+    public boolean hasActiveTask(Long teamId, Long agentId) {
+        return taskMapper.selectCount(Wrappers.<TeamTaskEntity>lambdaQuery()
+                .eq(TeamTaskEntity::getTeamId, teamId)
+                .eq(TeamTaskEntity::getOwnerAgentId, agentId)
+                .eq(TeamTaskEntity::getStatus, TeamTaskStatus.IN_PROGRESS)) > 0;
+    }
+
+    /**
+     * Mark in_progress tasks whose lease expired as stale. Returns the affected
+     * tasks so a scheduler can escalate or retry them.
+     */
+    @Transactional
+    public List<TeamTaskEntity> recoverStaleTasks() {
+        List<TeamTaskEntity> expired = taskMapper.selectList(Wrappers.<TeamTaskEntity>lambdaQuery()
+                .eq(TeamTaskEntity::getStatus, TeamTaskStatus.IN_PROGRESS)
+                .isNotNull(TeamTaskEntity::getLockExpiresAt)
+                .lt(TeamTaskEntity::getLockExpiresAt, LocalDateTime.now()));
+        for (TeamTaskEntity task : expired) {
+            taskMapper.update(null, Wrappers.<TeamTaskEntity>lambdaUpdate()
+                    .eq(TeamTaskEntity::getId, task.getId())
+                    .eq(TeamTaskEntity::getStatus, TeamTaskStatus.IN_PROGRESS)
+                    .set(TeamTaskEntity::getStatus, TeamTaskStatus.STALE)
+                    .set(TeamTaskEntity::getReason, "execution lease expired"));
+            recordEvent(task.getTeamId(), task.getId(), TeamTaskEventEntity.STALE,
+                    AUTHOR_SYSTEM, null, "execution lease expired");
+        }
+        if (!expired.isEmpty()) {
+            log.warn("Marked {} team task(s) stale after lease expiry", expired.size());
+        }
+        return expired;
+    }
+
+    // ==================== queries ====================
+
+    public TeamTaskEntity getTask(Long taskId) {
+        return taskMapper.selectById(taskId);
+    }
+
+    /**
+     * Tasks created from a delegated plan's steps, ordered by creation. The
+     * plan linkage lives in the task metadata JSON ({@code "planId"} written
+     * as a string), matched with a LIKE — team boards are small and the
+     * pattern includes the quoted key, so false positives are not a concern.
+     */
+    public List<TeamTaskEntity> listTasksByPlan(Long teamId, Long planId) {
+        return taskMapper.selectList(Wrappers.<TeamTaskEntity>lambdaQuery()
+                .eq(TeamTaskEntity::getTeamId, teamId)
+                .like(TeamTaskEntity::getMetadata, "\"planId\":\"" + planId + "\"")
+                .orderByAsc(TeamTaskEntity::getCreateTime));
+    }
+
+    public List<TeamTaskEntity> listTasks(Long teamId, List<String> statuses) {
+        return listTasks(teamId, statuses, null, null);
+    }
+
+    /**
+     * Board query with optional windowing. Terminal columns grow without
+     * bound on long-lived teams, so the UI pages them (newest first) while
+     * active columns stay unwindowed. LIMIT/OFFSET is valid across all three
+     * supported dialects.
+     */
+    public List<TeamTaskEntity> listTasks(Long teamId, List<String> statuses,
+                                          Integer limit, Integer offset) {
+        return taskMapper.selectList(Wrappers.<TeamTaskEntity>lambdaQuery()
+                .eq(TeamTaskEntity::getTeamId, teamId)
+                .in(statuses != null && !statuses.isEmpty(), TeamTaskEntity::getStatus, statuses)
+                .orderByDesc(TeamTaskEntity::getPriority)
+                .orderByDesc(TeamTaskEntity::getCreateTime)
+                .last(limit != null,
+                        "LIMIT " + (limit == null ? 0 : Math.max(1, limit))
+                                + " OFFSET " + (offset == null ? 0 : Math.max(0, offset))));
+    }
+
+    /** Per-status task counts for the board header, computed in the database. */
+    public Map<String, Long> countByStatus(Long teamId) {
+        Map<String, Long> counts = new HashMap<>();
+        taskMapper.selectMaps(Wrappers.<TeamTaskEntity>query()
+                        .select("status", "count(*) as cnt")
+                        .eq("team_id", teamId)
+                        .eq("deleted", 0)
+                        .groupBy("status"))
+                .forEach(row -> counts.put(String.valueOf(row.get("status")),
+                        ((Number) row.get("cnt")).longValue()));
+        return counts;
+    }
+
+    // ==================== dependency release ====================
+
+    /**
+     * Release tasks blocked on the given task once ALL of their blockers have
+     * reached a releasing status (completed / cancelled). Failed blockers keep
+     * dependents blocked — a retry may still succeed.
+     *
+     * @return ids of tasks transitioned from blocked to pending
+     */
+    List<Long> releaseDependents(TeamTaskEntity finished) {
+        List<TeamTaskEntity> blocked = taskMapper.selectList(Wrappers.<TeamTaskEntity>lambdaQuery()
+                .eq(TeamTaskEntity::getTeamId, finished.getTeamId())
+                .eq(TeamTaskEntity::getStatus, TeamTaskStatus.BLOCKED));
+        if (blocked.isEmpty()) {
+            return List.of();
+        }
+        List<Long> released = new ArrayList<>();
+        for (TeamTaskEntity candidate : blocked) {
+            List<Long> blockerIds = parseIdArray(candidate.getBlockedBy());
+            if (!blockerIds.contains(finished.getId())) {
+                continue;
+            }
+            boolean allReleased = blockerIds.stream().allMatch(id -> {
+                if (Objects.equals(id, finished.getId())) {
+                    return true;
+                }
+                TeamTaskEntity blocker = taskMapper.selectById(id);
+                // A vanished blocker must not deadlock its dependents forever.
+                return blocker == null
+                        || TeamTaskStatus.RELEASES_DEPENDENTS.contains(blocker.getStatus());
+            });
+            if (!allReleased) {
+                continue;
+            }
+            int rows = taskMapper.update(null, Wrappers.<TeamTaskEntity>lambdaUpdate()
+                    .eq(TeamTaskEntity::getId, candidate.getId())
+                    .eq(TeamTaskEntity::getStatus, TeamTaskStatus.BLOCKED)
+                    .set(TeamTaskEntity::getStatus, TeamTaskStatus.PENDING));
+            if (rows == 1) {
+                released.add(candidate.getId());
+            }
+        }
+        if (!released.isEmpty()) {
+            log.info("Task {} released {} dependent task(s): {}",
+                    finished.getId(), released.size(), released);
+        }
+        return released;
+    }
+
+    // ==================== helpers ====================
+
+    private TeamTaskEntity requireTask(Long taskId) {
+        TeamTaskEntity task = taskMapper.selectById(taskId);
+        if (task == null) {
+            throw new IllegalArgumentException("team task not found: " + taskId);
+        }
+        return task;
+    }
+
+    private static LocalDateTime newLease() {
+        return LocalDateTime.now().plusMinutes(LOCK_MINUTES);
+    }
+
+    /** Ids are serialized as JSON strings to stay safe across the JS frontend. */
+    private static String toJsonIdArray(List<Long> ids) {
+        return JSONUtil.toJsonStr(ids.stream().map(String::valueOf).toList());
+    }
+
+    static List<Long> parseIdArray(String json) {
+        if (json == null || json.isBlank()) {
+            return Collections.emptyList();
+        }
+        try {
+            return JSONUtil.toList(json, String.class).stream()
+                    .map(Long::valueOf)
+                    .toList();
+        } catch (Exception e) {
+            return Collections.emptyList();
+        }
+    }
+}

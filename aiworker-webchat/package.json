@@ -1,0 +1,19 @@
+{
+  "name": "@aiworker/webchat",
+  "version": "1.1.0-SNAPSHOT",
+  "description": "aiworker WebChat embeddable widget",
+  "type": "module",
+  "main": "dist/aiworker-webchat.umd.js",
+  "module": "dist/aiworker-webchat.es.js",
+  "types": "dist/index.d.ts",
+  "files": ["dist"],
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && cp -r dist/ ../aiworker-server/src/main/resources/static/webchat/",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "vite": "^6.3.5",
+    "typescript": "^5.8.3"
+  }
+}

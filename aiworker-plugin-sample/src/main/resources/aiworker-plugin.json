@@ -1,0 +1,11 @@
+{
+  "name": "aiworker-plugin-hello",
+  "version": "1.0.0",
+  "type": "tool",
+  "displayName": "Hello World Plugin",
+  "description": "A sample plugin that demonstrates the aiworker Plugin SDK by registering a simple greeting tool.",
+  "entrypoint": "com.aiworker.plugin.sample.HelloPlugin",
+  "minPlatformVersion": "1.1.0",
+  "author": "aiworker Team",
+  "config": {}
+}

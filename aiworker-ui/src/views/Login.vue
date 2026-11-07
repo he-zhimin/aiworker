@@ -1,0 +1,863 @@
+<template>
+  <div class="lp">
+    <!-- ══ LEFT: Brand Panel (≥1024px) ══ -->
+    <aside class="lp-brand">
+      <!-- Decorative background circles -->
+      <div class="lp-brand__deco" aria-hidden="true">
+        <span class="lp-brand__ring lp-brand__ring--1"></span>
+        <span class="lp-brand__ring lp-brand__ring--2"></span>
+        <span class="lp-brand__ring lp-brand__ring--3"></span>
+      </div>
+
+      <div class="lp-brand__inner">
+        <!-- Top: Logo + Wordmark -->
+        <div class="lp-brand__top">
+          <img class="lp-brand__logo-img" src="/logo/aiworker_wordmark_white.png" alt="AIWorker" />
+        </div>
+
+        <!-- Middle: Hero copy -->
+        <div class="lp-brand__hero">
+          <h1 class="lp-brand__title">
+            智能办公<br />
+            <span class="lp-brand__accent">AI 员工助手平台</span>
+          </h1>
+          <p class="lp-brand__desc">
+            连接 AI 能力，赋能团队每一个工作场景。<br />
+            从知识管理到流程自动化，一站式智能协作平台。
+          </p>
+        </div>
+
+        <!-- Bottom: Feature chips -->
+        <ul class="lp-brand__chips">
+          <li class="lp-brand__chip">
+            <span class="lp-brand__chip-dot"></span>
+            多智能体调度
+          </li>
+          <li class="lp-brand__chip">
+            <span class="lp-brand__chip-dot"></span>
+            Wiki 知识库
+          </li>
+          <li class="lp-brand__chip">
+            <span class="lp-brand__chip-dot"></span>
+            多渠道接入
+          </li>
+          <li class="lp-brand__chip">
+            <span class="lp-brand__chip-dot"></span>
+            技能市场
+          </li>
+        </ul>
+      </div>
+    </aside>
+
+
+    <!-- ══ RIGHT: Login Form ══ -->
+    <main class="lp-form">
+      <!-- Mobile logo (shown only on small screens) -->
+      <div class="lp-mobile-logo">
+        <img class="lp-mobile-logo__img" src="/logo/aiworker_wordmark_black.png" alt="AIWorker" />
+      </div>
+
+      <div class="lp-card">
+        <!-- Card header -->
+        <div class="lp-card__header">
+          <img class="lp-card__wordmark-img" src="/logo/aiworker_wordmark_black.png" alt="AIWorker" />
+          <p class="lp-card__subtitle">欢迎登录，请使用您的账号</p>
+        </div>
+
+        <!-- Form -->
+        <form class="lp-card__form" @submit.prevent="handleLogin">
+          <!-- Username -->
+          <div class="lp-field">
+            <label class="lp-field__label" for="username">{{ t('login.fields.username') }}</label>
+            <div class="lp-field__wrap">
+              <span class="lp-field__icon">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                  <circle cx="12" cy="8" r="4"/>
+                  <path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>
+                </svg>
+              </span>
+              <input
+                v-model="form.username"
+                type="text"
+                class="lp-field__input"
+                :placeholder="t('login.placeholders.username')"
+                autocomplete="username"
+                required
+              />
+            </div>
+          </div>
+
+          <!-- Password -->
+          <div class="lp-field">
+            <label class="lp-field__label" for="password">{{ t('login.fields.password') }}</label>
+            <div class="lp-field__wrap">
+              <span class="lp-field__icon">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                  <rect x="5" y="11" width="14" height="9" rx="2"/>
+                  <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+                </svg>
+              </span>
+              <input
+                v-model="form.password"
+                :type="showPassword ? 'text' : 'password'"
+                class="lp-field__input lp-field__input--peek"
+                :placeholder="t('login.placeholders.password')"
+                autocomplete="current-password"
+                required
+              />
+              <button type="button" class="lp-field__peek" @click="showPassword = !showPassword" :aria-label="showPassword ? '隐藏密码' : '显示密码'">
+                <svg v-if="!showPassword" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                  <circle cx="12" cy="12" r="3"/>
+                </svg>
+                <svg v-else width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+                  <line x1="1" y1="1" x2="23" y2="23"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Error -->
+          <div v-if="errorMsg" class="lp-card__error">{{ errorMsg }}</div>
+
+          <!-- Remember me + Forgot password -->
+          <div class="lp-card__meta">
+            <label class="lp-check">
+              <input type="checkbox" class="lp-check__box" />
+              <span class="lp-check__label">记住我</span>
+            </label>
+            <a href="#" class="lp-card__forgot">忘记密码？</a>
+          </div>
+
+          <!-- Submit -->
+          <button type="submit" class="lp-card__submit" :class="{ 'lp-card__submit--busy': loading }" :disabled="loading">
+            <template v-if="!loading">{{ t('login.signIn') }}</template>
+            <span v-else class="lp-spinner" aria-hidden="true"></span>
+          </button>
+        </form>
+
+        <!-- Divider -->
+        <div class="lp-card__divider">
+          <span>其他方式登录</span>
+        </div>
+
+        <!-- SSO -->
+        <template v-if="ssoProviders.length > 0">
+          <div class="lp-card__sso">
+            <button v-for="p in ssoProviders" :key="p.id" type="button" class="lp-sso-btn" :disabled="loading" @click="handleSsoLogin(p.id)">
+              {{ p.displayName }} 登录
+            </button>
+          </div>
+        </template>
+
+        <!-- SSO bind dialog -->
+        <div v-if="bindDialog.visible" class="lp-bind">
+          <h3 class="lp-bind__title">首次使用 {{ bindDialog.provider }} 登录</h3>
+          <p class="lp-bind__desc">请绑定你的 aiworker 账号</p>
+          <div class="lp-field">
+            <input v-model="bindDialog.username" type="text" class="lp-field__input" placeholder="aiworker 用户名" autocomplete="username" />
+          </div>
+          <div class="lp-field">
+            <input v-model="bindDialog.password" type="password" class="lp-field__input" placeholder="aiworker 密码" autocomplete="current-password" />
+          </div>
+          <div v-if="bindDialog.error" class="lp-card__error">{{ bindDialog.error }}</div>
+          <div class="lp-bind__actions">
+            <button class="lp-card__submit lp-card__submit--sm" :disabled="loading" @click="handleBind">绑定</button>
+            <button type="button" class="lp-bind__cancel" @click="cancelBind">取消</button>
+          </div>
+        </div>
+
+        <!-- Default credentials hint -->
+        <p v-if="defaultCredentials" class="lp-card__hint">
+          默认账号：<code>{{ defaultCredentials.username }}</code> / <code>{{ defaultCredentials.password }}</code>
+        </p>
+      </div>
+    </main>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { reactive, ref, onMounted } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
+import { useI18n } from 'vue-i18n'
+import { authApi, ssoApi } from '@/api/index'
+import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
+import { useSystemSettingsStore } from '@/stores/useSystemSettingsStore'
+
+interface SsoProvider { id: string; displayName: string }
+
+const router = useRouter()
+const route = useRoute()
+const { t } = useI18n()
+const defaultCredentials = import.meta.env.DEV
+  ? { username: 'admin', password: 'admin123' }
+  : null
+const workspaceStore = useWorkspaceStore()
+const systemSettingsStore = useSystemSettingsStore()
+const loading = ref(false)
+const showPassword = ref(false)
+const errorMsg = ref('')
+const form = reactive({ username: '', password: '' })
+const ssoProviders = ref<SsoProvider[]>([])
+const bindDialog = reactive({
+  visible: false,
+  bindToken: '',
+  provider: '',
+  username: '',
+  password: '',
+  error: '',
+})
+
+onMounted(async () => {
+  try {
+    const res: any = await ssoApi.providers()
+    ssoProviders.value = (res.data || res) as SsoProvider[]
+  } catch { /* SSO not enabled */ }
+  const query = route.query
+  if (query.sso === 'callback' && query.code && query.provider) {
+    await handleSsoCallback(String(query.provider), String(query.code), String(query.state || ''))
+  }
+})
+
+async function applyLogin(data: {
+  token: string
+  id: string | number
+  username: string
+  role: string
+  nickname?: string
+  avatar?: string
+}) {
+  localStorage.setItem('token', data.token)
+  localStorage.setItem('userId', String(data.id || '1'))
+  localStorage.setItem('username', data.username)
+  localStorage.setItem('nickname', data.nickname || '')
+  localStorage.setItem('role', data.role || 'user')
+  localStorage.setItem('avatar', data.avatar || '')
+  systemSettingsStore.load()
+  try { await workspaceStore.fetchWorkspaces() } catch { /* ok */ }
+  const target = workspaceStore.can('view:dashboard') ? '/dashboard' : '/chat'
+  router.push(target)
+}
+async function handleLogin() {
+  if (!form.username || !form.password) return
+  loading.value = true
+  errorMsg.value = ''
+  try {
+    const res: any = await authApi.login(form)
+    const data = res.data || res
+    await applyLogin(data)
+  } catch (e: any) {
+    errorMsg.value = typeof e === 'string' ? e : t('login.failed')
+  } finally { loading.value = false }
+}
+async function handleSsoLogin(providerId: string) {
+  loading.value = true
+  errorMsg.value = ''
+  try {
+    const res: any = await ssoApi.authorize(providerId)
+    const data = res.data || res
+    if (data.authorizeUrl) window.location.href = data.authorizeUrl
+  } catch (e: any) {
+    errorMsg.value = typeof e === 'string' ? e : 'SSO 授权失败'
+    loading.value = false
+  }
+}
+async function handleSsoCallback(provider: string, code: string, state: string) {
+  loading.value = true
+  errorMsg.value = ''
+  try {
+    const res: any = await ssoApi.callback(provider, code, state)
+    const data = res.data || res
+    if (data.bindRequired) {
+      bindDialog.visible = true
+      bindDialog.bindToken = data.bindToken || ''
+      bindDialog.provider = data.provider || provider
+      bindDialog.error = ''
+      return
+    }
+    await applyLogin(data.loginResponse)
+    router.replace({ path: '/login' })
+  } catch (e: any) {
+    errorMsg.value = typeof e === 'string' ? e : 'SSO 登录失败'
+  } finally { loading.value = false }
+}
+async function handleBind() {
+  if (!bindDialog.username || !bindDialog.password) return
+  loading.value = true
+  bindDialog.error = ''
+  try {
+    const res: any = await ssoApi.bind(bindDialog.bindToken, bindDialog.username, bindDialog.password)
+    const data = res.data || res
+    bindDialog.visible = false
+    await applyLogin(data)
+  } catch (e: any) {
+    bindDialog.error = typeof e === 'string' ? e : '绑定失败，请检查用户名和密码'
+  } finally { loading.value = false }
+}
+function cancelBind() {
+  bindDialog.visible = false
+  bindDialog.bindToken = ''
+  bindDialog.username = ''
+  bindDialog.password = ''
+  bindDialog.error = ''
+}
+</script>
+
+<style scoped>
+/* ═══════════════════════════════════════════
+   Layout
+   ═══════════════════════════════════════════ */
+.lp {
+  min-height: 100vh;
+  display: flex;
+  align-items: stretch;
+}
+
+/* ═══════════════════════════════════════════
+   Brand Panel — matches reference HTML exactly
+   ═══════════════════════════════════════════ */
+.lp-brand {
+  display: none;
+  width: 62%;
+  flex-shrink: 0;
+  background: #1e40af;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Decorative rings */
+.lp-brand__deco {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.lp-brand__ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+}
+.lp-brand__ring--1 {
+  width: 520px; height: 520px;
+  top: -130px; left: -130px;
+}
+.lp-brand__ring--2 {
+  width: 680px; height: 680px;
+  top: 50%; right: -200px;
+  transform: translateY(-50%);
+}
+.lp-brand__ring--3 {
+  width: 320px; height: 320px;
+  bottom: -60px; left: 22%;
+}
+
+/* Inner */
+.lp-brand__inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  padding: 48px 56px;
+}
+
+/* Top row: Logo + Wordmark */
+.lp-brand__top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.lp-brand__logo-img {
+  height: 34px;
+  width: auto;
+  display: block;
+}
+
+.lp-brand__logo {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.15);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.lp-brand__logo img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  opacity: 0.92;
+}
+.lp-brand__wordmark {
+  font-size: 22px;
+  font-weight: 600;
+  color: #ffffff;
+  letter-spacing: 0.01em;
+  line-height: 1;
+}
+.lp-brand__accent {
+  color: #93c5fd;
+}
+.lp-mobile-logo__img {
+  height: 30px;
+  width: auto;
+  display: block;
+}
+
+/* Hero */
+.lp-brand__title {
+  font-size: 40px;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+  margin: 0 0 16px;
+  max-width: 480px;
+}
+.lp-brand__desc {
+  font-size: 15px;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.6);
+  line-height: 1.7;
+  margin: 0 0 36px;
+  max-width: 480px;
+}
+
+/* Feature chips */
+.lp-brand__chips {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+}
+.lp-brand__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 100px;
+  padding: 6px 15px;
+  line-height: 1.4;
+}
+.lp-brand__chip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #93c5fd;
+  flex-shrink: 0;
+}
+
+
+/* ═══════════════════════════════════════════
+   Form Panel
+   ═══════════════════════════════════════════ */
+.lp-form {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--mc-bg);
+  padding: 32px 24px;
+}
+
+/* Mobile logo (above card on small screens) */
+.lp-mobile-logo {
+  display: none;
+  position: absolute;
+  top: 24px;
+  left: 24px;
+  align-items: center;
+  gap: 10px;
+}
+.lp-mobile-logo__icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--mc-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.lp-mobile-logo__icon img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+.lp-mobile-logo__text {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--mc-text-primary);
+  letter-spacing: -0.01em;
+}
+.lp-mobile-logo__accent {
+  color: var(--mc-primary);
+}
+
+
+/* ═══════════════════════════════════════════
+   Card — exact match to reference
+   ═══════════════════════════════════════════ */
+.lp-card {
+  width: 100%;
+  max-width: 400px;
+  background: var(--mc-card-bg);
+  border: 1px solid var(--mc-border-light);
+  border-radius: 14px;
+  box-shadow: var(--mc-shadow-soft);
+  padding: 32px;
+}
+
+/* Card header */
+.lp-card__header {
+  margin-bottom: 32px;
+  text-align: center;
+}
+.lp-card__wordmark {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--mc-text-primary);
+  letter-spacing: -0.03em;
+  line-height: 1;
+  display: block;
+  margin-bottom: 8px;
+}
+.lp-card__accent {
+  color: var(--mc-primary);
+}
+.lp-card__wordmark-img {
+  height: 24px;
+  width: auto;
+  display: block;
+  margin: 0 auto 6px;
+}
+.lp-card__subtitle {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--mc-text-secondary);
+  line-height: 1.5;
+  margin: 0;
+}
+
+/* Form */
+.lp-card__form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Field */
+.lp-field {}
+.lp-field__label {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mc-text-secondary);
+  margin-bottom: 6px;
+  letter-spacing: 0.01em;
+}
+.lp-field__wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.lp-field__icon {
+  position: absolute;
+  left: 12px;
+  color: var(--mc-text-tertiary);
+  pointer-events: none;
+}
+.lp-field__input {
+  width: 100%;
+  height: 42px;
+  padding: 0 14px 0 38px;
+  background: var(--mc-card-bg);
+  border: 1px solid var(--mc-border);
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--mc-text-primary);
+  outline: none;
+  transition: border-color 150ms, box-shadow 150ms;
+}
+.lp-field__input::placeholder {
+  color: var(--mc-border-strong);
+}
+.lp-field__input:focus {
+  border-color: var(--mc-primary);
+  box-shadow: 0 0 0 3px rgba(51, 112, 255, 0.12);
+}
+.lp-field__input--peek {
+  padding-right: 42px;
+}
+.lp-field__peek {
+  position: absolute;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: none;
+  color: var(--mc-text-tertiary);
+  cursor: pointer;
+  border-radius: 4px;
+  transition: color 150ms;
+  padding: 0;
+}
+.lp-field__peek:hover {
+  color: var(--mc-text-secondary);
+}
+
+/* Error */
+.lp-card__error {
+  padding: 10px 14px;
+  background: var(--mc-danger-bg);
+  border: 1px solid var(--mc-danger-border);
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--mc-danger);
+  line-height: 1.45;
+}
+
+/* Meta row: remember me + forgot */
+.lp-card__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.lp-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.lp-check__box {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--mc-border);
+  border-radius: 4px;
+  cursor: pointer;
+  accent-color: var(--mc-primary);
+  transition: border-color 150ms;
+}
+.lp-check__box:hover {
+  border-color: var(--mc-primary);
+}
+.lp-check__label {
+  font-size: 13px;
+  color: var(--mc-text-secondary);
+  line-height: 1;
+}
+.lp-card__forgot {
+  font-size: 13px;
+  color: var(--mc-primary);
+  text-decoration: none;
+  line-height: 1;
+  transition: color 150ms;
+}
+.lp-card__forgot:hover {
+  color: var(--mc-primary-hover);
+}
+
+/* Submit — matches reference gradient + hover */
+.lp-card__submit {
+  width: 100%;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--mc-primary);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: background 150ms, opacity 150ms, transform 150ms;
+  margin-top: 4px;
+}
+.lp-card__submit:hover:not(:disabled) {
+  background: var(--mc-primary-hover);
+}
+.lp-card__submit:active:not(:disabled) {
+  background: var(--mc-primary-hover);
+  transform: scale(0.98);
+}
+.lp-card__submit:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.lp-card__submit--busy {
+  pointer-events: none;
+}
+.lp-card__submit--sm {
+  height: 38px;
+  font-size: 13px;
+}
+
+.lp-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: lp-spin 0.7s linear infinite;
+}
+@keyframes lp-spin { to { transform: rotate(360deg); } }
+
+/* Divider */
+.lp-card__divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 0 16px;
+}
+.lp-card__divider::before,
+.lp-card__divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--mc-border-light);
+}
+.lp-card__divider span {
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
+  white-space: nowrap;
+}
+
+/* SSO buttons */
+.lp-card__sso {
+  display: flex;
+  gap: 10px;
+}
+.lp-sso-btn {
+  flex: 1;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--mc-card-bg);
+  color: var(--mc-text-secondary);
+  border: 1px solid var(--mc-border);
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 150ms, color 150ms, background 150ms;
+}
+.lp-sso-btn:hover:not(:disabled) {
+  border-color: var(--mc-primary);
+  color: var(--mc-primary);
+  background: var(--mc-primary-bg);
+}
+.lp-sso-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Bind dialog */
+.lp-bind {
+  margin-top: 16px;
+  padding: 20px;
+  background: var(--mc-bg-muted);
+  border: 1px solid var(--mc-border-light);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.lp-bind__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mc-text-primary);
+  margin: 0;
+}
+.lp-bind__desc {
+  font-size: 13px;
+  color: var(--mc-text-secondary);
+  margin: -8px 0 0;
+}
+.lp-bind__actions {
+  display: flex;
+  gap: 10px;
+}
+.lp-bind__cancel {
+  flex: 1;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--mc-card-bg);
+  border: 1px solid var(--mc-border);
+  border-radius: 8px;
+  color: var(--mc-text-secondary);
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 150ms, color 150ms;
+}
+.lp-bind__cancel:hover {
+  border-color: var(--mc-text-tertiary);
+  color: var(--mc-text-primary);
+}
+
+/* Hint */
+.lp-card__hint {
+  margin: 20px 0 0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--mc-text-tertiary);
+  line-height: 1.6;
+}
+.lp-card__hint code {
+  background: var(--mc-bg-muted);
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 12px;
+  color: var(--mc-text-secondary);
+  border: 1px solid var(--mc-border-light);
+}
+
+
+/* ═══════════════════════════════════════════
+   Dark Mode
+   ═══════════════════════════════════════════
+   登录页其余部分已全部改用 --mc-* 令牌，主题切换由 main.css 的 html.dark
+   自动完成，这里不再需要第二套hex。
+   只保留品牌面板的深蓝底色 —— 它刻意是固定色（浅色 #1e40af / 深色 #0f1b3d），
+   不跟随令牌，否则主题一翻就丢掉「深蓝品牌面板」这个设计意图。 */
+html.dark .lp-brand {
+  background: #0f1b3d;
+}
+
+
+/* ═══════════════════════════════════════════
+   Responsive
+   ═══════════════════════════════════════════ */
+@media (min-width: 1024px) {
+  .lp-brand { display: flex; }
+}
+@media (max-width: 1023px) {
+  .lp-brand { display: none; }
+  .lp-mobile-logo { display: flex; }
+  .lp-card { padding: 32px 24px 24px; }
+  .lp-card__header { margin-bottom: 24px; }
+}
+@media (max-width: 480px) {
+  .lp-form { padding: 16px 12px; }
+  .lp-card { padding: 24px 16px 20px; }
+  .lp-card__wordmark { font-size: 19px; }
+}
+</style>
