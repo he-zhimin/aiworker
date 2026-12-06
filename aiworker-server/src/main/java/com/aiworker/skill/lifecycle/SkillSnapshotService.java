@@ -15,6 +15,7 @@ import com.aiworker.skill.model.SkillEntity;
 import com.aiworker.skill.repository.SkillMapper;
 import com.aiworker.skill.runtime.SkillRuntimeService;
 import com.aiworker.skill.workspace.SkillWorkspaceManager;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -68,7 +69,7 @@ public class SkillSnapshotService {
      *         disabled or there was nothing to capture
      */
     public SkillSnapshotEntity capture(String reason) {
-        return capture(reason, 1L);
+        return capture(reason, WorkspaceDefaults.id());
     }
 
     public SkillSnapshotEntity capture(String reason, Long workspaceId) {
@@ -136,7 +137,7 @@ public class SkillSnapshotService {
      *                                  payload cannot be read
      */
     public Map<String, Object> restore(Long snapshotId) {
-        return restore(snapshotId, 1L);
+        return restore(snapshotId, WorkspaceDefaults.id());
     }
 
     // Deliberately not one outer DB transaction: restore reports per-skill
@@ -242,7 +243,7 @@ public class SkillSnapshotService {
 
     /** Recent snapshots, newest first, without their payloads. */
     public List<Map<String, Object>> list(int limit) {
-        return list(1L, limit);
+        return list(WorkspaceDefaults.id(), limit);
     }
 
     public List<Map<String, Object>> list(Long workspaceId, int limit) {
@@ -429,6 +430,6 @@ public class SkillSnapshotService {
     }
 
     private static long normalizeWorkspaceId(Long workspaceId) {
-        return workspaceId != null && workspaceId > 0 ? workspaceId : 1L;
+        return WorkspaceDefaults.orDefault(workspaceId);
     }
 }

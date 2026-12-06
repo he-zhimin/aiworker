@@ -44,6 +44,21 @@ class ChannelMagicCommandTest {
     }
 
     @Test
+    @DisplayName("/wake is slash-only and carries the trailing text as args")
+    void wakeCommandParsesArgs() {
+        Optional<ChannelMagicCommand.Parsed> parsed =
+                ChannelMagicCommand.parse("/wake 帮我拆解这个需求");
+        assertTrue(parsed.isPresent());
+        assertEquals(ChannelMagicCommand.Type.WAKE, parsed.get().type());
+        assertEquals("帮我拆解这个需求", parsed.get().args());
+
+        assertParsed("/唤醒", ChannelMagicCommand.Type.WAKE);
+        // Bare "wake"/"唤醒" is ordinary prose, never a command.
+        assertTrue(ChannelMagicCommand.parse("wake up").isEmpty());
+        assertTrue(ChannelMagicCommand.parse("唤醒一下").isEmpty());
+    }
+
+    @Test
     @DisplayName("new/help/status/stop aliases are recognized")
     void extendedAliasesAreRecognized() {
         assertParsed("/new", ChannelMagicCommand.Type.NEW);
@@ -131,6 +146,26 @@ class ChannelMagicCommandTest {
         f.process("/new");
 
         verify(f.conversationService).clearMessages("wecom:alice");
+        verify(f.adapter).renderAndSend(eq("reply-1"), contains("新会话"));
+        f.verifyAgentNeverCalled();
+    }
+
+    @Test
+    @DisplayName("/new rotates to a fresh conversation id and keeps the old conversation intact")
+    void newCommandRotatesConversationWhenRotationWired() throws Exception {
+        Fixture f = new Fixture();
+        f.wireRotation(new ChannelConversationRotation(
+                mock(com.aiworker.channel.repository.ChannelConversationStateMapper.class), 12));
+
+        f.process("/new");
+
+        // Old conversation is not cleared — it stays viewable in the Web history.
+        verify(f.conversationService, never()).clearMessages(anyString());
+        // The fresh conversation is materialised and rebound for proactive push.
+        verify(f.conversationService).getOrCreateSharedConversation(
+                eq("wecom:alice~1"), eq(100L), isNull(), isNull(), isNull());
+        verify(f.channelSessionStore).saveOrUpdate(
+                eq("wecom:alice~1"), eq("wecom"), eq("reply-1"), eq("alice"), any(), any());
         verify(f.adapter).renderAndSend(eq("reply-1"), contains("新会话"));
         f.verifyAgentNeverCalled();
     }
@@ -346,13 +381,13 @@ class ChannelMagicCommandTest {
         final ConversationService conversationService = mock(ConversationService.class);
         final ChatStreamTracker streamTracker = mock(ChatStreamTracker.class);
         final ModelConfigService modelConfigService = mock(ModelConfigService.class);
+        final ChannelSessionStore channelSessionStore = mock(ChannelSessionStore.class);
         final ChannelAdapter adapter = mock(ChannelAdapter.class);
         final ChannelEntity channel = new ChannelEntity();
         final ChannelMessageRouter router;
 
         Fixture() throws Exception {
             ChannelService channelService = mock(ChannelService.class);
-            ChannelSessionStore channelSessionStore = mock(ChannelSessionStore.class);
             ApprovalWorkflowService approvalService = mock(ApprovalWorkflowService.class);
             ApprovalNotificationService approvalNotificationService = mock(ApprovalNotificationService.class);
             ConversationCompletionPublisher completionPublisher = mock(ConversationCompletionPublisher.class);
@@ -371,6 +406,13 @@ class ChannelMagicCommandTest {
             Field mcs = ChannelMessageRouter.class.getDeclaredField("modelConfigService");
             mcs.setAccessible(true);
             mcs.set(router, modelConfigService);
+        }
+
+        /** Mirror Spring's optional field injection of the rotation service. */
+        void wireRotation(ChannelConversationRotation rotation) throws Exception {
+            Field f = ChannelMessageRouter.class.getDeclaredField("conversationRotation");
+            f.setAccessible(true);
+            f.set(router, rotation);
         }
 
         void process(String content) throws Exception {

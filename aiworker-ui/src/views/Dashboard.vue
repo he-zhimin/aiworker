@@ -2,28 +2,27 @@
   <div class="mc-page-shell dashboard-shell">
     <div class="mc-page-frame dashboard-frame">
       <div class="mc-page-inner dashboard-inner">
-        <div class="mc-page-header">
-          <div class="header-title">
-            <div class="mc-page-kicker">{{ t('dashboard.kicker') }}</div>
-            <h1 class="mc-page-title">{{ t('dashboard.title') }}</h1>
-            <p class="mc-page-desc">{{ t('dashboard.desc') }}</p>
-            <div class="header-meta">
-              <div v-if="dbLabel" class="db-chip" :title="t('doctor.database')">
-                <svg class="db-chip__icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>
-                <span class="db-chip__label">{{ t('doctor.database') }}</span>
-                <span class="db-chip__value">{{ dbLabel }}</span>
-              </div>
-              <OperationalExport />
+        <McPageHeader
+          :kicker="t('dashboard.kicker')"
+          :title="t('dashboard.title')"
+          :description="t('dashboard.desc')"
+        >
+          <template #meta>
+            <div v-if="dbLabel" class="db-chip" :title="t('doctor.database')">
+              <svg class="db-chip__icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>
+              <span class="db-chip__label">{{ t('doctor.database') }}</span>
+              <span class="db-chip__value">{{ dbLabel }}</span>
             </div>
-          </div>
-          <div class="header-actions">
+            <OperationalExport />
+          </template>
+          <template #actions>
             <div class="hero-note mc-surface-card">
               <div class="hero-note__label">{{ t('dashboard.periods.today') }}</div>
               <div class="hero-note__value">{{ todayStats.conversations }}</div>
               <div class="hero-note__meta">{{ t('dashboard.conversations') }} · {{ todayStats.messages }} {{ t('dashboard.messages') }}</div>
             </div>
-          </div>
-        </div>
+          </template>
+        </McPageHeader>
 
         <div class="dashboard-body">
           <div class="stats-grid">
@@ -156,12 +155,11 @@
             </div>
           </div>
 
-          <div class="runs-section">
-            <div class="section-head">
-              <h2 class="section-title">{{ t('dashboard.recentRuns') }}</h2>
-              <p class="section-subtitle">{{ t('dashboard.runsDesc') }}</p>
-            </div>
-            <div class="runs-table-wrapper mc-surface-card">
+          <McSectionCard
+            :title="t('dashboard.recentRuns')"
+            :subtitle="t('dashboard.runsDesc')"
+          >
+            <div class="runs-table-wrapper">
               <table v-if="recentRuns.length" class="runs-table">
                 <thead>
                   <tr>
@@ -186,9 +184,12 @@
                   </tr>
                 </tbody>
               </table>
-              <div v-else class="empty-state">{{ t('dashboard.noRuns') }}</div>
+              <McStateView v-else state="empty" :title="t('dashboard.noRuns')" />
             </div>
-          </div>
+            <template #footer>
+              <span class="runs-count">{{ t('dashboard.recentRuns') }} · {{ recentRuns.length }}</span>
+            </template>
+          </McSectionCard>
         </div>
       </div>
     </div>
@@ -197,6 +198,7 @@
 </template>
 
 <script setup lang="ts">
+import { STORAGE_KEYS } from '@/utils/storageKeys'
 import { ref, reactive, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -204,6 +206,9 @@ import { ArrowRight, ChatDotRound, DataLine, Document, Tools } from '@element-pl
 import { dashboardApi, modelApi, http } from '@/api'
 import { getProviderIcon, onProviderIconError } from '@/utils/providerIcons'
 import OperationalExport from '@/components/dashboard/OperationalExport.vue'
+import McPageHeader from '@/components/common/McPageHeader.vue'
+import McStateView from '@/components/common/McStateView.vue'
+import McSectionCard from '@/components/common/McSectionCard.vue'
 import * as echarts from 'echarts/core'
 import { LineChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components'
@@ -216,7 +221,7 @@ const router = useRouter()
 
 // Model management is a global-admin surface; ordinary accounts must not see
 // the "model configuration" card or be able to jump into /settings/models.
-const isAdmin = computed(() => (localStorage.getItem('role') || 'user') === 'admin')
+const isAdmin = computed(() => (localStorage.getItem(STORAGE_KEYS.role) || 'user') === 'admin')
 
 // Connected database product name (e.g. "MySQL" / "H2" / "PostgreSQL"), shown as
 // a subtle chip in the page header. Empty string hides it when unavailable.
@@ -466,18 +471,6 @@ function calcDuration(run: any): string {
   padding-right: 4px;
 }
 
-.header-title {
-}
-
-.header-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 10px;
-  flex-shrink: 0;
-  margin-top: 28px;
-}
-
 .hero-note {
   min-width: 220px;
   padding: 16px 18px;
@@ -507,13 +500,6 @@ function calcDuration(run: any): string {
 }
 
 /* ── Header meta row: database chip + export trigger ── */
-.header-meta {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-top: 14px;
-}
 .db-chip {
   display: inline-flex;
   align-items: center;
@@ -567,7 +553,7 @@ function calcDuration(run: any): string {
   align-items: center;
   justify-content: center;
   border-radius: 12px;
-  background: linear-gradient(135deg, rgba(51, 112, 255, 0.10), rgba(51, 112, 255, 0.06));
+  background: linear-gradient(135deg, var(--dashboard-stat-icon-bg), var(--dashboard-stat-icon-bg-2));
   font-size: 24px;
   color: var(--mc-primary);
 }
@@ -577,7 +563,7 @@ function calcDuration(run: any): string {
 
 /* 不再用 opacity 压暗次级卡：全局 .stat-card 已经铺了同色渐变底，
    再叠透明度会把染色冲淡。次级只区分图标的灰调。 */
-.stat-card--secondary .stat-icon { background: linear-gradient(135deg, rgba(148, 163, 184, 0.12), rgba(148, 163, 184, 0.06)); color: var(--mc-text-secondary); }
+.stat-card--secondary .stat-icon { background: linear-gradient(135deg, var(--dashboard-stat-card-secondary-stat-icon-bg), var(--dashboard-stat-card-secondary-stat-icon-bg-2)); color: var(--mc-text-secondary); }
 
 /* Model Configuration card */
 .models-section { margin-bottom: 22px; }
@@ -608,7 +594,7 @@ function calcDuration(run: any): string {
   background: none; border: none; cursor: pointer;
   padding: 4px 6px; border-radius: 6px; transition: background 0.15s ease;
 }
-.models-manage:hover { background: rgba(51, 112, 255, 0.06); }
+.models-manage:hover { background: var(--dashboard-models-manage-hover-bg); }
 
 .provider-chips {
   display: flex; flex-wrap: wrap; gap: 8px;
@@ -642,7 +628,7 @@ function calcDuration(run: any): string {
 .models-empty__text { font-size: 13px; color: var(--mc-text-tertiary); }
 .models-empty__btn {
   padding: 6px 14px; border-radius: 8px;
-  background: var(--mc-primary); color: #fff;
+  background: var(--mc-primary); color: var(--dashboard-models-empty-btn-text);
   border: none; font-size: 12px; font-weight: 600; cursor: pointer;
   transition: opacity 0.15s ease;
 }
@@ -664,7 +650,6 @@ function calcDuration(run: any): string {
 .comparison-value { font-size: 14px; font-weight: 700; color: var(--mc-text-primary); }
 
 /* Runs Section */
-.runs-section { min-height: 0; }
 .runs-table-wrapper {
   overflow: auto;
   max-height: 100%;
@@ -677,7 +662,7 @@ function calcDuration(run: any): string {
 }
 .runs-table td { padding: 9px 14px; border-bottom: 1px solid var(--mc-border-light); color: var(--mc-text-primary); }
 .runs-table tr:last-child td { border-bottom: none; }
-.runs-table tbody tr:hover { background: rgba(51, 112, 255, 0.03); }
+.runs-table tbody tr:hover { background: var(--dashboard-runs-table-hover-bg); }
 
 .cell-time { font-size: 12px; color: var(--mc-text-tertiary); white-space: nowrap; }
 .cell-job { font-family: 'SF Mono', monospace; font-size: 12px; color: var(--mc-text-secondary); }
@@ -690,7 +675,7 @@ function calcDuration(run: any): string {
 .status-completed { background: color-mix(in srgb, var(--mc-success) 12%, transparent); color: var(--mc-success); }
 .status-failed { background: color-mix(in srgb, var(--mc-danger) 12%, transparent); color: var(--mc-danger); }
 
-.empty-state { padding: 48px; text-align: center; color: var(--mc-text-tertiary); font-size: 14px; }
+.runs-count { color: var(--mc-text-tertiary); font-size: 12px; }
 
 @media (max-width: 768px) {
   .dashboard-frame {

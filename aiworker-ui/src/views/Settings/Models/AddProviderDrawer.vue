@@ -8,7 +8,12 @@
               <h3 class="drawer-title">{{ t('settings.model.addProviderDrawerTitle') }}</h3>
               <p class="drawer-subtitle">{{ t('settings.model.addProviderDrawerSubtitle') }}</p>
             </div>
-            <button class="drawer-close" :title="t('common.close')" @click="$emit('close')">
+            <button
+              class="mc-btn-icon drawer-close"
+              :title="t('common.close')"
+              :aria-label="t('common.close')"
+              @click="$emit('close')"
+            >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
                 <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
               </svg>
@@ -44,8 +49,9 @@
             />
             <button
               v-if="searchQuery"
-              class="drawer-search__clear"
+              class="mc-btn-icon drawer-search__clear"
               :title="t('common.clear')"
+              :aria-label="t('common.clear')"
               type="button"
               @click="clearSearch"
             >
@@ -187,47 +193,29 @@ async function onEnable(p: ProviderInfo) {
 
 <style scoped>
 /*
- * Frosted-glass drawer — depth via translucency rather than borders.
- * Backdrop blur on the overlay anchors the panel to the page behind it;
- * panel blur lets the page tone bleed through so it doesn't look pasted on.
+ * 实底抽屉：细边框 + 强层级阴影，取消毛玻璃与饱和背景，
+ * 与工作台的白卡语言保持一致。
  */
 .drawer-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(20, 14, 10, 0.32);
-  backdrop-filter: blur(8px) saturate(140%);
-  -webkit-backdrop-filter: blur(8px) saturate(140%);
+  background: var(--add-provider-drawer-drawer-overlay-bg);
   z-index: 1500;
   display: flex;
   justify-content: flex-end;
-}
-:global(html.dark .drawer-overlay) {
-  /* Darker scrim in dark mode so the panel reads as a distinct surface
-     against the already-dark page behind it. */
-  background: rgba(0, 0, 0, 0.5);
 }
 
 .drawer-panel {
   width: 460px;
   max-width: 92vw;
   height: 100%;
-  background: rgba(255, 250, 245, 0.72);
-  backdrop-filter: blur(48px) saturate(180%);
-  -webkit-backdrop-filter: blur(48px) saturate(180%);
-  border-left: 1px solid rgba(255, 255, 255, 0.4);
-  box-shadow: -24px 0 60px rgba(25, 14, 8, 0.16);
+  background: var(--mc-card-bg);
+  border-left: 1px solid var(--mc-border);
+  box-shadow: var(--mc-shadow-strong);
   display: flex;
   flex-direction: column;
   /* iOS-style spring easing — gives the slide a natural settle. */
   animation: drawer-slide 0.36s cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-:global(html.dark .drawer-panel) {
-  /* Higher opacity (0.78 vs 0.62) — at high blur the dark page bleed
-     made the panel look washed-out grey at 0.62. */
-  background: rgba(32, 26, 22, 0.78);
-  border-left-color: rgba(255, 255, 255, 0.10);
-  box-shadow: -24px 0 60px rgba(0, 0, 0, 0.5);
 }
 
 @keyframes drawer-slide {
@@ -241,10 +229,7 @@ async function onEnable(p: ProviderInfo) {
   justify-content: space-between;
   gap: 12px;
   padding: 24px 28px 20px;
-  border-bottom: 1px solid rgba(123, 88, 67, 0.10);
-}
-:global(html.dark .drawer-header) {
-  border-bottom-color: rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid var(--mc-border-light);
 }
 
 .drawer-title {
@@ -262,28 +247,17 @@ async function onEnable(p: ProviderInfo) {
 }
 
 .drawer-close {
-  background: transparent;
-  border: 0;
-  padding: 8px;
-  border-radius: 999px;
-  cursor: pointer;
-  color: var(--mc-text-tertiary);
   flex-shrink: 0;
-  transition: background 0.15s ease, color 0.15s ease;
+  border-radius: var(--mc-radius-full);
 }
 .drawer-close:hover {
-  background: rgba(123, 88, 67, 0.08);
-  color: var(--mc-text-primary);
-}
-:global(html.dark .drawer-close:hover) {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--mc-bg-muted);
   color: var(--mc-text-primary);
 }
 
 /*
- * Search bar — Spotlight-inspired pill, frosted to match the panel.
- * Sits between header and scrollable content so it stays visible while
- * the catalog scrolls underneath.
+ * 搜索条：细边框 + 浅底，聚焦时使用主色边框与焦点环。
+ * 固定在头部与可滚动目录之间，滚动时保持可见。
  */
 .drawer-search {
   margin: 14px 20px 4px;
@@ -291,25 +265,16 @@ async function onEnable(p: ProviderInfo) {
   align-items: center;
   gap: 8px;
   padding: 0 12px;
-  border-radius: 999px;
-  background: rgba(123, 88, 67, 0.06);
-  transition: background 0.15s ease, box-shadow 0.15s ease;
+  border: 1px solid var(--mc-border);
+  border-radius: var(--mc-radius-full);
+  background: var(--mc-bg-muted);
+  transition: border-color 0.15s ease, background 0.15s ease;
 }
 .drawer-search:focus-within {
-  background: rgba(255, 255, 255, 0.65);
-  box-shadow:
-    inset 0 0 0 1px rgba(217, 119, 87, 0.3),
-    0 0 0 3px rgba(217, 119, 87, 0.10);
-}
-:global(html.dark .drawer-search) {
-  /* Higher contrast vs the panel so the search input is clearly clickable. */
-  background: rgba(255, 255, 255, 0.08);
-}
-:global(html.dark .drawer-search:focus-within) {
-  background: rgba(255, 255, 255, 0.14);
-  box-shadow:
-    inset 0 0 0 1px rgba(217, 119, 87, 0.6),
-    0 0 0 3px rgba(217, 119, 87, 0.20);
+  background: var(--mc-card-bg);
+  border-color: var(--mc-primary);
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 2px;
 }
 
 .drawer-search__icon {
@@ -334,25 +299,12 @@ async function onEnable(p: ProviderInfo) {
 
 .drawer-search__clear {
   flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 22px;
   height: 22px;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  border-radius: 999px;
-  cursor: pointer;
-  color: var(--mc-text-tertiary);
-  transition: background 0.15s ease, color 0.15s ease;
+  border-radius: var(--mc-radius-full);
 }
 .drawer-search__clear:hover {
-  background: rgba(123, 88, 67, 0.10);
-  color: var(--mc-text-primary);
-}
-:global(html.dark .drawer-search__clear:hover) {
-  background: rgba(255, 255, 255, 0.10);
+  background: var(--mc-bg-hover);
   color: var(--mc-text-primary);
 }
 
@@ -374,20 +326,13 @@ async function onEnable(p: ProviderInfo) {
 }
 
 /*
- * Apple System-Settings style: one rounded card containing N rows
- * with hairline dividers between them — instead of N bordered cards.
+ * 单卡多行目录：一张细边框卡片承载 N 行，行间用发丝线分隔。
  */
 .drawer-group__list {
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.5);
+  border: 1px solid var(--mc-border);
+  border-radius: var(--mc-radius-lg);
+  background: var(--mc-card-bg);
   overflow: hidden;
-  box-shadow: 0 1px 3px rgba(25, 14, 8, 0.04);
-}
-:global(html.dark .drawer-group__list) {
-  /* Slightly more visible card surface in dark — at 0.04 the rounded
-     container blended into the panel and lost its "card" affordance. */
-  background: rgba(255, 255, 255, 0.06);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
 .drawer-empty {
@@ -416,13 +361,10 @@ async function onEnable(p: ProviderInfo) {
     max-width: 100%;
     height: 92vh;
     border-left: 0;
-    border-top: 1px solid rgba(255, 255, 255, 0.4);
-    border-top-left-radius: 20px;
-    border-top-right-radius: 20px;
+    border-top: 1px solid var(--mc-border);
+    border-top-left-radius: var(--mc-radius-xl);
+    border-top-right-radius: var(--mc-radius-xl);
     animation: drawer-slide-up 0.32s cubic-bezier(0.32, 0.72, 0, 1);
-  }
-  :global(html.dark .drawer-panel) {
-    border-top-color: rgba(255, 255, 255, 0.08);
   }
   @keyframes drawer-slide-up {
     from { transform: translateY(100%); }

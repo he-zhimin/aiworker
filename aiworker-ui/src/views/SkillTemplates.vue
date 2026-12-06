@@ -2,18 +2,17 @@
   <div class="mc-page-shell">
     <div class="mc-page-frame">
       <div class="mc-page-inner templates-page">
-        <div class="mc-page-header">
-          <div>
-            <div class="mc-page-kicker">{{ t('skillTemplates.kicker') }}</div>
-            <h1 class="mc-page-title">{{ t('skillTemplates.title') }}</h1>
-            <p class="mc-page-desc">{{ t('skillTemplates.desc') }}</p>
-          </div>
-          <div class="header-actions">
-            <button class="btn-secondary" @click="$router.push('/skills')">
+        <McPageHeader
+          :kicker="t('skillTemplates.kicker')"
+          :title="t('skillTemplates.title')"
+          :description="t('skillTemplates.desc')"
+        >
+          <template #actions>
+            <button class="mc-btn mc-btn--secondary" @click="$router.push('/skills')">
               {{ t('skillTemplates.backToSkills') }}
             </button>
-          </div>
-        </div>
+          </template>
+        </McPageHeader>
 
         <!-- Gallery -->
         <div v-if="!selectedTemplate" class="template-grid">
@@ -34,18 +33,21 @@
             <p class="template-desc">{{ tpl.descriptionZh || tpl.description }}</p>
             <div class="template-footer">
               <span class="template-fields-count">{{ tpl.fields?.length || 0 }} {{ t('skillTemplates.fields') }}</span>
-              <button class="btn-primary btn-sm">{{ t('skillTemplates.useTemplate') }} →</button>
+              <button class="mc-btn mc-btn--primary btn-sm">{{ t('skillTemplates.useTemplate') }} →</button>
             </div>
           </div>
-          <p v-if="templates.length === 0" class="empty-state">
-            {{ t('skillTemplates.empty') }}
-          </p>
+          <McStateView
+            v-if="templates.length === 0"
+            class="template-empty"
+            state="empty"
+            :title="t('skillTemplates.empty')"
+          />
         </div>
 
         <!-- Wizard -->
         <div v-else class="wizard mc-surface-card">
           <div class="wizard-head">
-            <button class="btn-link" @click="selectedTemplate = null">← {{ t('skillTemplates.backToGallery') }}</button>
+            <button class="mc-btn mc-btn--ghost btn-link" @click="selectedTemplate = null">← {{ t('skillTemplates.backToGallery') }}</button>
             <h2>{{ selectedTemplate.nameZh || selectedTemplate.name }}</h2>
             <p>{{ selectedTemplate.descriptionZh || selectedTemplate.description }}</p>
           </div>
@@ -120,8 +122,8 @@
               <p v-if="field.hint" class="form-hint">{{ field.hint }}</p>
             </div>
             <div class="wizard-actions">
-              <button class="btn-secondary" @click="selectedTemplate = null">{{ t('common.cancel') }}</button>
-              <button class="btn-primary" :disabled="!step1Valid" @click="step = 2">
+              <button class="mc-btn mc-btn--secondary" @click="selectedTemplate = null">{{ t('common.cancel') }}</button>
+              <button class="mc-btn mc-btn--primary" :disabled="!step1Valid" @click="step = 2">
                 {{ t('skillTemplates.next') }} →
               </button>
             </div>
@@ -132,8 +134,8 @@
             <p class="form-hint">{{ t('skillTemplates.previewHint') }}</p>
             <pre class="preview-pre">{{ renderedSkillMd }}</pre>
             <div class="wizard-actions">
-              <button class="btn-secondary" @click="step = 1">← {{ t('skillTemplates.back') }}</button>
-              <button class="btn-primary" :disabled="installing" @click="installSkill">
+              <button class="mc-btn mc-btn--secondary" @click="step = 1">← {{ t('skillTemplates.back') }}</button>
+              <button class="mc-btn mc-btn--primary" :disabled="installing" @click="installSkill">
                 {{ installing ? t('skillTemplates.installing') : t('skillTemplates.installSkill') }}
               </button>
             </div>
@@ -146,8 +148,8 @@
               <h3>{{ t('skillTemplates.installed') }}</h3>
               <p>{{ t('skillTemplates.installedDesc', { name: form.skill_name }) }}</p>
               <div class="wizard-actions">
-                <button class="btn-secondary" @click="resetWizard">{{ t('skillTemplates.installAnother') }}</button>
-                <button class="btn-primary" @click="$router.push('/skills')">{{ t('skillTemplates.viewInSkills') }} →</button>
+                <button class="mc-btn mc-btn--secondary" @click="resetWizard">{{ t('skillTemplates.installAnother') }}</button>
+                <button class="mc-btn mc-btn--primary" @click="$router.push('/skills')">{{ t('skillTemplates.viewInSkills') }} →</button>
               </div>
             </div>
           </div>
@@ -162,6 +164,8 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { mcToast } from '@/composables/useMcToast'
 import { skillTemplateApi, wikiApi } from '@/api/index'
+import McPageHeader from '@/components/common/McPageHeader.vue'
+import McStateView from '@/components/common/McStateView.vue'
 
 interface TemplateField {
   key: string
@@ -300,55 +304,49 @@ function resetWizard() {
 </script>
 
 <style scoped>
-.templates-page { gap: 18px; }
 .template-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 18px; }
-.template-card { padding: 18px; cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; display: flex; flex-direction: column; gap: 12px; }
-.template-card:hover { transform: translateY(-2px); box-shadow: var(--mc-shadow-medium); border-color: var(--mc-primary-light); }
+.template-card { padding: 18px; cursor: pointer; transition: border-color 0.15s ease; display: flex; flex-direction: column; gap: 12px; }
+.template-card:hover { border-color: var(--mc-border); }
+.template-card:focus-within { border-color: var(--mc-primary); }
 .template-card-head { display: flex; align-items: flex-start; gap: 12px; }
-.template-icon { font-size: 28px; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; background: var(--mc-bg-muted); border-radius: 12px; flex-shrink: 0; }
+.template-icon { font-size: 28px; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; background: var(--mc-bg-muted); border-radius: var(--mc-radius-sm); flex-shrink: 0; }
 .template-meta { flex: 1; min-width: 0; }
 .template-name { font-size: 16px; font-weight: 700; color: var(--mc-text-primary); margin: 0; }
 .template-name-en { font-size: 12px; color: var(--mc-text-tertiary); margin: 2px 0 0; }
 .template-type-badge { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; text-transform: uppercase; flex-shrink: 0; }
-.type-knowledge { background: rgba(34, 197, 94, 0.12); color: #16a34a; }
+.type-knowledge { background: var(--mc-success-bg); color: var(--mc-success); }
 .type-prompt { background: var(--mc-primary-bg); color: var(--mc-primary); }
 .template-desc { font-size: 13px; color: var(--mc-text-secondary); line-height: 1.5; margin: 0; flex: 1; }
 .template-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid var(--mc-border-light); }
 .template-fields-count { font-size: 12px; color: var(--mc-text-tertiary); }
-.empty-state { color: var(--mc-text-tertiary); font-size: 14px; padding: 40px; text-align: center; }
+.template-empty { grid-column: 1 / -1; }
 
 .wizard { padding: 24px; }
 .wizard-head { padding-bottom: 12px; border-bottom: 1px solid var(--mc-border-light); margin-bottom: 16px; }
 .wizard-head h2 { font-size: 18px; font-weight: 700; margin: 8px 0 4px; }
 .wizard-head p { font-size: 13px; color: var(--mc-text-secondary); margin: 0; }
-.btn-link { background: none; border: none; color: var(--mc-primary); cursor: pointer; padding: 0; font-size: 13px; }
+.btn-link { min-height: 28px; padding: 0 8px; font-size: 13px; color: var(--mc-primary); }
 .wizard-steps { display: flex; gap: 12px; margin-bottom: 20px; }
 .wizard-step { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: var(--mc-bg-muted); color: var(--mc-text-tertiary); font-size: 13px; font-weight: 500; }
 .wizard-step.active { background: var(--mc-primary-bg); color: var(--mc-primary); font-weight: 600; }
-.wizard-step.done { background: rgba(34, 197, 94, 0.12); color: #16a34a; }
-.step-num { width: 22px; height: 22px; border-radius: 50%; background: var(--mc-bg-elevated); color: inherit; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
+.wizard-step.done { background: var(--mc-success-bg); color: var(--mc-success); }
+.step-num { width: 22px; height: 22px; border-radius: 50%; background: var(--mc-card-bg); color: inherit; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
 .wizard-step-body { display: flex; flex-direction: column; gap: 14px; }
 .form-group { display: flex; flex-direction: column; gap: 4px; }
 .form-label { font-size: 13px; font-weight: 600; color: var(--mc-text-primary); }
 .required-mark { color: var(--mc-danger); margin-left: 2px; }
-.form-input { padding: 8px 12px; border: 1px solid var(--mc-border); border-radius: 8px; font-size: 14px; color: var(--mc-text-primary); outline: none; background: var(--mc-bg-sunken); width: 100%; }
-.form-input:focus { border-color: var(--mc-primary); box-shadow: 0 0 0 2px rgba(217, 119, 87, 0.1); }
+.form-input { padding: 8px 12px; border: 1px solid var(--mc-border); border-radius: var(--mc-radius-sm); font-size: 14px; color: var(--mc-text-primary); outline: none; background: var(--mc-bg-elevated); width: 100%; box-sizing: border-box; font-family: inherit; }
+.form-input:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 .form-textarea { resize: vertical; font-family: inherit; }
 .form-hint { font-size: 11px; color: var(--mc-text-tertiary); line-height: 1.5; margin: 2px 0 0; }
 .toggle-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 13px; }
-.preview-pre { background: var(--mc-bg-sunken); padding: 14px; border-radius: 10px; font-family: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace; font-size: 12px; line-height: 1.5; color: var(--mc-text-primary); max-height: 480px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
-.wizard-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--mc-border-light); }
-.btn-primary { padding: 8px 16px; background: var(--mc-primary); color: white; border: none; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; }
-.btn-primary:hover { background: var(--mc-primary-hover); }
-.btn-primary:disabled { background: var(--mc-border); cursor: not-allowed; }
-.btn-primary.btn-sm { padding: 6px 12px; font-size: 12px; }
-.btn-secondary { padding: 8px 16px; background: var(--mc-bg-elevated); color: var(--mc-text-primary); border: 1px solid var(--mc-border); border-radius: 10px; font-size: 14px; cursor: pointer; }
-.btn-secondary:hover { background: var(--mc-bg-sunken); }
+.preview-pre { background: var(--mc-bg-muted); border: 1px solid var(--mc-border-light); padding: 14px; border-radius: var(--mc-radius-sm); font-family: var(--mc-font-mono, ui-monospace, Menlo, monospace); font-size: 12px; line-height: 1.5; color: var(--mc-text-primary); max-height: 480px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+.wizard-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--mc-border-light); flex-wrap: wrap; }
+.btn-sm { min-height: 28px; padding: 0 12px; font-size: 12px; }
 .success-state { text-align: center; padding: 32px 20px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .success-icon { font-size: 48px; }
-.success-state h3 { font-size: 20px; font-weight: 700; margin: 0; }
+.success-state h3 { font-size: 18px; font-weight: 700; margin: 0; color: var(--mc-text-primary); }
 .success-state p { color: var(--mc-text-secondary); margin: 0; }
 .success-state .wizard-actions { width: 100%; justify-content: center; border-top: none; padding-top: 0; }
 
-.header-actions { display: flex; gap: 8px; }
 </style>

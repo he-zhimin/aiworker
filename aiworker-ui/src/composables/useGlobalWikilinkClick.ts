@@ -27,6 +27,7 @@
 import { onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { wikiApi } from '@/api/index'
+import { translate } from '@/i18n'
 import { mcToast } from '@/composables/useMcToast'
 import { mcConfirm } from '@/components/common/useConfirm'
 
@@ -81,7 +82,7 @@ export function useGlobalWikilinkClick() {
       const res: any = await wikiApi.lookupPage({ title, slug: title })
       const matches: LookupMatch[] = res.data || res || []
       if (matches.length === 0) {
-        mcToast.info(`未找到匹配的 wiki 页面：${title}`)
+        mcToast.info(translate('wiki.linkNotFound', { title }))
         return
       }
       if (matches.length === 1) {
@@ -92,17 +93,18 @@ export function useGlobalWikilinkClick() {
       // not a picker, so we show a numbered list and prompt with the
       // first match by default while toasting how to refine.
       const ok = await mcConfirm({
-        title: `多个 KB 有「${title}」`,
-        message: matches
-          .map((m, i) => `${i + 1}. ${m.kbName} → ${m.title}`)
-          .join('\n') + `\n\n打开第一个 (${matches[0].kbName})？`,
-        confirmText: '打开第一个',
+        title: translate('wiki.linkMultiTitle', { title }),
+        message: translate('wiki.linkMultiBody', {
+          list: matches.map((m, i) => `${i + 1}. ${m.kbName} → ${m.title}`).join('\n'),
+          kbName: matches[0].kbName,
+        }),
+        confirmText: translate('wiki.linkMultiConfirm'),
         tone: 'primary',
       })
       if (ok) await openMatch(matches[0])
     } catch (err: any) {
       console.error('[wikilink] lookup failed', err)
-      mcToast.error('Wiki 链接跳转失败')
+      mcToast.error(translate('wiki.linkJumpFailed'))
     }
   }
 

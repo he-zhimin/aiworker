@@ -8,8 +8,8 @@
         {{ t('forbidden.currentRole', { role }) }}
       </p>
       <div class="forbidden-actions">
-        <button class="btn-primary" @click="goHome">{{ t('forbidden.goChat') }}</button>
-        <button class="btn-secondary" @click="goBack">{{ t('forbidden.goBack') }}</button>
+        <button class="mc-btn mc-btn--primary" @click="goHome">{{ t('forbidden.goChat') }}</button>
+        <button class="mc-btn mc-btn--secondary" @click="goBack">{{ t('forbidden.goBack') }}</button>
       </div>
     </div>
   </div>
@@ -49,12 +49,13 @@ function goBack() {
 }
 .forbidden-card {
   max-width: 480px;
+  width: 100%;
   text-align: center;
   padding: 3rem 2rem;
-  background: var(--el-bg-color, #fff);
-  border: 1px solid var(--el-border-color, #e5e7eb);
-  border-radius: 12px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+  background: var(--mc-card-bg);
+  border: 1px solid var(--mc-card-border);
+  border-radius: var(--mc-radius-lg);
+  box-shadow: var(--mc-shadow-soft);
 }
 .forbidden-icon {
   font-size: 3rem;
@@ -64,15 +65,15 @@ function goBack() {
   font-size: 1.5rem;
   font-weight: 600;
   margin: 0 0 0.5rem;
-  color: var(--el-text-color-primary);
+  color: var(--mc-text-primary);
 }
 .forbidden-message {
-  color: var(--el-text-color-regular);
+  color: var(--mc-text-secondary);
   margin: 0 0 0.5rem;
   line-height: 1.6;
 }
 .forbidden-meta {
-  color: var(--el-text-color-secondary);
+  color: var(--mc-text-tertiary);
   font-size: 0.875rem;
   margin: 0 0 1.5rem;
 }
@@ -80,28 +81,7 @@ function goBack() {
   display: flex;
   gap: 0.75rem;
   justify-content: center;
+  flex-wrap: wrap;
   margin-top: 1.5rem;
-}
-.btn-primary,
-.btn-secondary {
-  padding: 0.5rem 1.25rem;
-  border-radius: 6px;
-  font-weight: 500;
-  cursor: pointer;
-  border: 1px solid transparent;
-  transition: opacity 0.15s;
-}
-.btn-primary {
-  background: var(--el-color-primary, #3b82f6);
-  color: #fff;
-}
-.btn-secondary {
-  background: transparent;
-  border-color: var(--el-border-color, #e5e7eb);
-  color: var(--el-text-color-primary);
-}
-.btn-primary:hover,
-.btn-secondary:hover {
-  opacity: 0.85;
 }
 </style>

@@ -5,10 +5,12 @@ import type {
   ApprovalGrant,
   ApprovalGrantPage,
   ActiveGrantsSummary,
+  AuditLogEntry,
   CreateGrantPayload,
   ResolutionLog,
   GrantScope,
 } from '@/types'
+import { STORAGE_KEYS } from '@/utils/storageKeys'
 
 /**
  * URL-encode a conversation id before interpolating it into a path. Some ids
@@ -29,11 +31,11 @@ export const http = axios.create({
 
 // 请求拦截器：注入 Token + Workspace ID + Accept-Language
 http.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token')
+  const token = localStorage.getItem(STORAGE_KEYS.token)
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
-  const workspaceId = localStorage.getItem('mc-workspace-id')
+  const workspaceId = localStorage.getItem(STORAGE_KEYS.workspaceId)
   // 调用方显式指定 X-Workspace-Id 时优先使用它。跨工作区聚合查询（如渠道页
   // 一次看全部渠道）需要按工作区逐个请求，不能被当前上下文覆盖掉。
   const headerBag = config.headers as unknown as {
@@ -52,7 +54,7 @@ http.interceptors.request.use((config) => {
   // already send Accept-Language, but the user's chosen UI language may
   // differ from the OS default — explicitly setting it keeps the two
   // in sync.
-  const locale = localStorage.getItem('aiworker_locale')
+  const locale = localStorage.getItem(STORAGE_KEYS.locale)
   if (locale) {
     config.headers['Accept-Language'] = locale
   }
@@ -106,7 +108,7 @@ http.interceptors.response.use(
  * 使用原生 fetch（不走 axios），避免 baseURL 拼接和 R<T> 拦截器干扰。
  */
 export async function fetchAuthenticatedBlob(fileUrl: string): Promise<Blob> {
-  const token = localStorage.getItem('token')
+  const token = localStorage.getItem(STORAGE_KEYS.token)
   const headers: Record<string, string> = {}
   if (token) headers.Authorization = `Bearer ${token}`
   const response = await fetch(fileUrl, { headers })
@@ -138,8 +140,8 @@ export const authApi = {
   getAgentAccess: (userId: string | number) => http.get(`/auth/users/${userId}/agent-access`),
   setAgentAccess: (userId: string | number, scope: 'all' | 'assigned', agentIds: Array<string | number>) =>
     http.put(`/auth/users/${userId}/agent-access`, { scope, agentIds }),
-  changePassword: (id: string | number, oldPassword: string, newPassword: string) =>
-    http.put(`/auth/users/${id}/password`, null, { params: { oldPassword, newPassword } }),
+  changePassword: (oldPassword: string, newPassword: string) =>
+    http.put('/auth/password', null, { params: { oldPassword, newPassword } }),
 }
 
 // ==================== SSO ====================
@@ -209,7 +211,7 @@ export const chatApi = {
       'Content-Type': 'application/json',
       'Cache-Control': 'no-cache',
     }
-    const token = localStorage.getItem('token')
+    const token = localStorage.getItem(STORAGE_KEYS.token)
     if (token) {
       headers.Authorization = `Bearer ${token}`
     }
@@ -243,7 +245,7 @@ export const conversationApi = {
    */
   page: (params: { page?: number; size?: number; keyword?: string }) =>
     http.get('/conversations/page', { params }),
-  listMessages: (conversationId: string, params?: { beforeId?: number; limit?: number }) =>
+  listMessages: (conversationId: string, params?: { beforeId?: number | string; limit?: number }) =>
     http.get(`/conversations/${encId(conversationId)}/messages`, { params }),
   getStatus: (conversationId: string) =>
     http.get(`/conversations/${encId(conversationId)}/status`),
@@ -495,8 +497,47 @@ export interface NotificationSummary {
   downMcps: number
 }
 
+export interface NotificationItem {
+  id: number | string
+  workspaceId: number | string
+  userId: number | string
+  category: string
+  severity: string
+  title: string
+  body?: string | null
+  resourceType?: string | null
+  resourceId?: string | null
+  dedupeKey: string
+  status: string
+  createTime: string
+  readAt?: string | null
+  expiresAt?: string | null
+  updateTime?: string | null
+}
+
+export interface NotificationPreference {
+  id: number | string
+  workspaceId: number | string
+  userId: number | string
+  category: string
+  muted: number
+  digestMode: 'immediate' | 'daily' | 'off' | string
+}
+
 export const notificationApi = {
   summary: () => http.get<{ data: NotificationSummary }>('/notifications/summary'),
+  list: (status?: string, limit = 50, offset = 0) =>
+    http.get<NotificationItem[]>('/notifications', {
+      params: status ? { status, limit, offset } : { limit, offset },
+    }),
+  unreadCount: () => http.get<{ count: number }>('/notifications/unread-count'),
+  markRead: (id: number | string) => http.post(`/notifications/${id}/read`),
+  markAllRead: () => http.post('/notifications/read-all'),
+  dismiss: (id: number | string) => http.post(`/notifications/${id}/dismiss`),
+  delete: (id: number | string) => http.delete(`/notifications/${id}`),
+  preferences: () => http.get<NotificationPreference[]>('/notifications/preferences'),
+  savePreference: (category: string, muted: boolean, digestMode: string) =>
+    http.put<NotificationPreference>('/notifications/preferences', { category, muted, digestMode }),
 }
 
 // ==================== ACP Endpoints (RFC-090 Phase 7) ====================
@@ -837,8 +878,8 @@ export const agentContextApi = {
   // through axios with multipart so the standard auth / workspace headers
   // flow automatically.
   exportMemorySnapshot: async (agentId: string | number): Promise<Blob> => {
-    const token = localStorage.getItem('token')
-    const workspaceId = localStorage.getItem('mc-workspace-id')
+    const token = localStorage.getItem(STORAGE_KEYS.token)
+    const workspaceId = localStorage.getItem(STORAGE_KEYS.workspaceId)
     const headers: Record<string, string> = {}
     if (token) headers.Authorization = `Bearer ${token}`
     if (workspaceId) headers['X-Workspace-Id'] = workspaceId
@@ -886,7 +927,8 @@ export const securityApi = {
   deleteRule: (ruleId: string) => http.delete(`/security/guard/rules/${ruleId}`),
   exportRules: () => http.get('/security/guard/rules/export'),
   importRules: (data: { rules: any[] }) => http.post('/security/guard/rules/import', data),
-  listAuditLogs: (params?: any) => http.get('/security/audit/logs', { params }),
+  listAuditLogs: (params?: any) =>
+    http.get<{ records: AuditLogEntry[]; total: number | string }>('/security/audit/logs', { params }),
   getAuditStats: () => http.get('/security/audit/stats'),
   listApprovals: (params?: any) => http.get('/security/approvals', { params }),
 }
@@ -1299,6 +1341,83 @@ export const wikiApi = {
     http.get(`/wiki/knowledge-bases/${kbId}/pipelines/${id}/runs`),
   getPipelineRun: (kbId: string | number, runId: string | number) =>
     http.get(`/wiki/knowledge-bases/${kbId}/pipeline-runs/${runId}`),
+
+  // ---- OKF concept bundle ----
+  okfExport: (kbId: string | number) =>
+    http.get<Blob>(`/wiki/knowledge-bases/${kbId}/okf/export`, { responseType: 'blob' }),
+  okfImport: (kbId: string | number, file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return http.post(`/wiki/knowledge-bases/${kbId}/okf/import`, form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: WIKI_UPLOAD_TIMEOUT_MS,
+    })
+  },
+  okfLint: (kbId: string | number) =>
+    http.get(`/wiki/knowledge-bases/${kbId}/okf/lint`),
+  okfSearchConcepts: (kbId: string | number, query: string, limit = 8) =>
+    http.get(`/wiki/knowledge-bases/${kbId}/okf/concepts/search`, { params: { q: query, limit } }),
+
+  // ---- Document discovery (SOP / tool suggestions) ----
+  listDiscoverySuggestions: (kbId: string | number, status?: string) =>
+    http.get(`/wiki/knowledge-bases/${kbId}/discovery/suggestions`, status ? { params: { status } } : undefined),
+  scanDiscovery: (kbId: string | number, rawId?: number | string) =>
+    http.post(`/wiki/knowledge-bases/${kbId}/discovery/scan`, rawId != null ? { rawId } : {}),
+  confirmDiscovery: (kbId: string | number, suggestionId: string | number) =>
+    http.post(`/wiki/knowledge-bases/${kbId}/discovery/suggestions/${suggestionId}/confirm`),
+  rejectDiscovery: (kbId: string | number, suggestionId: string | number) =>
+    http.post(`/wiki/knowledge-bases/${kbId}/discovery/suggestions/${suggestionId}/reject`),
+}
+
+// ==================== SOP ====================
+export const sopApi = {
+  list: (params?: { status?: string; agentId?: string | number }) =>
+    http.get('/sops', { params }),
+  get: (id: string | number) => http.get(`/sops/${id}`),
+  create: (data: {
+    name: string
+    description?: string
+    agentId?: string | number | null
+    graph: unknown
+    triggerIntents?: string[]
+  }) => http.post('/sops', data),
+  update: (id: string | number, data: {
+    name?: string
+    description?: string
+    graph?: unknown
+    triggerIntents?: string[]
+  }) => http.put(`/sops/${id}`, data),
+  generate: (data: { name?: string; description: string; content?: string }) =>
+    http.post('/sops/generate', data),
+  rewrite: (id: string | number, instruction: string) =>
+    http.post(`/sops/${id}/rewrite`, { instruction }),
+  branches: (id: string | number) => http.get(`/sops/${id}/branches`),
+  createBranch: (id: string | number, agentId: string | number) =>
+    http.post(`/sops/${id}/branches`, { agentId }),
+  updateBranch: (branchId: string | number, data: {
+    name?: string
+    description?: string
+    graph?: unknown
+    triggerIntents?: string[]
+    note?: string
+  }) => http.put(`/sops/branches/${branchId}`, data),
+  syncBranch: (branchId: string | number) => http.post(`/sops/branches/${branchId}/sync`),
+  promoteBranch: (branchId: string | number) => http.post(`/sops/branches/${branchId}/promote`),
+  branchVersions: (branchId: string | number) => http.get(`/sops/branches/${branchId}/versions`),
+  rollbackBranch: (branchId: string | number, version: string) =>
+    http.post(`/sops/branches/${branchId}/versions/${encodeURIComponent(version)}/rollback`),
+  duplicate: (id: string | number, name?: string) =>
+    http.post(`/sops/${id}/duplicate`, name ? { name } : {}),
+  revisions: (id: string | number) => http.get(`/sops/${id}/revisions`),
+  rollback: (id: string | number, version: string) =>
+    http.post(`/sops/${id}/revisions/${encodeURIComponent(version)}/rollback`),
+  validate: (graph: unknown) => http.post('/sops/validate', graph),
+  validateSaved: (id: string | number) => http.post(`/sops/${id}/validate`),
+  publish: (id: string | number) => http.post(`/sops/${id}/publish`),
+  archive: (id: string | number) => http.post(`/sops/${id}/archive`),
+  remove: (id: string | number) => http.delete(`/sops/${id}`),
+  conversationState: (conversationId: string) =>
+    http.get(`/sops/conversations/${encodeURIComponent(conversationId)}/state`),
 }
 
 // ==================== Workspace (Team) ====================
@@ -1361,7 +1480,7 @@ export const operationalApi = {
     http.get('/operational-data/progress', { params: { taskId } }),
   /** Download file — uses native fetch to avoid axios R<T> interceptor */
   download: async (taskId: string, token: string): Promise<void> => {
-    const jwt = localStorage.getItem('token')
+    const jwt = localStorage.getItem(STORAGE_KEYS.token)
     const resp = await fetch(`/api/v1/operational-data/download?taskId=${taskId}&token=${token}`, {
       headers: { Authorization: jwt ? `Bearer ${jwt}` : '' },
     })
@@ -1490,6 +1609,13 @@ export interface WorkflowRun {
   completedAt?: string
 }
 
+export interface WorkflowRunResult {
+  runId: number
+  state: string
+  finalOutputUri?: string
+  errorMessage?: string
+}
+
 export interface WorkflowRunStep {
   id: number
   runId: number
@@ -1558,15 +1684,20 @@ export const workflowApi = {
     http.post(`/workflows/${id}/publish`,
       note ? { note } : {},
       { params: userId ? { userId } : {} }),
+  /** Start the latest published revision immediately (manual run). */
+  runNow: (id: number, inputs?: Record<string, unknown>, userId?: number) =>
+    http.post<WorkflowRunResult>(`/workflows/${id}/runs`,
+      { inputs: inputs ?? {} },
+      { params: userId ? { userId } : {} }),
   runs: (id: number, limit = 50) =>
     http.get<WorkflowRun[]>(`/workflows/${id}/runs`, { params: { limit } }),
-  runDetail: (runId: number) =>
+  runDetail: (runId: number | string) =>
     http.get<RunDetail>(`/workflows/runs/${runId}`),
   /** List paused runs across the workspace so operators can resume them. */
   listPausedRuns: (limit = 50) =>
     http.get<PausedRunSummary[]>('/workflows/runs/paused', { params: { limit } }),
   /** Resume a paused workflow run with one of the four documented outcomes. */
-  resumeRun: (runId: number, pauseToken: string, outcome: ResumeOutcome, payload?: string) =>
+  resumeRun: (runId: number | string, pauseToken: string, outcome: ResumeOutcome, payload?: string) =>
     http.post<ResumeResponse>(`/workflows/runs/${runId}/resume`, {
       pauseToken,
       outcome,
@@ -1608,6 +1739,271 @@ export interface WorkflowDraftTemplate {
   matchHints: string[]
   draftJson: string
   triggerDraftsJson: string
+}
+
+// ==================== Run workbench ====================
+
+export interface RunWorkbenchEvent {
+  runId: number | string
+  workspaceId: number | string
+  eventSeq: number
+  eventId: string
+  eventType: string
+  nodeName?: string | null
+  payload: Record<string, unknown>
+  createdAt?: string | null
+}
+
+export interface RunAttempt {
+  id: number | string
+  runId: number | string
+  workspaceId: number | string
+  nodeName: string
+  attemptNo: number
+  reworkNo: number
+  dispatchKey: string
+  state: string
+  generation?: number | string | null
+  inputRef?: string | null
+  outputRef?: string | null
+  errorMessage?: string | null
+  createdAt?: string | null
+  completedAt?: string | null
+}
+
+export interface RunCheckpoint {
+  id: number | string
+  runId: number | string
+  workspaceId: number | string
+  label?: string | null
+  state: string
+  relativeDir?: string
+  fileCount?: number
+  byteSize?: number | string
+  manifestSha256?: string
+  createTime: string
+  expiresAt?: string | null
+}
+
+export interface RunFileEntry {
+  name: string
+  type: 'dir' | 'file' | string
+  size: number
+}
+
+export interface RunFileListing {
+  path: string
+  entries: RunFileEntry[]
+}
+
+export interface RunFileContent {
+  path: string
+  bytes: number
+  content: string
+}
+
+export interface RunScmRepo {
+  name: string
+  status: string
+  diffStat: string
+  log: string
+}
+
+export interface RunScmSnapshot {
+  repository: boolean
+  repos: RunScmRepo[]
+}
+
+export interface RunTerminalResult {
+  exitCode: number
+  stdout: string
+  stderr: string
+  timedOut: boolean
+}
+
+const RUN_EVENT_MAX_LIMIT = 500
+
+export const runWorkbenchApi = {
+  /** Immutable DAG snapshot captured when the run started (dag-v2 only). */
+  graph: (runId: number | string) => http.get(`/workflows/runs/${runId}/graph`),
+  /** Incremental events after the given event sequence. */
+  events: (runId: number | string, afterSeq = 0, limit = 200) =>
+    http.get<RunWorkbenchEvent[]>(`/workflows/runs/${runId}/events`, {
+      params: { afterSeq, limit: Math.min(Math.max(limit, 1), RUN_EVENT_MAX_LIMIT) },
+    }),
+  attempts: (runId: number | string) => http.get<RunAttempt[]>(`/workflows/runs/${runId}/attempts`),
+  checkpoints: (runId: number | string) =>
+    http.get<RunCheckpoint[]>(`/workflows/runs/${runId}/checkpoints`),
+  createCheckpoint: (runId: number | string, label?: string) =>
+    http.post<RunCheckpoint>(`/workflows/runs/${runId}/checkpoints`, label ? { label } : {}),
+  restoreCheckpoint: (runId: number | string, checkpointId: number | string) =>
+    http.post(`/workflows/runs/${runId}/checkpoints/${checkpointId}/restore`),
+  files: (runId: number | string, path?: string) =>
+    http.get<RunFileListing>(`/workflows/runs/${runId}/files`, {
+      params: path ? { path } : {},
+    }),
+  fileContent: (runId: number | string, path: string) =>
+    http.get<RunFileContent>(`/workflows/runs/${runId}/files/content`, { params: { path } }),
+  scm: (runId: number | string) => http.get<RunScmSnapshot>(`/workflows/runs/${runId}/scm`),
+  terminal: (runId: number | string, command: string, timeoutSecs?: number) =>
+    http.post<RunTerminalResult>(`/workflows/runs/${runId}/terminal`, { command, timeoutSecs }),
+  cancel: (runId: number | string) => http.post(`/workflows/runs/${runId}/cancel`),
+}
+
+// ==================== Requirements ====================
+
+export interface Requirement {
+  id: number | string
+  workspaceId: number | string
+  projectId?: number | string | null
+  title: string
+  description?: string | null
+  source: string
+  status: string
+  ownerId?: number | string | null
+  conversationId?: number | string | null
+  workflowId?: number | string | null
+  completedAt?: string | null
+  createTime?: string
+  updateTime?: string
+}
+
+export interface RequirementDelivery {
+  id: number | string
+  workspaceId: number | string
+  requirementId: number | string
+  projectId?: number | string | null
+  repoUrl?: string | null
+  provider?: string | null
+  providerProjectRef?: string | null
+  sourceBranch?: string | null
+  targetBranch?: string | null
+  prNumber?: number | null
+  prUrl?: string | null
+  state: string
+  mergedAt?: string | null
+  workflowRunId?: number | string | null
+  lastSyncedAt?: string | null
+  createTime?: string
+  updateTime?: string
+}
+
+export interface RequirementCreatePayload {
+  title: string
+  description?: string
+  projectId?: number | string
+  conversationId?: number | string
+  workflowId?: number | string
+}
+
+export interface RequirementDeliveryPayload {
+  projectId?: number | string
+  sourceBranch?: string
+  targetBranch?: string
+  title?: string
+  description?: string
+  workflowRunId?: number | string
+}
+
+export interface RequirementIssuePayload {
+  source?: string
+  externalId: string
+  url?: string
+  title?: string
+  description?: string
+}
+
+export const requirementApi = {
+  list: (status?: string) =>
+    http.get<Requirement[]>('/requirements', { params: status ? { status } : {} }),
+  get: (id: number | string) => http.get<Requirement>(`/requirements/${id}`),
+  create: (data: RequirementCreatePayload) => http.post<Requirement>('/requirements', data),
+  deliveries: (id: number | string) =>
+    http.get<RequirementDelivery[]>(`/requirements/${id}/deliveries`),
+  openDelivery: (id: number | string, data: RequirementDeliveryPayload) =>
+    http.post<RequirementDelivery>(`/requirements/${id}/deliveries`, data),
+  syncDeliveries: (id: number | string) =>
+    http.post<Record<string, unknown>>(`/requirements/${id}/deliveries/sync`),
+  importGithub: (data: RequirementIssuePayload) =>
+    http.post<Requirement>('/requirements/imports/github', data),
+  cancel: (id: number | string) => http.post<Requirement>(`/requirements/${id}/cancel`),
+}
+
+// ==================== Business Domain & Code Projects ====================
+
+export interface BusinessDomain {
+  id: number | string
+  name: string
+  slug: string
+  description?: string | null
+  workspaceId: number | string
+  codeKbId?: number | string | null
+  requirementKbId?: number | string | null
+  gitRepoUrl?: string | null
+  baseBranch?: string | null
+  concurrency?: number | null
+  unitPricePerM?: number | null
+  enabled?: number | null
+  createTime?: string
+  updateTime?: string
+}
+
+export interface BusinessDomainProvisionPayload {
+  name: string
+  slug: string
+  description?: string
+  codeDir?: string
+  gitRepoUrl?: string
+  baseBranch?: string
+  concurrency?: number
+  unitPricePerM?: number
+}
+
+export const businessDomainApi = {
+  // Global list across workspaces: provisioning creates a dedicated workspace
+  // per domain, so the page lets users pick a domain and switch to its workspace.
+  list: () => http.get<BusinessDomain[]>('/business-domains'),
+  provision: (data: BusinessDomainProvisionPayload) =>
+    http.post<BusinessDomain>('/business-domains/provision', data),
+}
+
+export interface CodeProject {
+  id: number | string
+  businessDomainId: number | string
+  name: string
+  slug: string
+  isDefault?: boolean | null
+  localPath?: string | null
+  repoUrl?: string | null
+  vcs?: string | null
+  defaultBranch?: string | null
+  provider?: string | null
+  providerApiBase?: string | null
+  providerProjectRef?: string | null
+  buildSystem?: string | null
+  buildCommand?: string | null
+  testCommand?: string | null
+  toolchainHome?: string | null
+  javaHome?: string | null
+  nodeHome?: string | null
+  envJson?: string | null
+  timeoutSecs?: number | null
+  enabled?: number | null
+  createTime?: string
+  updateTime?: string
+}
+
+export type CodeProjectPayload = Partial<
+  Omit<CodeProject, 'id' | 'createTime' | 'updateTime'>
+>
+
+export const codeProjectApi = {
+  list: (businessDomainId: number | string) =>
+    http.get<CodeProject[]>('/code-projects', { params: { businessDomainId } }),
+  create: (data: CodeProjectPayload) => http.post<CodeProject>('/code-projects', data),
+  update: (id: number | string, data: CodeProjectPayload) =>
+    http.put<CodeProject>(`/code-projects/${id}`, data),
+  remove: (id: number | string) => http.delete<void>(`/code-projects/${id}`),
 }
 
 // ==================== Trigger ====================

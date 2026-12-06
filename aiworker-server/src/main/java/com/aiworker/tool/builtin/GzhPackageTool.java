@@ -33,6 +33,7 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Built-in tool: assemble a finished WeChat Official Account (公众号) image-text
@@ -355,7 +356,7 @@ public class GzhPackageTool {
 
     private static Long workspaceFromContext(@Nullable ToolContext ctx) {
         ChatOrigin origin = ChatOrigin.from(ctx);
-        return origin != null && origin.workspaceId() != null ? origin.workspaceId() : 1L;
+        return WorkspaceDefaults.orDefault(origin != null ? origin.workspaceId() : null);
     }
 
     private static boolean isImage(GeneratedFileCache.Entry e) {

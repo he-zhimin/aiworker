@@ -1,6 +1,7 @@
 package com.aiworker.tool.builtin;
 
 import lombok.extern.slf4j.Slf4j;
+import com.aiworker.config.StorageLocations;
 import com.aiworker.workspace.core.service.ChatUploadLocationResolver;
 
 import java.io.IOException;
@@ -53,7 +54,7 @@ public final class ChatUploadResolver {
      * {@code aiworker.chat.upload.base-dir}. Defaults to the legacy
      * {@code data/chat-uploads} until {@link #setDefaultRoot} is called.
      */
-    private static volatile Path defaultRoot = Paths.get("data", "chat-uploads");
+    private static volatile Path defaultRoot = StorageLocations.resolve("chat-uploads");
 
     private ChatUploadResolver() {}
 
@@ -64,8 +65,13 @@ public final class ChatUploadResolver {
      */
     public static void setDefaultRoot(Path path) {
         defaultRoot = (path == null)
-                ? Paths.get("data", "chat-uploads")
+                ? StorageLocations.resolve("chat-uploads")
                 : path.toAbsolutePath().normalize();
+    }
+
+    /** Current default upload root (configured or legacy fallback). */
+    public static Path defaultRoot() {
+        return defaultRoot;
     }
 
     /**

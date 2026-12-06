@@ -29,7 +29,7 @@
         @keydown.enter="sendMessage"
       />
       <button
-        class="btn-send"
+        class="mc-btn mc-btn--primary"
         :disabled="!message.trim()"
         @click="sendMessage"
       >{{ t('onboarding.send') }}</button>
@@ -38,13 +38,14 @@
     <!-- Complete button -->
     <button
       v-if="completed"
-      class="btn-start"
+      class="mc-btn mc-btn--primary"
       @click="emit('complete')"
     >{{ t('onboarding.startUsing') }}</button>
   </div>
 </template>
 
 <script setup lang="ts">
+import { STORAGE_KEYS } from '@/utils/storageKeys'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -68,7 +69,7 @@ async function sendMessage() {
       'Content-Type': 'application/json',
       'Cache-Control': 'no-cache',
     }
-    const token = localStorage.getItem('token')
+    const token = localStorage.getItem(STORAGE_KEYS.token)
     if (token) {
       headers.Authorization = `Bearer ${token}`
     }
@@ -210,42 +211,8 @@ async function sendMessage() {
   border-color: var(--mc-primary);
 }
 
-.btn-send {
-  padding: 10px 20px;
-  background: var(--mc-primary);
-  color: var(--mc-text-inverse);
-  border: none;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.15s ease;
-  white-space: nowrap;
-}
-
-.btn-send:hover:not(:disabled) {
-  background: var(--mc-primary-hover);
-}
-
-.btn-send:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.btn-start {
-  padding: 12px 24px;
-  background: var(--mc-primary);
-  color: var(--mc-text-inverse);
-  border: none;
-  border-radius: 10px;
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s ease;
+.step-verify .mc-btn {
   align-self: center;
-}
-
-.btn-start:hover {
-  background: var(--mc-primary-hover);
+  white-space: nowrap;
 }
 </style>

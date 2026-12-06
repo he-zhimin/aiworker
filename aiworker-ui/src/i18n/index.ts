@@ -2,10 +2,11 @@ import { createI18n } from 'vue-i18n'
 import { compileToFunction, registerMessageCompiler } from '@intlify/core-base'
 import { ref } from 'vue'
 import { settingsApi } from '@/api'
+import { STORAGE_KEYS } from '@/utils/storageKeys'
 
 export type AppLocale = 'zh-CN' | 'en-US'
 
-const STORAGE_KEY = 'aiworker_locale'
+const STORAGE_KEY = STORAGE_KEYS.locale
 const DEFAULT_LOCALE: AppLocale = 'zh-CN'
 
 export const currentLocale = ref<AppLocale>(DEFAULT_LOCALE)
@@ -37,6 +38,15 @@ export const i18n = createI18n({
 })
 
 const loadedLocales = new Set<AppLocale>()
+
+/**
+ * Locale-reactive translator with widened string keys, for non-component
+ * modules (composables, stores, utils). vue-i18n's typed global composer is
+ * too deep for TS to instantiate there (TS2589) and rejects runtime keys.
+ */
+export function translate(key: string, named?: Record<string, unknown>): string {
+  return (i18n.global as any).t(key, named) as string
+}
 
 // Each locale dictionary is ~78KB. Splitting them into their own chunks keeps
 // the entry bundle ~150KB lighter — only the active locale is fetched on cold

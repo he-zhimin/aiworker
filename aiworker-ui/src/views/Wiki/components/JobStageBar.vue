@@ -204,13 +204,13 @@ const elapsed = computed(() => {
 }
 
 .stage-dot.done { background: var(--mc-primary); }
-.stage-dot.active { background: var(--mc-primary); box-shadow: 0 0 0 3px rgba(217,119,87,0.25); animation: pulse 1.5s infinite; }
+.stage-dot.active { background: var(--mc-primary); box-shadow: 0 0 0 3px var(--job-stage-bar-stage-dot-active-shadow); animation: pulse 1.5s infinite; }
 .stage-dot.pending { background: var(--mc-border); }
-.stage-dot.failed { background: var(--mc-danger); box-shadow: 0 0 0 3px rgba(245,108,108,0.2); }
+.stage-dot.failed { background: var(--mc-danger); box-shadow: 0 0 0 3px var(--job-stage-bar-stage-dot-failed-shadow); }
 
 @keyframes pulse {
-  0%, 100% { box-shadow: 0 0 0 3px rgba(217,119,87,0.25); }
-  50% { box-shadow: 0 0 0 5px rgba(217,119,87,0.1); }
+  0%, 100% { box-shadow: 0 0 0 3px var(--job-stage-bar-el-shadow); }
+  50% { box-shadow: 0 0 0 5px var(--job-stage-bar-el-shadow-2); }
 }
 
 .stage-line {
@@ -251,7 +251,7 @@ const elapsed = computed(() => {
   transform: translateX(-50%);
 }
 .stage-label.active { color: var(--mc-primary); font-weight: 600; }
-.stage-label.done { color: var(--mc-success, #5a8a5a); font-weight: 600; }
+.stage-label.done { color: var(--mc-success); font-weight: 600; }
 
 .stage-info {
   display: flex;

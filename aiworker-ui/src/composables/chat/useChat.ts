@@ -10,6 +10,7 @@
  * - During approval: message is queued, approval flow is not interrupted.
  */
 import { ref, computed } from 'vue'
+import { translate } from '@/i18n'
 import { useMessages } from './useMessages'
 import { useStream } from './useStream'
 import { useMessageQueue } from './useMessageQueue'
@@ -21,6 +22,7 @@ import { storeToRefs } from 'pinia'
 import type { Message, MessageContentPart, MessageSegment, StreamPhase, HeartbeatData, QueuedMessage, PhaseEventData, DelegationNode, DelegationToolEntry, PlanMeta, GeneratedFile } from '@/types'
 import { classifyBackendError, type ChatErrorInfo } from '@/types/chatError'
 import { http } from '@/api'
+import { STORAGE_KEYS } from '@/utils/storageKeys'
 
 /**
  * Snapshot of a {@code compact_status} SSE event. Mirrors the payload built
@@ -148,7 +150,7 @@ export interface UseChatReturn {
    * delta is observed (StreamLoadingBar then falls back to `phase`-derived text).
    */
   lifecycleStage: import('vue').Ref<{
-    stage: 'connecting' | 'started' | 'context_prepared' | 'llm_request_sent' | 'streaming'
+    stage: 'connecting' | 'queued' | 'started' | 'context_prepared' | 'llm_request_sent' | 'streaming'
     detail?: any
     since: number
   } | null>
@@ -205,7 +207,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
       'Content-Type': 'application/json',
       ...(init.headers as Record<string, string> || {}),
     }
-    const storedToken = localStorage.getItem('token')
+    const storedToken = localStorage.getItem(STORAGE_KEYS.token)
     if (storedToken) headers.Authorization = `Bearer ${storedToken}`
     if (token) headers.Authorization = `Bearer ${token}`
     return fetch(url, { ...init, headers })
@@ -216,6 +218,15 @@ export function useChat(options: UseChatOptions): UseChatReturn {
   /** Fallback timer for stopGeneration — must be cleared when a new stream starts to avoid killing the new connection */
   let stopFallbackTimer: ReturnType<typeof setTimeout> | null = null
   const streamPhase = ref<StreamPhase>('idle')
+  /**
+   * A run that ended (normally or via Stop) must not be dragged back to an active
+   * phase by in-flight SSE events (heartbeat/replay/thinking_delta/...). Explicit
+   * new-turn assignments (sendMessage, queued_input_started, reconnectStream,
+   * resetForNewConversation, error, cancelQueued) write streamPhase directly and
+   * therefore release this guard automatically.
+   */
+  const TERMINAL_STREAM_PHASES: ReadonlySet<StreamPhase> = new Set(['stopped', 'completed', 'failed'])
+  const isTerminalStreamPhase = (phase: StreamPhase): boolean => TERMINAL_STREAM_PHASES.has(phase)
   const phaseInfo = ref<PhaseEventData | null>(null)
   /**
    * Latest compact_status event for the current turn. Reset to null on
@@ -251,7 +262,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
    * thinking/content delta lands.
    */
   const lifecycleStage = ref<{
-    stage: 'connecting' | 'started' | 'context_prepared' | 'llm_request_sent' | 'streaming'
+    stage: 'connecting' | 'queued' | 'started' | 'context_prepared' | 'llm_request_sent' | 'streaming'
     detail?: any
     since: number
   } | null>(null)
@@ -422,7 +433,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
   if (token) {
     streamHeaders['Authorization'] = `Bearer ${token}`
   }
-  const wsId = localStorage.getItem('mc-workspace-id')
+  const wsId = localStorage.getItem(STORAGE_KEYS.workspaceId)
   if (wsId) {
     streamHeaders['X-Workspace-Id'] = wsId
   }
@@ -460,6 +471,31 @@ export function useChat(options: UseChatOptions): UseChatReturn {
   const ASYNC_TOOL_NAMES = new Set(['music_generate', 'video_generate', 'image_generate', 'model3d_generate'])
   let reconnectingForAsyncTasks = false
 
+  // Cross-node run lease: when the same message reaches a node that does not
+  // own the conversation's run, the backend closes this emitter with
+  // `run_elsewhere` and expects the client to re-attach (the owner node
+  // replays/tails the live run). Retry a few times before surfacing failure.
+  let runElsewhereRetries = 0
+  let runElsewhereTimer: ReturnType<typeof setTimeout> | null = null
+
+  function scheduleRunElsewhereReconnect(convId?: string | null): boolean {
+    if (runElsewhereTimer) return true
+    if (!convId || runElsewhereRetries >= 3) return false
+    const delay = 300 * (runElsewhereRetries + 1)
+    runElsewhereRetries++
+    runElsewhereTimer = setTimeout(() => {
+      runElsewhereTimer = null
+      stream.connect({ conversationId: convId, reconnect: true })
+        .catch(() => { /* surfaced by the stream error handler */ })
+    }, delay)
+    return true
+  }
+
+  function resetRunElsewhereRetries() {
+    if (runElsewhereTimer) { clearTimeout(runElsewhereTimer); runElsewhereTimer = null }
+    runElsewhereRetries = 0
+  }
+
   function extractTaskId(result: unknown): string | null {
     if (typeof result !== 'string') return null
     for (const re of TASK_ID_PATTERNS) {
@@ -494,7 +530,8 @@ export function useChat(options: UseChatOptions): UseChatReturn {
       } else {
         bufferedText += data.delta || ''
       }
-      if (['thinking', 'reasoning', 'drafting_answer', 'preparing_context'].includes(streamPhase.value)) {
+      if (!isTerminalStreamPhase(streamPhase.value)
+          && ['thinking', 'reasoning', 'drafting_answer', 'preparing_context'].includes(streamPhase.value)) {
         streamPhase.value = 'streaming'
       }
       // First visible delta — flip lifecycleStage so the loading bar drops the
@@ -557,7 +594,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
       } else {
         bufferedThinking += data.delta || ''
       }
-      if (streamPhase.value !== 'summarizing_observations') {
+      if (streamPhase.value !== 'summarizing_observations' && !isTerminalStreamPhase(streamPhase.value)) {
         streamPhase.value = options.thinkingLevel?.value === 'off' ? 'streaming' : 'thinking'
       }
       // Segments: per-round thinking. When tool_call_started / phase change closes the running
@@ -704,6 +741,13 @@ export function useChat(options: UseChatOptions): UseChatReturn {
 
   stream.on('done', (data) => {
     if (isStaleEvent(data)) return
+
+    // Not a real completion: another node owns this conversation's run, and the
+    // attempt ended here. Keep the placeholder and re-attach instead.
+    if (data.status === 'run_elsewhere'
+        && scheduleRunElsewhereReconnect(data.conversationId || streamConversationId)) {
+      return
+    }
 
     // Non-streamed turn: reveal the buffered content/segments now, before the
     // server-annotation merge below reads metadata.segments.
@@ -861,6 +905,12 @@ export function useChat(options: UseChatOptions): UseChatReturn {
   let errorFired = false
   stream.on('error', (data) => {
     if (isStaleEvent(data)) return
+    // Paired with the `run_elsewhere` done above: re-attach instead of showing
+    // a failure card for a run that is alive on the owner node.
+    if (data.errorType === 'run_elsewhere'
+        && scheduleRunElsewhereReconnect(data.conversationId || streamConversationId)) {
+      return
+    }
     // Surface whatever was buffered before the failure so a non-streamed turn
     // doesn't vanish entirely on error.
     if (!streamEnabled.value) revealBufferedTurn()
@@ -885,7 +935,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
       }
       currentAssistantId.value = null
     }
-    const errorMessage = data.message || '请求失败'
+    const errorMessage = data.message || translate('chat.requestFailed')
     error.value = new Error(errorMessage)
     streamPhase.value = 'idle'
     phaseInfo.value = null
@@ -912,7 +962,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
   // function ⟶ no logic duplication).
   function handleToolCallStarted(data: any) {
     if (isStaleEvent(data)) return
-    streamPhase.value = 'executing_tool'
+    if (!isTerminalStreamPhase(streamPhase.value)) streamPhase.value = 'executing_tool'
     if (currentAssistantId.value) {
       const msg = getMessage(currentAssistantId.value)
       if (msg) {
@@ -1114,7 +1164,9 @@ export function useChat(options: UseChatOptions): UseChatReturn {
     if (isStaleEvent(data)) return
     const phase = data.phase as StreamPhase
     if (phase) {
-      streamPhase.value = phase
+      // Keep metadata/segment side effects below unchanged — only the displayed
+      // phase is frozen once the run reached a terminal state.
+      if (!isTerminalStreamPhase(streamPhase.value)) streamPhase.value = phase
       phaseInfo.value = { ...data, phase }
     }
     if (currentAssistantId.value) {
@@ -1278,7 +1330,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
 
   stream.on('delegation_start', (data) => {
     if (isStaleEvent(data)) return
-    streamPhase.value = 'executing_tool'
+    if (!isTerminalStreamPhase(streamPhase.value)) streamPhase.value = 'executing_tool'
     if (!currentAssistantId.value) return
     const segs = currentSegments.value
 
@@ -1431,6 +1483,14 @@ export function useChat(options: UseChatOptions): UseChatReturn {
   // These give the loading bar substantive status text in the gap between
   // "user pressed send" and "first token arrived" — eliminating the dead air
   // where the user only saw a spinner with no progress signal.
+  // Bounded admission queue: the server may hold the turn for a few seconds
+  // while the global concurrency limit is saturated. Surface the position so
+  // the wait reads as "3 turns ahead" rather than a stalled spinner.
+  stream.on('queued', (data) => {
+    if (isStaleEvent(data)) return
+    lifecycleStage.value = { stage: 'queued', detail: data, since: Date.now() }
+  })
+
   stream.on('stream_started', (data) => {
     if (isStaleEvent(data)) return
     lifecycleStage.value = { stage: 'started', since: Date.now() }
@@ -1481,7 +1541,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
   stream.on('thinking_start', (data) => {
     if (isStaleEvent(data)) return
     // Pure analytics signal — thinking_delta will create the segment as needed.
-    if (currentAssistantId.value) streamPhase.value = 'thinking'
+    if (currentAssistantId.value && !isTerminalStreamPhase(streamPhase.value)) streamPhase.value = 'thinking'
   })
 
   stream.on('thinking_end', (data) => {
@@ -1688,7 +1748,9 @@ export function useChat(options: UseChatOptions): UseChatReturn {
           // by metadata.segments, not metadata.toolCalls).
           const approved = data.decision === 'approved'
           const successFlag = approved
-          const resultText = approved ? '[已批准]' : '[已拒绝]'
+          const resultText = approved
+            ? translate('chat.approvedTag')
+            : translate('chat.rejectedTag')
           const toolCalls = (metadata?.toolCalls || []).map((tc: any) => {
             const wasPending = tc.status === 'awaiting_approval' || tc.status === 'running'
             if (wasPending) {
@@ -1739,10 +1801,28 @@ export function useChat(options: UseChatOptions): UseChatReturn {
   // ===== Heartbeat events =====
 
   stream.on('heartbeat', (data: HeartbeatData) => {
+    if (isStaleEvent(data)) return
     heartbeat.value = data
+    // Backend keeps heartbeating after done (proxy keep-alive / late async_task
+    // events). Those heartbeats carry a terminal phase, so they are a reliable
+    // recovery signal when message_complete/done was missed — e.g. the SSE
+    // connection was cut by a backend restart. Without this the loading bar
+    // stays on 思考中 forever while isGenerating remains true.
+    if (data.currentPhase === 'completed' || data.currentPhase === 'stopped') {
+      if (!isTerminalStreamPhase(streamPhase.value)) {
+        const terminal: 'completed' | 'stopped' = data.currentPhase === 'stopped' ? 'stopped' : 'completed'
+        streamPhase.value = terminal
+        phaseInfo.value = null
+        compactStatus.value = null
+        lifecycleStage.value = null
+        if (currentAssistantId.value) setMessageStatus(currentAssistantId.value, terminal)
+        onStreamEnd?.({ conversationId: data.conversationId || streamConversationId, reason: terminal })
+      }
+      return
+    }
     // Heartbeat arrival means the connection is alive; useStream resets the timeout automatically.
     // Update phase from heartbeat only when the frontend doesn't have a more precise phase yet.
-    if (data.currentPhase && streamPhase.value !== 'interrupting') {
+    if (data.currentPhase && streamPhase.value !== 'interrupting' && !isTerminalStreamPhase(streamPhase.value)) {
       const phaseMap: Record<string, StreamPhase> = {
         'preparing_context': 'preparing_context',
         'reading_memory': 'reading_memory',
@@ -1823,13 +1903,17 @@ export function useChat(options: UseChatOptions): UseChatReturn {
 
     // Failure path — surface error so user knows the task is over.
     if (!data.success) {
-      const taskLabel = data.taskType === 'music_generation' ? '音乐'
-        : data.taskType === 'video_generation' ? '视频'
-        : data.taskType === 'image_generation' ? '图片'
-        : '任务'
+      const t = translate
+      const taskLabel = data.taskType === 'music_generation' ? t('chat.mediaTaskMusic')
+        : data.taskType === 'video_generation' ? t('chat.mediaTaskVideo')
+        : data.taskType === 'image_generation' ? t('chat.mediaTaskImage')
+        : t('chat.mediaTaskGeneric')
       addMessage({
         role: 'assistant',
-        content: `${taskLabel}生成失败: ${data.errorMessage || '未知错误'}`,
+        content: t('chat.taskFailed', {
+          task: taskLabel,
+          error: data.errorMessage || t('chat.unknownError'),
+        }),
         contentParts: [],
         status: 'completed',
         conversationId: streamConversationId,
@@ -1921,7 +2005,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
   // ===== Auto TTS: listen for tts_ready events =====
   stream.on('tts_ready', (data) => {
     if (data.audioUrl) {
-      const token = localStorage.getItem('token') || ''
+      const token = localStorage.getItem(STORAGE_KEYS.token) || ''
       fetch(data.audioUrl, { headers: { Authorization: `Bearer ${token}` } })
         .then(res => res.blob())
         .then(blob => {
@@ -2007,6 +2091,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
     }
     error.value = null
     errorFired = false
+    resetRunElsewhereRetries()
     streamConversationId = conversationId
     streamPhase.value = thinkingLevelRef?.value === 'off' ? 'streaming' : 'thinking'
     phaseInfo.value = null
@@ -2297,7 +2382,9 @@ export function useChat(options: UseChatOptions): UseChatReturn {
       }
       currentAssistantId.value = null
       streamPhase.value = 'idle'
-      error.value = e instanceof Error ? e : new Error('重连失败: ' + String(e))
+      error.value = e instanceof Error
+        ? e
+        : new Error(translate('chat.reconnectFailed', { error: String(e) }))
     }
   }
 

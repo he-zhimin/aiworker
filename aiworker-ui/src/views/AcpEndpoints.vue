@@ -1,96 +1,101 @@
 <template>
-  <div class="page-container">
-    <div class="page-shell">
-      <div class="page-header">
-        <div class="page-lead">
-          <div class="page-kicker">{{ t('acp.kicker') }}</div>
-          <h1 class="page-title">{{ t('acp.title') }}</h1>
-          <p class="page-desc">{{ t('acp.desc') }}</p>
-        </div>
-        <div class="header-actions">
-          <button class="btn-primary" @click="openCreateModal">
-            + {{ t('acp.addEndpoint') }}
-          </button>
-        </div>
+  <div class="settings-section">
+    <div class="mc-page-header">
+      <div class="mc-page-header__main">
+        <div class="mc-page-kicker">{{ t('acp.kicker') }}</div>
+        <h1 class="mc-page-title">{{ t('acp.title') }}</h1>
+        <p class="mc-page-desc">{{ t('acp.desc') }}</p>
       </div>
+      <div class="mc-page-header__actions">
+        <button class="mc-btn mc-btn--primary" @click="openCreateModal">
+          + {{ t('acp.addEndpoint') }}
+        </button>
+      </div>
+    </div>
 
-      <!-- Table -->
-      <div class="table-wrap">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>{{ t('acp.columns.name') }}</th>
-              <th>{{ t('acp.columns.command') }}</th>
-              <th class="th-center">{{ t('acp.columns.status') }}</th>
-              <th class="th-center">{{ t('acp.columns.enabled') }}</th>
-              <th>{{ t('acp.columns.actions') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="ep in endpoints" :key="ep.id" class="data-row">
-              <td>
-                <div class="endpoint-info">
-                  <div class="endpoint-name">
-                    {{ ep.displayName || ep.name }}
-                    <span v-if="ep.builtin" class="builtin-badge">{{ t('acp.builtin') }}</span>
-                  </div>
-                  <div class="endpoint-slug">{{ ep.name }}</div>
-                  <div v-if="ep.description" class="endpoint-desc">{{ ep.description }}</div>
+    <!-- Table -->
+    <div class="mc-table-container">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>{{ t('acp.columns.name') }}</th>
+            <th>{{ t('acp.columns.command') }}</th>
+            <th class="th-center">{{ t('acp.columns.status') }}</th>
+            <th class="th-center">{{ t('acp.columns.enabled') }}</th>
+            <th>{{ t('acp.columns.actions') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="ep in endpoints" :key="ep.id" class="data-row">
+            <td>
+              <div class="endpoint-info">
+                <div class="endpoint-name">
+                  {{ ep.displayName || ep.name }}
+                  <span v-if="ep.builtin" class="builtin-badge">{{ t('acp.builtin') }}</span>
                 </div>
-              </td>
-              <td class="cell-cmd">
-                <code>{{ ep.command }} {{ argsPreview(ep) }}</code>
-              </td>
-              <td class="th-center">
-                <span class="status-badge" :class="`status-${(ep.lastStatus || 'unknown').toLowerCase()}`">
-                  {{ ep.lastStatus || t('acp.statusUnknown') }}
-                </span>
-                <div v-if="ep.lastError" class="status-error" :title="ep.lastError">
-                  {{ ep.lastError.slice(0, 80) }}
-                </div>
-              </td>
-              <td class="th-center">
-                <label class="toggle-switch">
-                  <input type="checkbox" :checked="ep.enabled" @change="toggle(ep)" />
-                  <span class="toggle-slider"></span>
-                </label>
-              </td>
-              <td>
-                <div class="row-actions">
-                  <button class="btn-link" :disabled="testingId === ep.id" @click="testEndpoint(ep)">
-                    {{ testingId === ep.id ? t('acp.testing') : t('acp.test') }}
-                  </button>
-                  <button class="btn-link" @click="openEditModal(ep)">{{ t('common.edit') }}</button>
-                  <button v-if="!ep.builtin" class="btn-link danger" @click="removeEndpoint(ep)">{{ t('common.delete') }}</button>
-                </div>
-              </td>
-            </tr>
-            <tr v-if="endpoints.length === 0">
-              <td colspan="5" class="empty-row">
-                <div class="empty-state">
-                  <span class="empty-icon">🔌</span>
-                  <p>{{ t('acp.empty') }}</p>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+                <div class="endpoint-slug">{{ ep.name }}</div>
+                <div v-if="ep.description" class="endpoint-desc">{{ ep.description }}</div>
+              </div>
+            </td>
+            <td class="cell-cmd">
+              <code>{{ ep.command }} {{ argsPreview(ep) }}</code>
+            </td>
+            <td class="th-center">
+              <span class="status-badge" :class="`status-${(ep.lastStatus || 'unknown').toLowerCase()}`">
+                {{ ep.lastStatus || t('acp.statusUnknown') }}
+              </span>
+              <div v-if="ep.lastError" class="status-error" :title="ep.lastError">
+                {{ ep.lastError.slice(0, 80) }}
+              </div>
+            </td>
+            <td class="th-center">
+              <label class="toggle-switch">
+                <input
+                  type="checkbox"
+                  :checked="ep.enabled"
+                  :aria-label="ep.displayName || ep.name"
+                  @change="toggle(ep)"
+                />
+                <span class="toggle-slider"></span>
+              </label>
+            </td>
+            <td>
+              <div class="row-actions">
+                <button class="btn-link" :disabled="testingId === ep.id" @click="testEndpoint(ep)">
+                  {{ testingId === ep.id ? t('acp.testing') : t('acp.test') }}
+                </button>
+                <button class="btn-link" @click="openEditModal(ep)">{{ t('common.edit') }}</button>
+                <button v-if="!ep.builtin" class="btn-link danger" @click="removeEndpoint(ep)">{{ t('common.delete') }}</button>
+              </div>
+            </td>
+          </tr>
+          <tr v-if="endpoints.length === 0">
+            <td colspan="5" class="empty-row">
+              <McStateView state="empty" :title="t('acp.empty')" />
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
 
-      <!-- Test result panel -->
-      <div v-if="lastTestResult" class="test-result mc-surface-card">
-        <div class="test-result-head">
-          <span :class="`status-badge status-${(lastTestResult.status || '').toLowerCase()}`">
-            {{ lastTestResult.status }}
-          </span>
-          <span class="test-result-name">{{ lastTestResult.name }}</span>
-          <span v-if="lastTestResult.elapsedMs != null" class="test-result-elapsed">
-            · {{ lastTestResult.elapsedMs }}ms
-          </span>
-          <button class="btn-link" @click="lastTestResult = null">×</button>
-        </div>
-        <pre class="test-result-pre">{{ JSON.stringify(lastTestResult, null, 2) }}</pre>
+    <!-- Test result panel -->
+    <div v-if="lastTestResult" class="test-result mc-surface-card">
+      <div class="test-result-head">
+        <span :class="`status-badge status-${(lastTestResult.status || '').toLowerCase()}`">
+          {{ lastTestResult.status }}
+        </span>
+        <span class="test-result-name">{{ lastTestResult.name }}</span>
+        <span v-if="lastTestResult.elapsedMs != null" class="test-result-elapsed">
+          · {{ lastTestResult.elapsedMs }}ms
+        </span>
+        <button
+          class="btn-link"
+          :aria-label="t('common.close')"
+          :title="t('common.close')"
+          @click="lastTestResult = null"
+        >×</button>
       </div>
+      <pre class="test-result-pre">{{ JSON.stringify(lastTestResult, null, 2) }}</pre>
     </div>
 
     <!-- Modal -->
@@ -98,7 +103,12 @@
       <div class="modal">
         <div class="modal-header">
           <h2>{{ editing ? t('acp.modal.editTitle') : t('acp.modal.newTitle') }}</h2>
-          <button class="modal-close" @click="closeModal">&times;</button>
+          <button
+            class="modal-close"
+            :aria-label="t('common.close')"
+            :title="t('common.close')"
+            @click="closeModal"
+          >&times;</button>
         </div>
         <div class="modal-body">
           <div class="form-grid">
@@ -216,8 +226,8 @@
           </div>
         </div>
         <div class="modal-footer">
-          <button class="btn-secondary" @click="closeModal">{{ t('common.cancel') }}</button>
-          <button class="btn-primary" :disabled="!canSave" @click="saveEndpoint">{{ t('common.save') }}</button>
+          <button class="mc-btn mc-btn--secondary" @click="closeModal">{{ t('common.cancel') }}</button>
+          <button class="mc-btn mc-btn--primary" :disabled="!canSave" @click="saveEndpoint">{{ t('common.save') }}</button>
         </div>
       </div>
     </div>
@@ -229,6 +239,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { mcToast } from '@/composables/useMcToast'
 import { mcConfirm } from '@/components/common/useConfirm'
+import McStateView from '@/components/common/McStateView.vue'
 import { acpApi } from '@/api/index'
 
 interface AcpEndpoint {
@@ -546,38 +557,29 @@ async function testEndpoint(ep: AcpEndpoint) {
 </script>
 
 <style scoped>
-.page-container { padding: 0; height: 100%; min-height: 0; overflow: auto; }
-.page-shell { display: flex; flex-direction: column; gap: 14px; padding: 22px; min-height: 100%; }
-.page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.page-kicker { font-size: 11px; color: var(--mc-text-tertiary); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; }
-.page-title { font-size: 22px; font-weight: 700; color: var(--mc-text-primary); margin: 4px 0; }
-.page-desc { color: var(--mc-text-secondary); margin: 0; font-size: 13px; }
-.header-actions { display: flex; gap: 8px; }
-.btn-primary { padding: 8px 14px; background: var(--mc-primary); color: white; border: none; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
-.btn-primary:hover { background: var(--mc-primary-hover); }
-.btn-primary:disabled { background: var(--mc-border); cursor: not-allowed; }
-.btn-secondary { padding: 8px 14px; background: var(--mc-bg-elevated); color: var(--mc-text-primary); border: 1px solid var(--mc-border); border-radius: 10px; font-size: 13px; cursor: pointer; }
-.btn-secondary:hover { background: var(--mc-bg-sunken); }
-.btn-link { background: none; border: none; color: var(--mc-primary); cursor: pointer; padding: 4px 8px; font-size: 12px; font-weight: 500; }
+.settings-section { display: flex; flex-direction: column; gap: 14px; width: 100%; }
+.mc-page-header { margin-bottom: 0; }
+.btn-link { background: none; border: none; color: var(--mc-primary); cursor: pointer; padding: 4px 8px; font-size: 12px; font-weight: 500; border-radius: var(--mc-radius-sm); }
 .btn-link:hover { color: var(--mc-primary-hover); }
 .btn-link.danger { color: var(--mc-danger); }
 .btn-link:disabled { color: var(--mc-text-tertiary); cursor: not-allowed; }
+.btn-link:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 
-.table-wrap { background: var(--mc-bg-elevated); border: 1px solid var(--mc-border-light); border-radius: 14px; overflow: hidden; }
-.data-table { width: 100%; border-collapse: collapse; }
+/* ===== Table ===== */
+.data-table { width: 100%; min-width: 760px; border-collapse: collapse; }
 .data-table th { padding: 12px 14px; text-align: left; font-size: 11px; font-weight: 700; color: var(--mc-text-secondary); text-transform: uppercase; letter-spacing: 0.06em; background: var(--mc-bg-muted); border-bottom: 1px solid var(--mc-border); }
 .data-table td { padding: 12px 14px; font-size: 13px; color: var(--mc-text-primary); border-bottom: 1px solid var(--mc-border-light); vertical-align: top; }
 .data-row:hover { background: var(--mc-bg-muted); }
 .th-center { text-align: center; }
 .endpoint-info { display: flex; flex-direction: column; gap: 2px; }
 .endpoint-name { font-weight: 600; display: flex; align-items: center; gap: 6px; }
-.builtin-badge { padding: 1px 6px; background: rgba(34, 197, 94, 0.12); color: #16a34a; border-radius: 999px; font-size: 10px; font-weight: 700; text-transform: uppercase; }
+.builtin-badge { padding: 1px 6px; background: var(--acp-endpoints-builtin-badge-bg); color: var(--acp-endpoints-builtin-badge-text); border-radius: 999px; font-size: 10px; font-weight: 700; text-transform: uppercase; }
 .endpoint-slug { font-size: 11px; color: var(--mc-text-tertiary); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .endpoint-desc { font-size: 12px; color: var(--mc-text-secondary); margin-top: 4px; }
 .cell-cmd code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; background: var(--mc-bg-sunken); padding: 2px 6px; border-radius: 4px; color: var(--mc-text-primary); display: inline-block; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
 
 .status-badge { padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
-.status-ok { background: rgba(34, 197, 94, 0.12); color: #16a34a; }
+.status-ok { background: var(--acp-endpoints-status-ok-bg); color: var(--acp-endpoints-status-ok-text); }
 .status-error { background: var(--mc-danger-bg); color: var(--mc-danger); }
 .status-unknown { background: var(--mc-bg-sunken); color: var(--mc-text-tertiary); }
 
@@ -592,9 +594,7 @@ td .status-error { background: none; color: var(--mc-text-tertiary); font-size: 
 .toggle-switch input:checked + .toggle-slider { background: var(--mc-primary); }
 .toggle-switch input:checked + .toggle-slider::before { transform: translateX(16px); }
 
-.empty-row { padding: 40px !important; }
-.empty-state { display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--mc-text-tertiary); }
-.empty-icon { font-size: 32px; }
+.empty-row { padding: 16px; }
 
 .test-result { padding: 14px; }
 .test-result-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
@@ -602,8 +602,8 @@ td .status-error { background: none; color: var(--mc-text-tertiary); font-size: 
 .test-result-elapsed { color: var(--mc-text-tertiary); font-size: 12px; }
 .test-result-pre { background: var(--mc-bg-sunken); padding: 12px; border-radius: 8px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; line-height: 1.5; max-height: 360px; overflow: auto; white-space: pre-wrap; word-break: break-word; margin: 0; }
 
-.modal-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.4); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
-.modal { background: var(--mc-bg-elevated); border: 1px solid var(--mc-border); border-radius: 16px; width: 100%; max-width: 640px; max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.15); }
+.modal-overlay { position: fixed; inset: 0; background: var(--acp-endpoints-modal-overlay-bg); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
+.modal { background: var(--mc-bg-elevated); border: 1px solid var(--mc-border); border-radius: 16px; width: 100%; max-width: 640px; max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 20px 60px var(--acp-endpoints-modal-shadow); }
 .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 18px 22px; border-bottom: 1px solid var(--mc-border-light); }
 .modal-header h2 { font-size: 17px; font-weight: 600; margin: 0; }
 .modal-close { width: 30px; height: 30px; border: none; background: none; cursor: pointer; color: var(--mc-text-tertiary); font-size: 22px; line-height: 1; border-radius: 6px; }
@@ -614,7 +614,7 @@ td .status-error { background: none; color: var(--mc-text-tertiary); font-size: 
 .form-group.full-width { grid-column: 1 / -1; }
 .form-label { font-size: 12px; font-weight: 600; color: var(--mc-text-secondary); }
 .form-input { padding: 8px 10px; border: 1px solid var(--mc-border); border-radius: 8px; font-size: 13px; color: var(--mc-text-primary); outline: none; background: var(--mc-bg-sunken); }
-.form-input:focus { border-color: var(--mc-primary); box-shadow: 0 0 0 2px rgba(217, 119, 87, 0.1); }
+.form-input:focus { border-color: var(--mc-primary); box-shadow: 0 0 0 2px var(--acp-endpoints-form-input-focus-shadow); }
 .form-input.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .form-textarea { resize: vertical; }
 .toggle-inline { display: flex; align-items: center; gap: 8px; font-size: 13px; }
@@ -642,7 +642,7 @@ td .status-error { background: none; color: var(--mc-text-tertiary); font-size: 
 .env-suggestion-chip:hover { border-color: var(--mc-primary); color: var(--mc-primary); }
 .env-suggestion-chip:disabled { cursor: default; }
 .env-suggestion-chip.is-added {
-  background: rgba(34, 197, 94, 0.12); color: #16a34a;
+  background: var(--acp-endpoints-env-suggestion-chip-is-added-bg); color: var(--acp-endpoints-env-suggestion-chip-is-added-text);
   border-color: transparent;
 }
 .env-suggestion-chip .chip-mark { font-weight: 700; opacity: 0.7; }

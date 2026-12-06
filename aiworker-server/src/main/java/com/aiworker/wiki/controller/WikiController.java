@@ -44,6 +44,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Wiki 知识库接口
@@ -83,7 +84,7 @@ public class WikiController {
     @GetMapping("/knowledge-bases")
     public R<List<WikiKnowledgeBaseEntity>> listKBs(
             @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId) {
-        long wsId = workspaceId != null ? workspaceId : 1L;
+        long wsId = WorkspaceDefaults.orDefault(workspaceId);
         return R.ok(withLivePageCount(filterVisible(kbService.listByWorkspace(wsId))));
     }
 
@@ -92,7 +93,7 @@ public class WikiController {
     @GetMapping("/knowledge-bases/bindable")
     public R<List<WikiKnowledgeBaseEntity>> listBindableKBs(
             @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId) {
-        long wsId = workspaceId != null ? workspaceId : 1L;
+        long wsId = WorkspaceDefaults.orDefault(workspaceId);
         return R.ok(withLivePageCount(filterVisible(kbService.listByWorkspace(wsId))));
     }
 
@@ -143,7 +144,7 @@ public class WikiController {
     public R<List<WikiKnowledgeBaseEntity>> listKBsByAgent(@PathVariable Long agentId,
                                                             @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId) {
         agentScopeGuard.require(agentId);
-        long wsId = workspaceId != null ? workspaceId : 1L;
+        long wsId = WorkspaceDefaults.orDefault(workspaceId);
         // 按 agent 查询后，过滤出属于当前 workspace 的知识库
         List<WikiKnowledgeBaseEntity> kbs = kbService.listByAgentId(agentId);
         return R.ok(withLivePageCount(kbs.stream()
@@ -162,7 +163,7 @@ public class WikiController {
         if (agentId != null) {
             agentScopeGuard.require(agentId);
         }
-        long wsId = workspaceId != null ? workspaceId : 1L;
+        long wsId = WorkspaceDefaults.orDefault(workspaceId);
         WikiKnowledgeBaseEntity kb = kbService.create(name, description, agentId, wsId);
         return R.ok(kb);
     }
@@ -994,7 +995,7 @@ public class WikiController {
             @RequestParam(required = false) String title,
             @RequestParam(required = false) String slug,
             @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId) {
-        long wsId = workspaceId != null ? workspaceId : 1L;
+        long wsId = WorkspaceDefaults.orDefault(workspaceId);
         List<Map<String, Object>> matches = new java.util.ArrayList<>();
         if ((title == null || title.isBlank()) && (slug == null || slug.isBlank())) {
             return R.ok(matches);
@@ -1347,7 +1348,7 @@ public class WikiController {
         if (kb == null) {
             throw new aiworkerException(404, "Knowledge base not found");
         }
-        long wsId = headerWorkspaceId != null ? headerWorkspaceId : 1L;
+        long wsId = WorkspaceDefaults.orDefault(headerWorkspaceId);
         if (kb.getWorkspaceId() != null && !kb.getWorkspaceId().equals(wsId)) {
             throw new aiworkerException("err.common.wrong_workspace", 403, "资源不属于当前工作区");
         }

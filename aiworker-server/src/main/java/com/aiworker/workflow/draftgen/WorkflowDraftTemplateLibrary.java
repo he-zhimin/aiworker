@@ -1,6 +1,7 @@
 package com.aiworker.workflow.draftgen;
 
 import org.springframework.stereotype.Component;
+import com.aiworker.config.AppTimeZone;
 
 import java.util.List;
 
@@ -21,24 +22,35 @@ import java.util.List;
 @Component
 public class WorkflowDraftTemplateLibrary {
 
-    private final List<WorkflowDraftTemplate> templates = List.of(
-            weeklySummary(),
-            approvalAndNotify(),
-            customerMessageRouting(),
-            chainedWorkflow(),
-            dailyMemoryWrite(),
-            parallelAnalysis(),
-            channelAlertOnFailure()
-    );
+    // Built lazily so the embedded cron examples pick up the configured
+    // application timezone (AppTimeZone is initialized by its own bean).
+    private volatile List<WorkflowDraftTemplate> templates;
+
+    private List<WorkflowDraftTemplate> templates() {
+        List<WorkflowDraftTemplate> local = templates;
+        if (local == null) {
+            local = List.of(
+                    weeklySummary(),
+                    approvalAndNotify(),
+                    customerMessageRouting(),
+                    chainedWorkflow(),
+                    dailyMemoryWrite(),
+                    parallelAnalysis(),
+                    channelAlertOnFailure()
+            );
+            templates = local;
+        }
+        return local;
+    }
 
     public List<WorkflowDraftTemplate> all() {
-        return templates;
+        return templates();
     }
 
     /** Look up a template by id; returns null when no match. */
     public WorkflowDraftTemplate byId(String id) {
         if (id == null) return null;
-        return templates.stream()
+        return templates().stream()
                 .filter(t -> id.equals(t.id()))
                 .findFirst().orElse(null);
     }
@@ -62,9 +74,9 @@ public class WorkflowDraftTemplateLibrary {
                 ]}""",
                 """
                 [{"name":"weekly-summary-cron","patternType":"cron","enabled":false,
-                  "patternJson":{"cron":"0 0 9 ? * MON","timezone":"Asia/Shanghai"},
+                  "patternJson":{"cron":"0 0 9 ? * MON","timezone":"%s"},
                   "targetType":"workflow",
-                  "payloadTemplate":"{\\"topic\\":\\"销售\\"}"}]"""
+                  "payloadTemplate":"{\\"topic\\":\\"销售\\"}"}]""".formatted(AppTimeZone.id())
         );
     }
 
@@ -158,9 +170,9 @@ public class WorkflowDraftTemplateLibrary {
                 ]}""",
                 """
                 [{"name":"daily-memory-cron","patternType":"cron","enabled":false,
-                  "patternJson":{"cron":"0 0 22 * * ?","timezone":"Asia/Shanghai"},
+                  "patternJson":{"cron":"0 0 22 * * ?","timezone":"%s"},
                   "targetType":"workflow",
-                  "payloadTemplate":"{\\"topic\\":\\"工作\\",\\"date\\":\\"{{ event.firedAt }}\\"}"}]"""
+                  "payloadTemplate":"{\\"topic\\":\\"工作\\",\\"date\\":\\"{{ event.firedAt }}\\"}"}]""".formatted(AppTimeZone.id())
         );
     }
 

@@ -193,7 +193,7 @@ defineExpose({ open })
   flex: 1;
   font-weight: 600;
   font-size: var(--mc-text-base, 15px);
-  color: var(--mc-text-primary, #1d1612);
+  color: var(--mc-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -209,7 +209,7 @@ defineExpose({ open })
   border: none;
   border-radius: var(--mc-radius-md, 12px);
   background: transparent;
-  color: var(--mc-text-secondary, #665245);
+  color: var(--mc-text-secondary);
   font: inherit;
   font-size: var(--mc-text-sm, 13px);
   cursor: pointer;
@@ -219,13 +219,13 @@ defineExpose({ open })
   padding: 6px 12px;
 }
 .file-preview-dialog__ghost:hover {
-  background: var(--mc-primary-bg, #eef4ff);
-  color: var(--mc-primary, #3370ff);
+  background: var(--mc-primary-bg);
+  color: var(--mc-primary);
 }
 .file-preview-dialog__body {
   height: 74vh;
   overflow: hidden;
-  background: var(--mc-bg-sunken, #ebe3db);
+  background: var(--mc-bg-sunken);
 }
 /* Fullscreen: let the desk fill the whole viewport below the header. */
 .file-preview-dialog--fullscreen .file-preview-dialog__body {
@@ -238,22 +238,22 @@ defineExpose({ open })
   align-items: center;
   justify-content: center;
   gap: 16px;
-  color: var(--mc-text-secondary, #665245);
+  color: var(--mc-text-secondary);
   font-size: var(--mc-text-sm, 13px);
 }
 .file-preview-dialog__cta {
   padding: 8px 20px;
   border: none;
   border-radius: var(--mc-radius-md, 12px);
-  background: var(--mc-primary, #3370ff);
-  color: var(--mc-text-inverse, #fff);
+  background: var(--mc-primary);
+  color: var(--mc-text-inverse);
   font: inherit;
   font-size: var(--mc-text-sm, 13px);
   cursor: pointer;
   transition: background 0.15s ease;
 }
 .file-preview-dialog__cta:hover {
-  background: var(--mc-primary-hover, #285ce0);
+  background: var(--mc-primary-hover);
 }
 </style>
 
@@ -261,11 +261,11 @@ defineExpose({ open })
 /* Glass shell: the dialog IS the frosted glass, matching .mc-page-frame,
    instead of a plain white box dropped onto the warm theme. */
 .file-preview-dialog.el-dialog {
-  background: var(--mc-surface-overlay, rgba(255, 255, 255, 0.72));
+  background: var(--mc-surface-overlay);
   backdrop-filter: blur(12px) saturate(1.1);
-  border: 1px solid var(--mc-border, #d9cec2);
+  border: 1px solid var(--mc-border);
   border-radius: var(--mc-radius-xl, 20px);
-  box-shadow: var(--mc-shadow-strong, 0 24px 70px rgba(58, 32, 19, 0.16));
+  box-shadow: var(--mc-shadow-strong, 0 24px 70px var(--file-preview-dialog-file-preview-dialog-el-dialog-shadow));
   overflow: hidden;
   padding: 0;
 }
@@ -284,10 +284,10 @@ defineExpose({ open })
   right: 12px;
 }
 .file-preview-dialog .el-dialog__headerbtn .el-dialog__close {
-  color: var(--mc-text-tertiary, #9b7d6c);
+  color: var(--mc-text-tertiary);
 }
 .file-preview-dialog .el-dialog__headerbtn:hover .el-dialog__close {
-  color: var(--mc-primary, #3370ff);
+  color: var(--mc-primary);
 }
 /* Kill the inner box: body renders the content directly on the warm desk. */
 .file-preview-dialog .el-dialog__body {
@@ -296,6 +296,6 @@ defineExpose({ open })
 /* Warm-black overlay instead of neutral black. */
 .file-preview-dialog + .el-overlay,
 .el-overlay:has(.file-preview-dialog) {
-  background: rgba(29, 22, 18, 0.32);
+  background: var(--file-preview-dialog-file-preview-dialog-el-overlay-bg);
 }
 </style>

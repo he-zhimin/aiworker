@@ -629,7 +629,24 @@ export interface Channel {
   createTime?: string
 }
 
-/** 渠道配置字段定义 */
+/** 渠道配置字段定义（i18n key 形式，渲染前由 resolveChannelFields 解析文案） */
+export interface ChannelFieldSpec {
+  key: string
+  labelKey: string
+  placeholder?: string
+  placeholderKey?: string
+  required?: boolean
+  sensitive?: boolean
+  readOnly?: boolean
+  tooltipKey?: string
+  type: 'text' | 'password' | 'select' | 'switch' | 'number'
+  options?: { labelKey: string; value: string }[]
+  defaultValue?: string | boolean | number
+  /** 条件显示：仅当指定字段等于指定值时才显示此字段 */
+  showIf?: { field: string; value: string | boolean | number }
+}
+
+/** 渲染用渠道字段定义（文案已本地化） */
 export interface ChannelFieldDef {
   key: string
   label: string
@@ -646,74 +663,76 @@ export interface ChannelFieldDef {
 }
 
 /** 各渠道的表单字段定义 */
-export const CHANNEL_FIELD_DEFS: Record<string, ChannelFieldDef[]> = {
+export const CHANNEL_FIELD_DEFS: Record<string, ChannelFieldSpec[]> = {
   dingtalk: [
-    { key: 'client_id', label: 'AppKey', placeholder: 'dingxxxxxxxx', required: true, type: 'text', tooltip: '钉钉开放平台应用的 AppKey（Client ID）' },
-    { key: 'client_secret', label: 'AppSecret', placeholder: 'xxxxxxxxxxxxxxxx', required: true, sensitive: true, type: 'password', tooltip: '钉钉开放平台应用的 AppSecret' },
-    { key: 'connection_mode', label: '接入模式', placeholder: '', type: 'select', defaultValue: 'stream', tooltip: 'Stream 长连接无需公网 IP（推荐）；Webhook 需要公网回调地址', options: [{ label: 'Stream（长连接，推荐）', value: 'stream' }, { label: 'Webhook（HTTP 回调）', value: 'webhook' }] },
-    { key: 'message_type', label: '消息格式', placeholder: '', type: 'select', defaultValue: 'markdown', tooltip: 'markdown: 普通消息；card: AI 流式卡片（需配置模板 ID）', options: [{ label: 'Markdown', value: 'markdown' }, { label: 'AI Card（流式卡片）', value: 'card' }] },
-    { key: 'card_template_id', label: '卡片模板 ID', placeholder: 'dt_card_1234', required: true, type: 'text', tooltip: '钉钉 AI Card 模板 ID', showIf: { field: 'message_type', value: 'card' } },
-    { key: 'robot_code', label: '机器人编码', placeholder: '留空将自动使用 AppKey（适用于自建应用机器人）', type: 'text', tooltip: '钉钉机器人 robotCode，用于发送附件（图片 / DOCX）和 AI Card。绝大多数自建应用机器人 robotCode == AppKey，不填会自动 fallback；只有第三方应用 / 单独申请的机器人才必须显式填' },
+    { key: 'client_id', labelKey: 'channels.defs.dingtalk.client_id.label', placeholder: 'dingxxxxxxxx', required: true, type: 'text', tooltipKey: 'channels.defs.dingtalk.client_id.tip' },
+    { key: 'client_secret', labelKey: 'channels.defs.dingtalk.client_secret.label', placeholder: 'xxxxxxxxxxxxxxxx', required: true, sensitive: true, type: 'password', tooltipKey: 'channels.defs.dingtalk.client_secret.tip' },
+    { key: 'connection_mode', labelKey: 'channels.defs.dingtalk.connection_mode.label', placeholder: '', type: 'select', defaultValue: 'stream', tooltipKey: 'channels.defs.dingtalk.connection_mode.tip', options: [{ labelKey: 'channels.defs.dingtalk.connection_mode.opt.stream', value: 'stream' }, { labelKey: 'channels.defs.dingtalk.connection_mode.opt.webhook', value: 'webhook' }] },
+    { key: 'message_type', labelKey: 'channels.defs.dingtalk.message_type.label', placeholder: '', type: 'select', defaultValue: 'markdown', tooltipKey: 'channels.defs.dingtalk.message_type.tip', options: [{ labelKey: 'channels.defs.dingtalk.message_type.opt.markdown', value: 'markdown' }, { labelKey: 'channels.defs.dingtalk.message_type.opt.card', value: 'card' }] },
+    { key: 'card_template_id', labelKey: 'channels.defs.dingtalk.card_template_id.label', placeholder: 'dt_card_1234', required: true, type: 'text', tooltipKey: 'channels.defs.dingtalk.card_template_id.tip', showIf: { field: 'message_type', value: 'card' } },
+    { key: 'robot_code', labelKey: 'channels.defs.dingtalk.robot_code.label', placeholderKey: 'channels.defs.dingtalk.robot_code.ph', type: 'text', tooltipKey: 'channels.defs.dingtalk.robot_code.tip' },
   ],
   feishu: [
-    { key: 'app_id', label: 'App ID', placeholder: 'cli_xxxxxxxx', required: true, type: 'text', tooltip: '飞书开放平台应用的 App ID' },
-    { key: 'app_secret', label: 'App Secret', placeholder: 'xxxxxxxxxxxxxxxx', required: true, sensitive: true, type: 'password', tooltip: '飞书开放平台应用的 App Secret' },
-    { key: 'connection_mode', label: '接入模式', placeholder: '', type: 'select', defaultValue: 'websocket', tooltip: 'WebSocket 长连接无需公网 IP（推荐，本地开发和内网部署都能直接用）；Webhook 需要公网回调地址', options: [{ label: 'WebSocket（长连接，推荐）', value: 'websocket' }, { label: 'Webhook（HTTP 回调）', value: 'webhook' }] },
-    { key: 'domain', label: '服务区域', placeholder: '', type: 'select', defaultValue: 'feishu', tooltip: '国内版使用 feishu（open.feishu.cn），国际版使用 lark（open.larksuite.com）', options: [{ label: '飞书（国内版）', value: 'feishu' }, { label: 'Lark（国际版）', value: 'lark' }] },
-    { key: 'verification_token', label: '验证 Token', placeholder: 'xxxxxxxx', type: 'text', tooltip: '事件订阅的 Verification Token', showIf: { field: 'connection_mode', value: 'webhook' } },
-    { key: 'encrypt_key', label: '加密密钥', placeholder: '事件加密密钥（webhook 模式必填）', sensitive: true, type: 'password', tooltip: 'Encrypt Key，用于 webhook 事件回调的消息解密（webhook 模式下必填，否则启动时会拒绝）', showIf: { field: 'connection_mode', value: 'webhook' } },
-    { key: 'enable_reaction', label: '消息反应', placeholder: '', type: 'switch', defaultValue: true, tooltip: '收到消息后自动添加 👍 表情反应，让用户知道消息已收到' },
-    { key: 'enable_nickname_cache', label: '昵称获取', placeholder: '', type: 'switch', defaultValue: true, tooltip: '通过联系人 API 获取用户真实昵称（需要 contact:user.base:readonly 权限）' },
-    { key: 'enable_quoted_context', label: '引用消息上下文', placeholder: '', type: 'switch', defaultValue: true, tooltip: '用户引用某条消息回复时，自动拉取被引用消息内容注入到 prompt，agent 才能理解"解释一下"这种缺主语的引用' },
-    { key: 'media_download_enabled', label: '媒体下载', placeholder: '', type: 'switch', defaultValue: false, tooltip: '下载消息中的图片和文件到本地（保存至 ~/.aiworker/media/feishu/）' },
-    { key: 'card_streaming_enabled', label: '流式卡片', placeholder: '', type: 'switch', defaultValue: true, tooltip: '使用 CardKit 实时更新回复；需要 cardkit:card:write 权限' },
-    { key: 'stream_progress', label: '执行轨迹', placeholder: '', type: 'switch', defaultValue: true, tooltip: '在流式卡片中展示思考状态、计划步骤、工具进度与阶段旁白；原始思考和工具名称仍受下方过滤开关控制' },
+    { key: 'app_id', labelKey: 'channels.defs.feishu.app_id.label', placeholder: 'cli_xxxxxxxx', required: true, type: 'text', tooltipKey: 'channels.defs.feishu.app_id.tip' },
+    { key: 'app_secret', labelKey: 'channels.defs.feishu.app_secret.label', placeholder: 'xxxxxxxxxxxxxxxx', required: true, sensitive: true, type: 'password', tooltipKey: 'channels.defs.feishu.app_secret.tip' },
+    { key: 'connection_mode', labelKey: 'channels.defs.feishu.connection_mode.label', placeholder: '', type: 'select', defaultValue: 'websocket', tooltipKey: 'channels.defs.feishu.connection_mode.tip', options: [{ labelKey: 'channels.defs.feishu.connection_mode.opt.websocket', value: 'websocket' }, { labelKey: 'channels.defs.feishu.connection_mode.opt.webhook', value: 'webhook' }] },
+    { key: 'domain', labelKey: 'channels.defs.feishu.domain.label', placeholder: '', type: 'select', defaultValue: 'feishu', tooltipKey: 'channels.defs.feishu.domain.tip', options: [{ labelKey: 'channels.defs.feishu.domain.opt.feishu', value: 'feishu' }, { labelKey: 'channels.defs.feishu.domain.opt.lark', value: 'lark' }] },
+    { key: 'verification_token', labelKey: 'channels.defs.feishu.verification_token.label', placeholder: 'xxxxxxxx', type: 'text', tooltipKey: 'channels.defs.feishu.verification_token.tip', showIf: { field: 'connection_mode', value: 'webhook' } },
+    { key: 'encrypt_key', labelKey: 'channels.defs.feishu.encrypt_key.label', placeholderKey: 'channels.defs.feishu.encrypt_key.ph', sensitive: true, type: 'password', tooltipKey: 'channels.defs.feishu.encrypt_key.tip', showIf: { field: 'connection_mode', value: 'webhook' } },
+    { key: 'enable_reaction', labelKey: 'channels.defs.feishu.enable_reaction.label', placeholder: '', type: 'switch', defaultValue: true, tooltipKey: 'channels.defs.feishu.enable_reaction.tip' },
+    { key: 'enable_nickname_cache', labelKey: 'channels.defs.feishu.enable_nickname_cache.label', placeholder: '', type: 'switch', defaultValue: true, tooltipKey: 'channels.defs.feishu.enable_nickname_cache.tip' },
+    { key: 'enable_quoted_context', labelKey: 'channels.defs.feishu.enable_quoted_context.label', placeholder: '', type: 'switch', defaultValue: true, tooltipKey: 'channels.defs.feishu.enable_quoted_context.tip' },
+    { key: 'wake_on_mention', labelKey: 'channels.defs.feishu.wake_on_mention.label', placeholder: '', type: 'switch', defaultValue: false, tooltipKey: 'channels.defs.feishu.wake_on_mention.tip' },
+    { key: 'quote_routing', labelKey: 'channels.defs.feishu.quote_routing.label', placeholder: '', type: 'switch', defaultValue: true, tooltipKey: 'channels.defs.feishu.quote_routing.tip' },
+    { key: 'media_download_enabled', labelKey: 'channels.defs.feishu.media_download_enabled.label', placeholder: '', type: 'switch', defaultValue: false, tooltipKey: 'channels.defs.feishu.media_download_enabled.tip' },
+    { key: 'card_streaming_enabled', labelKey: 'channels.defs.feishu.card_streaming_enabled.label', placeholder: '', type: 'switch', defaultValue: true, tooltipKey: 'channels.defs.feishu.card_streaming_enabled.tip' },
+    { key: 'stream_progress', labelKey: 'channels.defs.feishu.stream_progress.label', placeholder: '', type: 'switch', defaultValue: true, tooltipKey: 'channels.defs.feishu.stream_progress.tip' },
   ],
   telegram: [
-    { key: 'bot_token', label: 'Bot Token', placeholder: '123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11', required: true, sensitive: true, type: 'password', tooltip: '从 @BotFather 获取的 Bot Token' },
-    { key: 'show_typing', label: '显示输入状态', placeholder: '', type: 'switch', defaultValue: true, tooltip: '发送回复前持续显示"正在输入..."状态（每 4 秒刷新）' },
-    { key: 'connection_mode', label: '接入模式', placeholder: '', type: 'select', defaultValue: 'polling', tooltip: 'Long-Polling 无需公网 IP（推荐）；Webhook 需要公网回调地址', options: [{ label: 'Long-Polling（轮询，推荐）', value: 'polling' }, { label: 'Webhook（HTTP 回调）', value: 'webhook' }] },
-    { key: 'polling_timeout', label: '轮询超时（秒）', placeholder: '20', type: 'number', defaultValue: 20, tooltip: 'Long-Polling 超时时间，服务器在有新消息时立即返回', showIf: { field: 'connection_mode', value: 'polling' } },
-    { key: 'webhook_url', label: 'Webhook URL', placeholder: 'https://your-domain.com/api/v1/channels/webhook/telegram', type: 'text', tooltip: '公网可访问的回调地址，系统会自动调用 setWebhook 注册', showIf: { field: 'connection_mode', value: 'webhook' } },
-    { key: 'http_proxy', label: 'HTTP 代理', placeholder: 'http://127.0.0.1:7890', type: 'text', tooltip: 'HTTP 代理地址（国内访问 Telegram API 需要）' },
+    { key: 'bot_token', labelKey: 'channels.defs.telegram.bot_token.label', placeholder: '123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11', required: true, sensitive: true, type: 'password', tooltipKey: 'channels.defs.telegram.bot_token.tip' },
+    { key: 'show_typing', labelKey: 'channels.defs.telegram.show_typing.label', placeholder: '', type: 'switch', defaultValue: true, tooltipKey: 'channels.defs.telegram.show_typing.tip' },
+    { key: 'connection_mode', labelKey: 'channels.defs.telegram.connection_mode.label', placeholder: '', type: 'select', defaultValue: 'polling', tooltipKey: 'channels.defs.telegram.connection_mode.tip', options: [{ labelKey: 'channels.defs.telegram.connection_mode.opt.polling', value: 'polling' }, { labelKey: 'channels.defs.telegram.connection_mode.opt.webhook', value: 'webhook' }] },
+    { key: 'polling_timeout', labelKey: 'channels.defs.telegram.polling_timeout.label', placeholder: '20', type: 'number', defaultValue: 20, tooltipKey: 'channels.defs.telegram.polling_timeout.tip', showIf: { field: 'connection_mode', value: 'polling' } },
+    { key: 'webhook_url', labelKey: 'channels.defs.telegram.webhook_url.label', placeholder: 'https://your-domain.com/api/v1/channels/webhook/telegram', type: 'text', tooltipKey: 'channels.defs.telegram.webhook_url.tip', showIf: { field: 'connection_mode', value: 'webhook' } },
+    { key: 'http_proxy', labelKey: 'channels.defs.telegram.http_proxy.label', placeholder: 'http://127.0.0.1:7890', type: 'text', tooltipKey: 'channels.defs.telegram.http_proxy.tip' },
   ],
   discord: [
-    { key: 'bot_token', label: 'Bot Token', placeholder: 'MTxxxxxxxx.xxxxxxxx.xxxxxxxx', required: true, sensitive: true, type: 'password', tooltip: 'Discord Developer Portal 中获取的 Bot Token' },
-    { key: 'accept_bot_messages', label: '接收 Bot 消息', placeholder: '', type: 'switch', defaultValue: false, tooltip: '是否接收来自其他 Bot 的消息' },
-    { key: 'http_proxy', label: 'HTTP 代理', placeholder: 'http://127.0.0.1:7890', type: 'text', tooltip: 'HTTP 代理地址（可选，用于 Gateway WebSocket 和 REST API 连接）' },
+    { key: 'bot_token', labelKey: 'channels.defs.discord.bot_token.label', placeholder: 'MTxxxxxxxx.xxxxxxxx.xxxxxxxx', required: true, sensitive: true, type: 'password', tooltipKey: 'channels.defs.discord.bot_token.tip' },
+    { key: 'accept_bot_messages', labelKey: 'channels.defs.discord.accept_bot_messages.label', placeholder: '', type: 'switch', defaultValue: false, tooltipKey: 'channels.defs.discord.accept_bot_messages.tip' },
+    { key: 'http_proxy', labelKey: 'channels.defs.discord.http_proxy.label', placeholder: 'http://127.0.0.1:7890', type: 'text', tooltipKey: 'channels.defs.discord.http_proxy.tip' },
   ],
   wecom: [
-    { key: 'bot_id', label: '机器人 ID', placeholder: 'bot_xxxxxxxxxx', required: true, type: 'text', tooltip: '企业微信智能机器人的 Bot ID（在企业微信后台创建智能机器人后获取）' },
-    { key: 'secret', label: 'Secret', placeholder: 'xxxxxxxxxxxxxxxx', required: true, sensitive: true, type: 'password', tooltip: '企业微信智能机器人的 Secret' },
-    { key: 'welcome_text', label: '欢迎消息', placeholder: '你好！我是你的 AI 助手', type: 'text', tooltip: '用户首次进入对话时自动发送的欢迎消息（留空则不发送）' },
-    { key: 'media_download_enabled', label: '媒体下载', placeholder: '', type: 'switch', defaultValue: false, tooltip: '下载消息中的图片和文件到本地并解密（需要本地磁盘空间）' },
-    { key: 'media_dir', label: '媒体目录', placeholder: 'data/media', type: 'text', tooltip: '媒体文件保存目录（默认 data/media）' },
-    { key: 'max_reconnect_attempts', label: '最大重连次数', placeholder: '-1 表示无限重连', type: 'number', defaultValue: -1, tooltip: 'WebSocket 断线后最大重连次数，-1 为无限重连' },
+    { key: 'bot_id', labelKey: 'channels.defs.wecom.bot_id.label', placeholder: 'bot_xxxxxxxxxx', required: true, type: 'text', tooltipKey: 'channels.defs.wecom.bot_id.tip' },
+    { key: 'secret', labelKey: 'channels.defs.wecom.secret.label', placeholder: 'xxxxxxxxxxxxxxxx', required: true, sensitive: true, type: 'password', tooltipKey: 'channels.defs.wecom.secret.tip' },
+    { key: 'welcome_text', labelKey: 'channels.defs.wecom.welcome_text.label', placeholderKey: 'channels.defs.wecom.welcome_text.ph', type: 'text', tooltipKey: 'channels.defs.wecom.welcome_text.tip' },
+    { key: 'media_download_enabled', labelKey: 'channels.defs.wecom.media_download_enabled.label', placeholder: '', type: 'switch', defaultValue: false, tooltipKey: 'channels.defs.wecom.media_download_enabled.tip' },
+    { key: 'media_dir', labelKey: 'channels.defs.wecom.media_dir.label', placeholder: 'data/media', type: 'text', tooltipKey: 'channels.defs.wecom.media_dir.tip' },
+    { key: 'max_reconnect_attempts', labelKey: 'channels.defs.wecom.max_reconnect_attempts.label', placeholderKey: 'channels.defs.wecom.max_reconnect_attempts.ph', type: 'number', defaultValue: -1, tooltipKey: 'channels.defs.wecom.max_reconnect_attempts.tip' },
   ],
   weixin: [
-    { key: 'bot_token', label: 'Bot Token', placeholder: '扫码登录后自动获取', required: true, sensitive: true, type: 'password', tooltip: '微信 iLink Bot Token，通过扫描二维码登录获取' },
-    { key: 'base_url', label: 'API 地址', placeholder: 'https://ilinkai.weixin.qq.com', type: 'text', defaultValue: 'https://ilinkai.weixin.qq.com', tooltip: 'iLink Bot API 基础地址（通常无需修改）' },
-    { key: 'media_download_enabled', label: '媒体下载', placeholder: '', type: 'switch', defaultValue: false, tooltip: '下载消息中的图片、文件、视频到本地并解密' },
-    { key: 'media_dir', label: '媒体目录', placeholder: 'data/media', type: 'text', tooltip: '媒体文件保存目录（默认 data/media）' },
+    { key: 'bot_token', labelKey: 'channels.defs.weixin.bot_token.label', placeholderKey: 'channels.defs.weixin.bot_token.ph', required: true, sensitive: true, type: 'password', tooltipKey: 'channels.defs.weixin.bot_token.tip' },
+    { key: 'base_url', labelKey: 'channels.defs.weixin.base_url.label', placeholder: 'https://ilinkai.weixin.qq.com', type: 'text', defaultValue: 'https://ilinkai.weixin.qq.com', tooltipKey: 'channels.defs.weixin.base_url.tip' },
+    { key: 'media_download_enabled', labelKey: 'channels.defs.weixin.media_download_enabled.label', placeholder: '', type: 'switch', defaultValue: false, tooltipKey: 'channels.defs.weixin.media_download_enabled.tip' },
+    { key: 'media_dir', labelKey: 'channels.defs.weixin.media_dir.label', placeholder: 'data/media', type: 'text', tooltipKey: 'channels.defs.weixin.media_dir.tip' },
   ],
   qq: [
-    { key: 'app_id', label: 'AppID', placeholder: '102xxxxxx', required: true, type: 'text', tooltip: 'QQ 开放平台机器人的 AppID' },
-    { key: 'client_secret', label: 'AppSecret', placeholder: 'xxxxxxxxxxxxxxxx', required: true, sensitive: true, type: 'password', tooltip: 'QQ 开放平台机器人的 AppSecret' },
-    { key: 'markdown_enabled', label: 'Markdown 消息', placeholder: '', type: 'switch', defaultValue: true, tooltip: '发送消息时使用 Markdown 格式（部分场景下 QQ 可能不支持，可关闭回退到纯文本）' },
-    { key: 'max_reconnect_attempts', label: '最大重连次数', placeholder: '100', type: 'number', defaultValue: 100, tooltip: 'WebSocket 断线后最大重连次数' },
+    { key: 'app_id', labelKey: 'channels.defs.qq.app_id.label', placeholder: '102xxxxxx', required: true, type: 'text', tooltipKey: 'channels.defs.qq.app_id.tip' },
+    { key: 'client_secret', labelKey: 'channels.defs.qq.client_secret.label', placeholder: 'xxxxxxxxxxxxxxxx', required: true, sensitive: true, type: 'password', tooltipKey: 'channels.defs.qq.client_secret.tip' },
+    { key: 'markdown_enabled', labelKey: 'channels.defs.qq.markdown_enabled.label', placeholder: '', type: 'switch', defaultValue: true, tooltipKey: 'channels.defs.qq.markdown_enabled.tip' },
+    { key: 'max_reconnect_attempts', labelKey: 'channels.defs.qq.max_reconnect_attempts.label', placeholder: '100', type: 'number', defaultValue: 100, tooltipKey: 'channels.defs.qq.max_reconnect_attempts.tip' },
   ],
   slack: [
-    { key: 'bot_token', label: 'Bot Token', placeholder: 'xoxb-xxxxxxxxxxxx-xxxxxxxxxxxx', required: true, sensitive: true, type: 'password', tooltip: 'Slack Bot User OAuth Token（在 Slack App → OAuth & Permissions 获取）' },
-    { key: 'app_token', label: 'App Token', placeholder: 'xapp-xxxxxxxxxxxx', required: true, sensitive: true, type: 'password', tooltip: 'Slack App-Level Token（需要 connections:write scope，在 Slack App → Basic Information → App-Level Tokens 生成）' },
-    { key: 'signing_secret', label: 'Signing Secret', placeholder: 'xxxxxxxxxxxxxxxx', sensitive: true, type: 'password', tooltip: 'Slack App Signing Secret（用于 Webhook 模式验证请求签名，Socket Mode 可选）' },
+    { key: 'bot_token', labelKey: 'channels.defs.slack.bot_token.label', placeholder: 'xoxb-xxxxxxxxxxxx-xxxxxxxxxxxx', required: true, sensitive: true, type: 'password', tooltipKey: 'channels.defs.slack.bot_token.tip' },
+    { key: 'app_token', labelKey: 'channels.defs.slack.app_token.label', placeholder: 'xapp-xxxxxxxxxxxx', required: true, sensitive: true, type: 'password', tooltipKey: 'channels.defs.slack.app_token.tip' },
+    { key: 'signing_secret', labelKey: 'channels.defs.slack.signing_secret.label', placeholder: 'xxxxxxxxxxxxxxxx', sensitive: true, type: 'password', tooltipKey: 'channels.defs.slack.signing_secret.tip' },
   ],
   webchat: [
-    { key: 'api_key', label: 'API Key', placeholder: '保存后由平台自动生成', required: true, sensitive: true, readOnly: true, type: 'password', tooltip: '由平台自动生成的嵌入式 WebChat 渠道密钥，创建后可复制使用' },
-    { key: 'title', label: '标题', placeholder: 'aiworker', type: 'text', defaultValue: 'aiworker', tooltip: '聊天面板顶部显示的标题' },
-    { key: 'placeholder', label: '输入框占位文案', placeholder: 'Type a message...', type: 'text', defaultValue: 'Type a message...', tooltip: '输入框默认提示文案' },
-    { key: 'primary_color', label: '主题色', placeholder: '#409eff', type: 'text', defaultValue: '#409eff', tooltip: '聊天气泡与头部使用的主色，建议使用十六进制颜色值' },
-    { key: 'welcome_message', label: '欢迎语', placeholder: '你好，我可以帮你处理什么？', type: 'text', tooltip: '前端 SDK 初始化后可读取并展示的欢迎语（当前主要供配置接口返回）' },
-    { key: 'allowed_origins', label: '允许嵌入域名', placeholder: 'https://example.com, https://app.example.com', type: 'text', tooltip: '预留给嵌入来源白名单校验的域名列表，多个域名用逗号分隔' },
+    { key: 'api_key', labelKey: 'channels.defs.webchat.api_key.label', placeholderKey: 'channels.defs.webchat.api_key.ph', required: true, sensitive: true, readOnly: true, type: 'password', tooltipKey: 'channels.defs.webchat.api_key.tip' },
+    { key: 'title', labelKey: 'channels.defs.webchat.title.label', placeholder: 'aiworker', type: 'text', defaultValue: 'aiworker', tooltipKey: 'channels.defs.webchat.title.tip' },
+    { key: 'placeholder', labelKey: 'channels.defs.webchat.placeholder.label', placeholder: 'Type a message...', type: 'text', defaultValue: 'Type a message...', tooltipKey: 'channels.defs.webchat.placeholder.tip' },
+    { key: 'primary_color', labelKey: 'channels.defs.webchat.primary_color.label', placeholder: '#409eff', type: 'text', defaultValue: '#409eff', tooltipKey: 'channels.defs.webchat.primary_color.tip' },
+    { key: 'welcome_message', labelKey: 'channels.defs.webchat.welcome_message.label', placeholderKey: 'channels.defs.webchat.welcome_message.ph', type: 'text', tooltipKey: 'channels.defs.webchat.welcome_message.tip' },
+    { key: 'allowed_origins', labelKey: 'channels.defs.webchat.allowed_origins.label', placeholder: 'https://example.com, https://app.example.com', type: 'text', tooltipKey: 'channels.defs.webchat.allowed_origins.tip' },
   ],
 }
 
@@ -1095,16 +1114,21 @@ export interface GuardConfig {
 
 export interface AuditLogEntry {
   id: string | number
-  conversationId?: string
-  agentId?: string
-  userId?: string
+  conversationId?: string | null
+  agentId?: string | null
+  userId?: string | null
   channelType?: string
   toolName: string
   toolParamsJson?: string
   decision: string
   maxSeverity?: string
   findingsJson?: string
-  pendingId?: string
+  userMessageId?: string | null
+  runId?: string | null
+  traceId?: string | null
+  toolCallId?: string | null
+  pendingId?: string | null
+  autoApproveOutcome?: string | null
   createTime: string
 }
 
@@ -1215,11 +1239,15 @@ export interface ResolutionLog {
   conversationId: string | null
   agentId: string | null
   userId: string | null
+  userMessageId: string | null
+  runId: string | null
+  traceId: string | null
   toolCallId: string | null
   toolName: string
   maxSeverity: GrantSeverity | null
   ruleIds: string | null
   decisionSource: ResolutionDecisionSource
+  autoApproveOutcome: string | null
   grantId: string | null
   pendingId: string | null
   argsPreview: string | null

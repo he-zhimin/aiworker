@@ -14,6 +14,9 @@ import com.lark.oapi.service.cardkit.v1.model.SettingsCardResp;
 import com.lark.oapi.service.im.v1.model.CreateMessageReq;
 import com.lark.oapi.service.im.v1.model.CreateMessageReqBody;
 import com.lark.oapi.service.im.v1.model.CreateMessageResp;
+import com.lark.oapi.service.im.v1.model.ReplyMessageReq;
+import com.lark.oapi.service.im.v1.model.ReplyMessageReqBody;
+import com.lark.oapi.service.im.v1.model.ReplyMessageResp;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -65,6 +68,12 @@ public class FeishuStreamingCardManager {
     static final long THROTTLE_INTERVAL_MS = 500;
 
     /**
+     * 窗口内的提前刷新阈值：未 force 的追加若在 500ms 内累计了这么多新字符，
+     * 也立即推送一次，避免快速长回答在卡片上「一跳一大段」。
+     */
+    static final long MIN_FLUSH_DELTA_CHARS = 120;
+
+    /**
      * Hard per-card operation spacing. Feishu allows at most 10 CardKit
      * operations/second for one card; 120ms leaves a little clock/network
      * jitter headroom while still letting phase transitions feel immediate.
@@ -86,9 +95,25 @@ public class FeishuStreamingCardManager {
     /** sessionKey → CardSession. sessionKey is an opaque UUID handed back to the caller. */
     private final ConcurrentHashMap<String, CardSession> activeSessions = new ConcurrentHashMap<>();
 
+    /**
+     * 把「平台最小间隔」的等待从消费线程挪走：force 太频繁时交给这个单线程
+     * 调度器延后发送，避免 Token 流线程被 sleep 卡住。
+     */
+    private final java.util.concurrent.ScheduledExecutorService flushScheduler =
+            java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread t = new Thread(r, "feishu-card-flush");
+                t.setDaemon(true);
+                return t;
+            });
+
     public FeishuStreamingCardManager(FeishuClientFactory clientFactory, ObjectMapper objectMapper) {
         this.clientFactory = clientFactory;
         this.objectMapper = objectMapper;
+    }
+
+    @jakarta.annotation.PreDestroy
+    public void shutdown() {
+        flushScheduler.shutdownNow();
     }
 
     // ------------------------------------------------------------------
@@ -127,6 +152,15 @@ public class FeishuStreamingCardManager {
          */
         volatile long lastFlushMs = Long.MIN_VALUE / 2;
 
+        /** 最后一次成功推送的快照；相同内容不再重复调用 CardKit。 */
+        volatile String lastSentSnapshot;
+
+        /** 上次成功推送后累计的新字符数；500ms 窗口内的提前刷新阈值判定用。 */
+        int addedChars;
+
+        /** 已排队的延迟刷新；同一 session 至多一个。 */
+        volatile java.util.concurrent.ScheduledFuture<?> pendingFlush;
+
         CardSession(String sessionKey, Long channelId, String cardId, String messageId) {
             this.sessionKey = sessionKey;
             this.channelId = channelId;
@@ -158,6 +192,11 @@ public class FeishuStreamingCardManager {
      */
     public String createAndDeliver(Long channelId, String receiveIdType,
                                     String receiveId, String initialText) {
+        return createAndDeliver(channelId, receiveIdType, receiveId, initialText, null);
+    }
+
+    public String createAndDeliver(Long channelId, String receiveIdType,
+                                    String receiveId, String initialText, String replyToMessageId) {
         if (channelId == null || receiveIdType == null || receiveId == null) {
             log.warn("[feishu-stream] createAndDeliver missing required arg(s)");
             return null;
@@ -172,7 +211,18 @@ public class FeishuStreamingCardManager {
             if (cardId == null) {
                 return null;
             }
-            String messageId = sdkSendInteractiveMessage(client, receiveIdType, receiveId, cardId);
+            String messageId = null;
+            if (replyToMessageId != null && !replyToMessageId.isBlank()) {
+                try {
+                    messageId = sdkReplyInteractiveMessage(client, cardId, replyToMessageId);
+                } catch (Exception e) {
+                    log.warn("[feishu-stream] Quoted card delivery failed; falling back to normal delivery: {}",
+                            e.getMessage());
+                }
+            }
+            if (messageId == null) {
+                messageId = sdkSendInteractiveMessage(client, receiveIdType, receiveId, cardId);
+            }
             if (messageId == null) {
                 // Card built but couldn't deliver — best effort close so the
                 // server-side card isn't orphaned in streaming mode forever.
@@ -207,6 +257,7 @@ public class FeishuStreamingCardManager {
         if (contentDelta != null && !contentDelta.isEmpty()) {
             synchronized (session) {
                 session.accumulated.append(contentDelta);
+                session.addedChars += contentDelta.length();
             }
         }
         flushWithPolicy(session, forceFlush);
@@ -241,6 +292,7 @@ public class FeishuStreamingCardManager {
         boolean contentUpdated = false;
         boolean streamingClosed = false;
         try {
+            cancelPendingFlush(session);
             replaceAccumulated(session, finalContent != null ? finalContent : "");
             contentUpdated = flushWithRetry(session);
             streamingClosed = closeStreamingWithRetry(session, summaryFor(finalContent));
@@ -267,6 +319,7 @@ public class FeishuStreamingCardManager {
         boolean contentUpdated = false;
         boolean streamingClosed = false;
         try {
+            cancelPendingFlush(session);
             String tail;
             synchronized (session) {
                 if (session.accumulated.length() == 0) {
@@ -306,33 +359,99 @@ public class FeishuStreamingCardManager {
     // ------------------------------------------------------------------
 
     private boolean flushWithPolicy(CardSession session, boolean forceFlush) {
+        String snapshot;
+        int added;
+        synchronized (session) {
+            snapshot = session.accumulated.toString();
+            added = session.addedChars;
+        }
+        // 内容没变（重复快照 / 空追加）→ 直接合并掉这次更新，不占平台配额。
+        if (snapshot.equals(session.lastSentSnapshot)) {
+            return true;
+        }
         long now = currentTimeMs();
         long elapsed = now - session.lastFlushMs;
-        if (!forceFlush && elapsed < THROTTLE_INTERVAL_MS) {
-            return true; // latest snapshot is queued in session.accumulated
+        if (!forceFlush) {
+            if (elapsed < THROTTLE_INTERVAL_MS && added < MIN_FLUSH_DELTA_CHARS) {
+                return true; // 最新快照仍在 accumulated 里，等窗口或阈值
+            }
+        } else if (elapsed < PLATFORM_MIN_INTERVAL_MS) {
+            // 不再阻塞消费线程：延后到平台最小间隔结束再推。
+            scheduleFlush(session, PLATFORM_MIN_INTERVAL_MS - elapsed);
+            return true;
         }
-        if (forceFlush && elapsed < PLATFORM_MIN_INTERVAL_MS) {
-            if (!pauseBeforeFlush(PLATFORM_MIN_INTERVAL_MS - elapsed)) return false;
-            now = currentTimeMs();
+        return flushSnapshot(session, snapshot, now);
+    }
+
+    /** 调度一次延迟刷新；同一 session 已有排队任务则不重复排队。 */
+    private void scheduleFlush(CardSession session, long delayMs) {
+        java.util.concurrent.ScheduledFuture<?> pending = session.pendingFlush;
+        if (pending != null && !pending.isDone()) {
+            return;
         }
-        return flush(session, now);
+        session.pendingFlush = scheduleDelayed(() -> {
+            if (!session.isStreaming()) {
+                return;
+            }
+            String snapshot;
+            synchronized (session) {
+                snapshot = session.accumulated.toString();
+            }
+            if (snapshot.equals(session.lastSentSnapshot)) {
+                return;
+            }
+            flushSnapshot(session, snapshot, currentTimeMs());
+        }, Math.max(1, delayMs));
+    }
+
+    /** Test seam: 默认投递到单线程调度器；测试可覆写为同步执行。 */
+    protected java.util.concurrent.ScheduledFuture<?> scheduleDelayed(Runnable task, long delayMs) {
+        return flushScheduler.schedule(task, delayMs, java.util.concurrent.TimeUnit.MILLISECONDS);
+    }
+
+    private void cancelPendingFlush(CardSession session) {
+        java.util.concurrent.ScheduledFuture<?> pending = session.pendingFlush;
+        if (pending != null) {
+            pending.cancel(false);
+        }
+        session.pendingFlush = null;
     }
 
     /** One retry is enough to cover a transient rate-limit/network blip. */
     private boolean flushWithRetry(CardSession session) {
-        if (flushWithPolicy(session, true)) return true;
-        return flushWithPolicy(session, true);
+        if (flushTerminal(session)) return true;
+        return flushTerminal(session);
     }
 
-    private boolean flush(CardSession session, long now) {
+    /**
+     * 终态刷新：必须同步完成（结果要回传给调用方决定是否降级发文本），
+     * 所以这里仍会在需要时短暂等待平台最小间隔 —— 每个流最多发生一次。
+     */
+    private boolean flushTerminal(CardSession session) {
         String snapshot;
         synchronized (session) {
             snapshot = session.accumulated.toString();
         }
+        if (snapshot.equals(session.lastSentSnapshot)) {
+            return true;
+        }
+        long elapsed = currentTimeMs() - session.lastFlushMs;
+        if (elapsed < PLATFORM_MIN_INTERVAL_MS
+                && !pauseBeforeFlush(PLATFORM_MIN_INTERVAL_MS - elapsed)) {
+            return false;
+        }
+        return flushSnapshot(session, snapshot, currentTimeMs());
+    }
+
+    private boolean flushSnapshot(CardSession session, String snapshot, long now) {
         int seq = session.sequence.incrementAndGet();
         try {
             Client client = clientFactory.client(session.channelId);
             sdkPushElementContent(client, session.cardId, STREAM_ELEMENT_ID, snapshot, seq);
+            synchronized (session) {
+                session.lastSentSnapshot = snapshot;
+                session.addedChars = 0;
+            }
             return true;
         } catch (Exception e) {
             log.warn("[feishu-stream] flush failed: sessionKey={}, seq={}, err={}",
@@ -381,6 +500,7 @@ public class FeishuStreamingCardManager {
         synchronized (session) {
             session.accumulated.setLength(0);
             session.accumulated.append(content);
+            session.addedChars = content.length();
         }
     }
 
@@ -430,7 +550,30 @@ public class FeishuStreamingCardManager {
         return resp.getData().getCardId();
     }
 
-    /** Send the freshly-built card as an interactive message. Returns message_id or null. */
+    /** Reply with the freshly-built card as a quoted interactive message. */
+    protected String sdkReplyInteractiveMessage(Client client, String cardId,
+                                                  String replyToMessageId) throws Exception {
+        Map<String, Object> content = Map.of(
+                "type", "card",
+                "data", Map.of("card_id", cardId)
+        );
+        ReplyMessageReq req = ReplyMessageReq.newBuilder()
+                .messageId(replyToMessageId)
+                .replyMessageReqBody(ReplyMessageReqBody.newBuilder()
+                        .msgType("interactive")
+                        .content(objectMapper.writeValueAsString(content))
+                        .replyInThread(false)
+                        .build())
+                .build();
+        ReplyMessageResp resp = client.im().v1().message().reply(req);
+        if (!resp.success() || resp.getData() == null) {
+            log.warn("[feishu-stream] Quoted interactive message failed: code={}, msg={}",
+                    resp.getCode(), resp.getMsg());
+            return null;
+        }
+        return resp.getData().getMessageId();
+    }
+
     protected String sdkSendInteractiveMessage(Client client, String receiveIdType,
                                                 String receiveId, String cardId) throws Exception {
         Map<String, Object> content = Map.of(

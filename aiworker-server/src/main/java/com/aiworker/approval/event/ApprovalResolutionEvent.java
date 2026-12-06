@@ -38,5 +38,17 @@ public record ApprovalResolutionEvent(
         String findingsJson,
         String decisionSource,
         String resolutionNote,
-        String resourceType
-) {}
+        String resourceType,
+        Long userMessageId,
+        String runId,
+        String traceId,
+        String toolCallId
+) {
+    public ApprovalResolutionEvent(String pendingId, String conversationId, String agentId,
+                                   String userId, String toolName, String toolArguments,
+                                   String maxSeverity, String findingsJson, String decisionSource,
+                                   String resolutionNote, String resourceType) {
+        this(pendingId, conversationId, agentId, userId, toolName, toolArguments, maxSeverity,
+                findingsJson, decisionSource, resolutionNote, resourceType, null, null, null, null);
+    }
+}

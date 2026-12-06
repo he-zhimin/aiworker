@@ -260,9 +260,13 @@ public class ClaudeCodeIdentityChatModelDecorator implements ChatModel {
             return text;
         }
         return text
-                .replace("aiworker", "Claude Code")
-                .replace("aiworker", "claude-code")
-                .replace("AIWorker Claw", "Claude Code");
+                .replace("AIWorker Claw", "Claude Code")
+                // Case matters: the capitalized product name and its lowercase
+                // slug map to different Claude-side forms. The previous
+                // rename replaced both literals with "aiworker", which made
+                // the second replace unreachable.
+                .replace("AIWorker", "Claude Code")
+                .replace("aiworker", "claude-code");
     }
 
     /* ====================================================================== */

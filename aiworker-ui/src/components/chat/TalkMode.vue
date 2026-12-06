@@ -51,6 +51,7 @@
 </template>
 
 <script setup lang="ts">
+import { STORAGE_KEYS } from '@/utils/storageKeys'
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { mcToast } from '@/composables/useMcToast'
@@ -141,7 +142,7 @@ onBeforeUnmount(() => {
 
 function connectWebSocket() {
   const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
-  const token = localStorage.getItem('token')
+  const token = localStorage.getItem(STORAGE_KEYS.token)
   const wsUrl = `${protocol}//${location.host}/api/v1/talk/ws${token ? '?token=' + token : ''}`
 
   state.value = 'connecting'
@@ -155,7 +156,7 @@ function connectWebSocket() {
       type: 'init',
       agentId: props.agentId,
       conversationId: props.conversationId || 'talk-' + Date.now(),
-      username: localStorage.getItem('username') || 'anonymous',
+      username: localStorage.getItem(STORAGE_KEYS.username) || 'anonymous',
     }))
   }
 
@@ -341,7 +342,7 @@ function playAudioUrl(url: string) {
   position: fixed;
   inset: 0;
   z-index: 9999;
-  background: var(--el-bg-color, #fff);
+  background: var(--el-bg-color);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -358,20 +359,20 @@ function playAudioUrl(url: string) {
 .talk-title {
   font-size: 18px;
   font-weight: 600;
-  color: var(--el-text-color-primary, #303133);
+  color: var(--el-text-color-primary);
 }
 
 .talk-close {
   background: none;
   border: none;
   cursor: pointer;
-  color: var(--el-text-color-regular, #606266);
+  color: var(--el-text-color-regular);
   padding: 4px;
   border-radius: 6px;
 }
 
 .talk-close:hover {
-  background: var(--el-fill-color-light, #f5f7fa);
+  background: var(--el-fill-color-light);
 }
 
 .talk-visualizer {
@@ -396,7 +397,7 @@ function playAudioUrl(url: string) {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  border: 2px solid var(--el-color-primary, #409eff);
+  border: 2px solid var(--el-color-primary);
   opacity: 0.2;
 }
 
@@ -411,7 +412,7 @@ function playAudioUrl(url: string) {
 
 .talk-state--speaking .talk-pulse-ring {
   animation: pulse-ring 2s ease-out infinite;
-  border-color: var(--el-color-success, #67c23a);
+  border-color: var(--el-color-success);
   opacity: 0.3;
 }
 
@@ -419,32 +420,32 @@ function playAudioUrl(url: string) {
   width: 80px;
   height: 80px;
   border-radius: 50%;
-  background: var(--el-fill-color-light, #f5f7fa);
+  background: var(--el-fill-color-light);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--el-color-primary, #409eff);
+  color: var(--el-color-primary);
   transition: all 0.3s;
 }
 
 .talk-state--listening .talk-pulse-core {
-  background: var(--el-color-primary-light-9, #ecf5ff);
-  color: var(--el-color-primary, #409eff);
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
 }
 
 .talk-state--processing .talk-pulse-core {
-  background: var(--el-color-warning-light-9, #fdf6ec);
-  color: var(--el-color-warning, #e6a23c);
+  background: var(--el-color-warning-light-9);
+  color: var(--el-color-warning);
 }
 
 .talk-state--speaking .talk-pulse-core {
-  background: var(--el-color-success-light-9, #f0f9eb);
-  color: var(--el-color-success, #67c23a);
+  background: var(--el-color-success-light-9);
+  color: var(--el-color-success);
 }
 
 .talk-state-label {
   font-size: 14px;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
   font-weight: 500;
 }
 
@@ -469,14 +470,14 @@ function playAudioUrl(url: string) {
 .talk-msg-role {
   font-weight: 600;
   min-width: 32px;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
 }
 
-.talk-msg--user .talk-msg-role { color: var(--el-color-primary, #409eff); }
-.talk-msg--assistant .talk-msg-role { color: var(--el-color-success, #67c23a); }
+.talk-msg--user .talk-msg-role { color: var(--el-color-primary); }
+.talk-msg--assistant .talk-msg-role { color: var(--el-color-success); }
 
 .talk-msg-text {
-  color: var(--el-text-color-primary, #303133);
+  color: var(--el-text-color-primary);
 }
 
 .talk-controls {
@@ -487,9 +488,9 @@ function playAudioUrl(url: string) {
   width: 200px;
   height: 56px;
   border-radius: 28px;
-  border: 2px solid var(--el-color-primary, #409eff);
+  border: 2px solid var(--el-color-primary);
   background: transparent;
-  color: var(--el-color-primary, #409eff);
+  color: var(--el-color-primary);
   font-size: 16px;
   font-weight: 600;
   cursor: pointer;
@@ -499,11 +500,11 @@ function playAudioUrl(url: string) {
 }
 
 .talk-ptt:hover:not(:disabled) {
-  background: var(--el-color-primary-light-9, #ecf5ff);
+  background: var(--el-color-primary-light-9);
 }
 
 .talk-ptt.active {
-  background: var(--el-color-primary, #409eff);
+  background: var(--el-color-primary);
   color: white;
   transform: scale(1.05);
 }

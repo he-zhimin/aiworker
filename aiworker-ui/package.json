@@ -2,6 +2,7 @@
   "name": "aiworker-ui",
   "version": "2.1.0-SNAPSHOT",
   "private": true,
+  "packageManager": "pnpm@11.21.0",
   "type": "module",
   "description": "AIWorker - Personal AI Assistant Web Console",
   "scripts": {
@@ -9,6 +10,7 @@
     "build": "node scripts/check-snowflake-precision.mjs && node --max-old-space-size=6144 ./node_modules/vue-tsc/bin/vue-tsc.js --noEmit && node --max-old-space-size=6144 ./node_modules/vite/bin/vite.js build",
     "preview": "vite preview",
     "lint": "eslint src --fix && node scripts/check-snowflake-precision.mjs",
+    "lint:check": "eslint src && node scripts/check-snowflake-precision.mjs",
     "lint:precision": "node scripts/check-snowflake-precision.mjs",
     "test": "vitest run",
     "test:watch": "vitest"
@@ -51,6 +53,7 @@
     "@tailwindcss/vite": "^4.2.2",
     "@types/dagre": "^0.7.54",
     "@types/katex": "^0.16.8",
+    "@types/node": "26.2.0",
     "@vitejs/plugin-vue": "^6.0.5",
     "@vue/tsconfig": "^0.7.0",
     "autoprefixer": "^10.4.20",
@@ -58,6 +61,7 @@
     "eslint-plugin-vue": "^9.32.0",
     "globals": "^17.7.0",
     "happy-dom": "^20.9.0",
+    "jsdom": "^31.0.1",
     "rollup-plugin-visualizer": "^7.0.1",
     "tailwindcss": "^4.0.6",
     "typescript": "~5.7.2",

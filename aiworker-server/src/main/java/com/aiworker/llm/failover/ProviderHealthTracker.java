@@ -103,11 +103,25 @@ public class ProviderHealthTracker {
             return;
         }
         if (failures >= props.getFailureThreshold()) {
-            long cooldownEnd = System.currentTimeMillis() + props.getCooldownMs();
+            long base = props.getCooldownMs();
+            long cooldownEnd = System.currentTimeMillis() + withJitter(base);
             cooldownUntilMs.put(providerId, cooldownEnd);
             log.warn("[ProviderHealth] provider={} hit {} consecutive failures, entering cooldown for {}s",
                     providerId, failures, props.getCooldownMs() / 1000);
         }
+    }
+
+    /**
+     * Additive jitter so independent nodes and conversations don't probe a
+     * recovering provider in lockstep. Only lengthens, never shortens.
+     */
+    private long withJitter(long baseMs) {
+        double ratio = props.getCooldownJitterRatio();
+        if (ratio <= 0 || baseMs <= 0) {
+            return baseMs;
+        }
+        long extra = (long) (baseMs * ratio * java.util.concurrent.ThreadLocalRandom.current().nextDouble());
+        return baseMs + extra;
     }
 
     /** Successful call: reset the failure counter and clear any active cooldown. */

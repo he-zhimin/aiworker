@@ -17,6 +17,7 @@ import com.aiworker.agent.model.AgentEntity;
 import com.aiworker.agent.service.AvatarStorageService;
 import com.aiworker.agent.service.AgentGenerationService;
 import com.aiworker.agent.service.AgentRosterStatsService;
+import com.aiworker.agent.service.AgentWorkspaceRebindService;
 import com.aiworker.auth.service.AgentAccessService;
 import com.aiworker.agent.vo.AgentCapabilitiesVO;
 import com.aiworker.agent.vo.AgentDraftVO;
@@ -41,6 +42,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Agent 管理接口
@@ -64,10 +66,11 @@ public class AgentController {
     private final SystemSettingService systemSettingService;
     private final AgentGenerationService agentGenerationService;
     private final AgentRosterStatsService agentRosterStatsService;
+    private final AgentWorkspaceRebindService agentWorkspaceRebindService;
     private final AvatarStorageService avatarStorageService;
     private final AgentAccessService agentAccessService;
     private final ObjectMapper objectMapper;
-    private final ExecutorService sseExecutor = Executors.newCachedThreadPool();
+    private final ExecutorService sseExecutor = Executors.newVirtualThreadPerTaskExecutor();
 
     @Operation(summary = "获取Agent列表")
     @GetMapping
@@ -77,7 +80,7 @@ public class AgentController {
             @RequestParam(value = "enabled", required = false) Boolean enabled,
             Authentication auth) {
         // 无 header 时强制使用默认 workspace，不返回全局数据
-        long wsId = workspaceId != null ? workspaceId : 1L;
+        long wsId = WorkspaceDefaults.orDefault(workspaceId);
         // enabled=true: chat selectors hide disabled agents.
         // enabled=null: admin management page sees enabled + disabled.
         List<AgentEntity> agents = agentService.listAgentsByWorkspace(wsId, enabled);
@@ -192,7 +195,7 @@ public class AgentController {
     public R<AgentDraftVO> generate(
             @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId,
             @RequestBody GenerateRequest request) {
-        long wsId = workspaceId != null ? workspaceId : 1L;
+        long wsId = WorkspaceDefaults.orDefault(workspaceId);
         return R.ok(agentGenerationService.generateDraft(request.getRequirement(), wsId));
     }
 
@@ -204,7 +207,7 @@ public class AgentController {
             @RequestBody AgentEntity agent,
             Authentication auth) {
         // 始终注入 workspace_id，无 header 时使用默认
-        agent.setWorkspaceId(workspaceId != null ? workspaceId : 1L);
+        agent.setWorkspaceId(WorkspaceDefaults.orDefault(workspaceId));
         // RFC-077 §4.4: 记录创建者，让 member 后续可删除自建 Agent
         agent.setCreatorUserId(resolveUserId(auth));
         // 模型选择属于管理员配置：普通账号创建员工时不接受 modelName 覆盖。
@@ -245,10 +248,26 @@ public class AgentController {
         if (!body.containsKey("primaryKbId")) {
             agent.setPrimaryKbId(existing.getPrimaryKbId());
         }
+
+        long currentWorkspaceId = WorkspaceDefaults.orDefault(existing.getWorkspaceId());
+        long targetWorkspaceId = agent.getWorkspaceId() == null ? currentWorkspaceId : agent.getWorkspaceId();
+        // 改绑要求对目标工作区具备管理员权限；源工作区仍按上面的创建者/管理员规则鉴权。
+        if (targetWorkspaceId != currentWorkspaceId
+                && !systemAdmin
+                && !workspaceService.hasPermission(targetWorkspaceId, userId, "admin")) {
+            throw new aiworkerException("err.workspace.insufficient_permission", 403,
+                    "权限不足：需要目标工作区的 admin 角色才能迁移员工");
+        }
+
         agent.setId(id);
-        agent.setWorkspaceId(existing.getWorkspaceId()); // 不允许跨 workspace 迁移
-        AgentEntity updated = agentService.updateAgent(agent);
-        auditEventService.record("UPDATE", "AGENT", String.valueOf(id), updated.getName(), null);
+        agent.setWorkspaceId(targetWorkspaceId);
+        AgentEntity updated = targetWorkspaceId != currentWorkspaceId
+                ? agentWorkspaceRebindService.rebind(existing, agent)
+                : agentService.updateAgent(agent);
+        auditEventService.record("UPDATE", "AGENT", String.valueOf(id), updated.getName(),
+                targetWorkspaceId != currentWorkspaceId
+                        ? "workspace=" + currentWorkspaceId + "->" + targetWorkspaceId
+                        : null);
         return R.ok(updated);
     }
 
@@ -320,7 +339,7 @@ public class AgentController {
 
     @Operation(summary = "同步对话")
     @PostMapping("/{id}/chat")
-    @RequireWorkspaceRole("viewer")
+    @RequireWorkspaceRole("member")
     public R<String> chat(
             @PathVariable Long id,
             @RequestBody ChatRequest request,
@@ -333,7 +352,7 @@ public class AgentController {
 
     @Operation(summary = "执行复杂任务（Plan-Execute）")
     @PostMapping("/{id}/execute")
-    @RequireWorkspaceRole("viewer")
+    @RequireWorkspaceRole("member")
     public R<String> execute(
             @PathVariable Long id,
             @RequestBody ChatRequest request,
@@ -370,7 +389,7 @@ public class AgentController {
      * 防止 "在 workspace A 鉴权，操作 workspace B 资源" 的跨域攻击。
      */
     private void verifyResourceWorkspace(Long resourceWorkspaceId, Long headerWorkspaceId) {
-        long requestedWs = headerWorkspaceId != null ? headerWorkspaceId : 1L;
+        long requestedWs = WorkspaceDefaults.orDefault(headerWorkspaceId);
         if (resourceWorkspaceId != null && !resourceWorkspaceId.equals(requestedWs)) {
             throw new aiworkerException("err.common.wrong_workspace", 403, "资源不属于当前工作区");
         }

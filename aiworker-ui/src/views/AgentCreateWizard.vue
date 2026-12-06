@@ -42,7 +42,7 @@
             <p class="wiz-subtitle">{{ t('agents.wizard.subtitle') }}</p>
           </div>
 
-          <div class="wiz-input-card">
+          <div class="wiz-input-card mc-surface-card">
             <textarea
               v-model="requirement"
               class="wiz-textarea"
@@ -52,7 +52,7 @@
             ></textarea>
             <div class="wiz-input-foot">
               <span class="wiz-hint">{{ t('agents.wizard.inputHint') }}</span>
-              <button class="wiz-btn-primary" :disabled="generating || !requirement.trim()" @click="generate">
+              <button class="mc-btn mc-btn--primary wiz-btn-primary" :disabled="generating || !requirement.trim()" @click="generate">
                 <svg class="wiz-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 3l1.8 5.4 5.4 1.8-5.4 1.8L12 17.4l-1.8-5.4L4.8 10.2l5.4-1.8z"/></svg>
                 {{ generating ? t('agents.wizard.generating') : t('agents.wizard.generate') }}
               </button>
@@ -78,7 +78,7 @@
             {{ t('agents.wizard.aiNotice') }}
           </div>
 
-          <div class="wiz-card">
+          <div class="wiz-card mc-surface-card">
             <div class="wiz-grid">
               <div class="wiz-field">
                 <label>{{ t('agents.wizard.fields.name') }} <span class="req">*</span></label>
@@ -143,7 +143,7 @@
           />
 
           <!-- Knowledge base -->
-          <div class="wiz-card">
+          <div class="wiz-card mc-surface-card">
             <div class="wiz-sec-head">
               <svg class="wiz-sec-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
               <span class="wiz-sec-title">{{ t('agents.wizard.sections.kb') }}</span>
@@ -155,8 +155,8 @@
           </div>
 
           <div class="wiz-actions">
-            <button class="wiz-btn-ghost" :disabled="creating" @click="backToDescribe">{{ t('agents.wizard.back') }}</button>
-            <button class="wiz-btn-primary" :disabled="creating || !draft.name.trim()" @click="confirmCreate">
+            <button class="mc-btn mc-btn--secondary wiz-btn-ghost" :disabled="creating" @click="backToDescribe">{{ t('agents.wizard.back') }}</button>
+            <button class="mc-btn mc-btn--primary wiz-btn-primary" :disabled="creating || !draft.name.trim()" @click="confirmCreate">
               {{ creating ? t('agents.wizard.creating') : t('agents.wizard.confirmCreate') }}
             </button>
           </div>
@@ -179,7 +179,7 @@
             <p class="wiz-subtitle">{{ t('agents.wizard.successSubtitle') }}</p>
           </div>
 
-          <div class="wiz-card">
+          <div class="wiz-card mc-surface-card">
             <div class="wiz-success-head">
               <SkillIcon :value="createdAgent.icon" :size="44" fallback="" />
               <div>
@@ -195,9 +195,9 @@
           </div>
 
           <div class="wiz-actions wiz-actions--success">
-            <button class="wiz-btn-primary wiz-grow" @click="goChat">{{ t('agents.wizard.startChat') }}</button>
-            <button class="wiz-btn-ghost" @click="buildAnother">{{ t('agents.wizard.buildAnother') }}</button>
-            <button class="wiz-btn-ghost" @click="goRoster">{{ t('agents.wizard.roster') }}</button>
+            <button class="mc-btn mc-btn--primary wiz-btn-primary wiz-grow" @click="goChat">{{ t('agents.wizard.startChat') }}</button>
+            <button class="mc-btn mc-btn--secondary wiz-btn-ghost" @click="buildAnother">{{ t('agents.wizard.buildAnother') }}</button>
+            <button class="mc-btn mc-btn--secondary wiz-btn-ghost" @click="goRoster">{{ t('agents.wizard.roster') }}</button>
           </div>
         </template>
 
@@ -411,7 +411,7 @@ function goRoster() {
 .wiz-step { display: flex; align-items: center; gap: 8px; }
 .wiz-dot { width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
   font-size: 13px; font-weight: 700; background: var(--mc-bg-muted); border: 1px solid var(--mc-border); color: var(--mc-text-tertiary); }
-.wiz-step.active .wiz-dot { background: linear-gradient(135deg, var(--mc-primary), var(--mc-primary-hover)); color: #fff; border-color: transparent; }
+.wiz-step.active .wiz-dot { background: var(--mc-primary); color: var(--agent-create-wizard-wiz-step-active-text); border-color: transparent; }
 .wiz-step.done .wiz-dot { background: var(--mc-accent-soft); color: var(--mc-accent); border-color: transparent; }
 .wiz-dot-check { width: 13px; height: 13px; }
 .wiz-step-label { font-size: 13px; color: var(--mc-text-tertiary); }
@@ -430,8 +430,7 @@ function goRoster() {
 .wiz-subtitle { font-size: 15px; color: var(--mc-text-secondary); line-height: 1.7; margin: 0; }
 
 /* Input card */
-.wiz-input-card { background: var(--mc-bg-elevated); border: 1px solid var(--mc-border); border-radius: 16px;
-  padding: 14px 16px; box-shadow: var(--mc-shadow-soft); }
+.wiz-input-card { padding: 14px 16px; }
 .wiz-textarea { width: 100%; border: none; background: transparent; resize: none; font-size: 16px; line-height: 1.6;
   color: var(--mc-text-primary); font-family: inherit; outline: none; }
 .wiz-input-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
@@ -450,8 +449,7 @@ function goRoster() {
   font-size: 13px; font-weight: 600; color: var(--mc-primary-hover); }
 
 /* Cards */
-.wiz-card { background: var(--mc-bg-elevated); border: 1px solid var(--mc-border); border-radius: 16px;
-  padding: 18px 20px; box-shadow: var(--mc-shadow-soft); margin-bottom: 14px; }
+.wiz-card { padding: 18px 20px; margin-bottom: 14px; }
 .wiz-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
 .wiz-field { display: flex; flex-direction: column; }
 .wiz-field.wiz-full { grid-column: 1 / -1; }
@@ -479,15 +477,9 @@ textarea.wiz-control { resize: vertical; line-height: 1.6; }
 .wiz-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 18px; }
 .wiz-actions--success { gap: 10px; }
 .wiz-grow { flex: 1; }
-.wiz-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 18px;
-  background: linear-gradient(135deg, var(--mc-primary), var(--mc-primary-hover)); color: #fff; border: none;
-  border-radius: 14px; font-size: 14px; font-weight: 600; cursor: pointer; box-shadow: var(--mc-shadow-soft); }
-.wiz-btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+.wiz-btn-primary { flex-shrink: 0; }
 .wiz-btn-icon { width: 16px; height: 16px; }
-.wiz-btn-ghost { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 16px;
-  background: transparent; color: var(--mc-text-secondary); border: 1px solid var(--mc-border); border-radius: 14px;
-  font-size: 14px; font-weight: 600; cursor: pointer; }
-.wiz-btn-ghost:hover { border-color: var(--mc-border-strong); }
+.wiz-btn-ghost { flex-shrink: 0; }
 
 /* Success */
 .wiz-success-head { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }

@@ -1,24 +1,25 @@
 <template>
   <div class="settings-section">
-    <div class="section-header">
-      <h2 class="section-title">{{ t('skillCurator.title') }}</h2>
-      <p class="section-desc">{{ t('skillCurator.desc') }}</p>
+    <div class="mc-page-header">
+      <div class="mc-page-header__main">
+        <h2 class="mc-page-title">{{ t('skillCurator.title') }}</h2>
+        <p class="mc-page-desc">{{ t('skillCurator.desc') }}</p>
+      </div>
     </div>
 
-    <div v-if="loading" class="settings-card state-card">
-      <el-icon class="is-loading"><Loading /></el-icon>
-      <span>{{ t('common.loading') }}</span>
-    </div>
+    <McStateView v-if="loading" state="loading" :title="t('common.loading')" />
 
-    <div v-else-if="error" class="settings-card state-card state-card--error">
-      <el-icon><WarningFilled /></el-icon>
-      <span>{{ error }}</span>
-      <button class="btn-secondary" @click="load">{{ t('common.retry', 'Retry') }}</button>
-    </div>
+    <McStateView
+      v-else-if="error"
+      state="error"
+      :title="error"
+      :retry-text="t('common.retry', 'Retry')"
+      @retry="load"
+    />
 
     <template v-else-if="status">
       <!-- Runtime state + control -->
-      <div class="settings-card">
+      <div class="settings-card mc-surface-card">
         <div class="state-pills">
           <span class="curator-pill" :class="status.config.enabled ? 'pill-on' : 'pill-off'">
             {{ t('skillCurator.stateEnabled') }}
@@ -39,31 +40,31 @@
             : t('skillCurator.previewHint') }}
         </p>
         <div class="curator-actions">
-          <button class="btn-secondary" :disabled="busy" @click="runDryRun">
+          <button class="mc-btn mc-btn--secondary" :disabled="busy" @click="runDryRun">
             {{ t('skillCurator.runDryRun') }}
           </button>
           <button
             v-if="!status.control.activated"
-            class="btn-primary" :disabled="busy"
+            class="mc-btn mc-btn--primary" :disabled="busy"
             @click="setActivated(true)"
           >{{ t('skillCurator.activate') }}</button>
           <button
             v-else
-            class="btn-secondary" :disabled="busy"
+            class="mc-btn mc-btn--secondary" :disabled="busy"
             @click="setActivated(false)"
           >{{ t('skillCurator.deactivate') }}</button>
           <button
             v-if="!status.control.paused"
-            class="btn-secondary" :disabled="busy"
+            class="mc-btn mc-btn--secondary" :disabled="busy"
             @click="setPaused(true)"
           >{{ t('skillCurator.pause') }}</button>
           <button
             v-else
-            class="btn-secondary" :disabled="busy"
+            class="mc-btn mc-btn--secondary" :disabled="busy"
             @click="setPaused(false)"
           >{{ t('skillCurator.resume') }}</button>
           <button
-            class="btn-secondary" :disabled="busy"
+            class="mc-btn mc-btn--secondary" :disabled="busy"
             @click="setConsolidate(!status.control.consolidate)"
           >{{ status.control.consolidate ? t('skillCurator.disableConsolidate') : t('skillCurator.enableConsolidate') }}</button>
         </div>
@@ -71,7 +72,7 @@
       </div>
 
       <!-- Counts -->
-      <div class="settings-card">
+      <div class="settings-card mc-surface-card">
         <h3 class="card-title">{{ t('skillCurator.counts') }}</h3>
         <div class="count-grid">
           <div class="count-cell"><span class="count-num">{{ status.counts.active }}</span><span class="count-label">{{ t('skillCurator.active') }}</span></div>
@@ -83,7 +84,7 @@
       </div>
 
       <!-- Config + control timestamps -->
-      <div class="settings-card">
+      <div class="settings-card mc-surface-card">
         <h3 class="card-title">{{ t('skillCurator.config') }}</h3>
         <dl class="kv-list">
           <div class="kv-row"><dt>{{ t('skillCurator.scope') }}</dt><dd><code>{{ status.config.scope }}</code></dd></div>
@@ -98,11 +99,11 @@
       </div>
 
       <!-- Mined routines -->
-      <div class="settings-card">
+      <div class="settings-card mc-surface-card">
         <div class="card-head">
           <h3 class="card-title">{{ t('skillCurator.routines') }}</h3>
           <div class="curator-actions">
-            <button class="btn-secondary" :disabled="busy" @click="mineNow">
+            <button class="mc-btn mc-btn--secondary" :disabled="busy" @click="mineNow">
               {{ t('skillCurator.routineMine') }}
             </button>
           </div>
@@ -139,17 +140,17 @@
             <div class="routine-actions">
               <button
                 v-if="r.status === 'observing'"
-                class="btn-secondary" :disabled="busy"
+                class="mc-btn mc-btn--secondary" :disabled="busy"
                 @click="promoteRoutine(r)"
               >{{ r.qualified ? t('skillCurator.routinePromote') : t('skillCurator.routinePromoteEarly') }}</button>
               <button
                 v-if="r.status === 'observing'"
-                class="btn-secondary" :disabled="busy"
+                class="mc-btn mc-btn--secondary" :disabled="busy"
                 @click="dismissRoutine(r)"
               >{{ t('skillCurator.routineDismiss') }}</button>
               <button
                 v-if="r.status === 'dismissed'"
-                class="btn-secondary" :disabled="busy"
+                class="mc-btn mc-btn--secondary" :disabled="busy"
                 @click="reopenRoutine(r)"
               >{{ t('skillCurator.routineReopen') }}</button>
             </div>
@@ -158,11 +159,11 @@
       </div>
 
       <!-- Skills outside curation -->
-      <div class="settings-card">
+      <div class="settings-card mc-surface-card">
         <div class="card-head">
           <h3 class="card-title">{{ t('skillCurator.unmanaged') }}</h3>
           <div class="curator-actions">
-            <button class="btn-secondary" :disabled="busy" @click="loadUnmanaged">
+            <button class="mc-btn mc-btn--secondary" :disabled="busy" @click="loadUnmanaged">
               {{ t('common.refresh', 'Refresh') }}
             </button>
           </div>
@@ -184,7 +185,7 @@
               </div>
             </div>
             <div class="routine-actions">
-              <button class="btn-secondary" :disabled="busy" @click="release(m)">
+              <button class="mc-btn mc-btn--secondary" :disabled="busy" @click="release(m)">
                 {{ t('skillCurator.release') }}
               </button>
             </div>
@@ -207,7 +208,7 @@
               </div>
             </div>
             <div class="routine-actions">
-              <button class="btn-secondary" :disabled="busy" @click="adopt(u)">
+              <button class="mc-btn mc-btn--secondary" :disabled="busy" @click="adopt(u)">
                 {{ t('skillCurator.adopt') }}
               </button>
             </div>
@@ -216,11 +217,11 @@
       </div>
 
       <!-- Restore points -->
-      <div class="settings-card">
+      <div class="settings-card mc-surface-card">
         <div class="card-head">
           <h3 class="card-title">{{ t('skillCurator.snapshots') }}</h3>
           <div class="curator-actions">
-            <button class="btn-secondary" :disabled="busy" @click="captureSnapshot">
+            <button class="mc-btn mc-btn--secondary" :disabled="busy" @click="captureSnapshot">
               {{ t('skillCurator.snapshotCapture') }}
             </button>
           </div>
@@ -238,7 +239,7 @@
               </div>
             </div>
             <div class="routine-actions">
-              <button class="btn-secondary" :disabled="busy" @click="restoreSnapshot(s)">
+              <button class="mc-btn mc-btn--secondary" :disabled="busy" @click="restoreSnapshot(s)">
                 {{ t('skillCurator.snapshotRestore') }}
               </button>
             </div>
@@ -247,7 +248,7 @@
       </div>
 
       <!-- Run reports -->
-      <div class="settings-card">
+      <div class="settings-card mc-surface-card">
         <h3 class="card-title">{{ t('skillCurator.reports') }}</h3>
         <p v-if="reports.length === 0" class="empty-note">{{ t('skillCurator.noReports') }}</p>
         <div v-else class="report-list">
@@ -298,8 +299,8 @@
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessageBox } from 'element-plus'
-import { Loading, WarningFilled } from '@element-plus/icons-vue'
 import { mcToast } from '@/composables/useMcToast'
+import McStateView from '@/components/common/McStateView.vue'
 import { skillApi } from '@/api/index'
 
 const { t } = useI18n()
@@ -690,36 +691,24 @@ onMounted(load)
 
 <style scoped>
 .settings-section { width: 100%; }
-.section-header { display: flex; flex-direction: column; gap: 6px; margin-bottom: 20px; }
-.section-title { margin: 0; font-size: 22px; font-weight: 700; color: var(--mc-text-primary); }
-.section-desc { margin: 0; font-size: 14px; color: var(--mc-text-secondary); }
 
-.settings-card { background: var(--mc-bg-elevated); border: 1px solid var(--mc-border); border-radius: 16px; padding: 18px; box-shadow: 0 8px 24px rgba(124, 63, 30, 0.04); width: 100%; margin-bottom: 16px; }
+.settings-card { padding: 18px; width: 100%; margin-bottom: 16px; }
 .card-title { margin: 0 0 14px; font-size: 15px; font-weight: 700; color: var(--mc-text-primary); }
-
-.state-card { display: flex; align-items: center; gap: 10px; color: var(--mc-text-secondary); }
-.state-card--error { color: var(--el-color-danger); }
 
 .state-pills { display: flex; gap: 8px; flex-wrap: wrap; }
 .curator-pill { padding: 3px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; }
-.pill-on { color: #1e8e3e; background: rgba(46, 160, 67, 0.14); }
+.pill-on { color: var(--skill-curator-pill-on-text); background: var(--skill-curator-pill-on-bg); }
 .pill-off { color: var(--mc-text-tertiary); background: var(--mc-bg-sunken); }
 .pill-muted { color: var(--mc-text-secondary); background: var(--mc-bg-sunken); }
-.pill-warn { color: #b9770e; background: rgba(243, 156, 18, 0.16); }
+.pill-warn { color: var(--skill-curator-pill-warn-text); background: var(--skill-curator-pill-warn-bg); }
 
 .curator-hint { margin: 12px 0 14px; font-size: 13px; color: var(--mc-text-secondary); line-height: 1.5; }
 .curator-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 
-.btn-secondary { border: 1px solid var(--mc-border); border-radius: 10px; padding: 7px 14px; font-size: 13px; font-weight: 600; cursor: pointer; background: var(--mc-bg-elevated); color: var(--mc-text-primary); transition: all 0.15s; }
-.btn-secondary:hover:not(:disabled) { background: var(--mc-bg-sunken); }
-.btn-primary { border: 1px solid var(--mc-primary); border-radius: 10px; padding: 7px 14px; font-size: 13px; font-weight: 600; cursor: pointer; background: var(--mc-primary); color: #fff; transition: all 0.15s; }
-.btn-primary:hover:not(:disabled) { background: var(--mc-primary-hover); }
-.btn-secondary:disabled, .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
-
 .count-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 12px; }
-.count-cell { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 8px; background: var(--mc-bg-sunken); border-radius: 12px; }
+.count-cell { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 8px; background: var(--mc-bg-sunken); border-radius: var(--mc-radius-lg); }
 .count-num { font-size: 24px; font-weight: 700; color: var(--mc-text-primary); }
-.count-stale { color: #b9770e; }
+.count-stale { color: var(--skill-curator-count-stale-text); }
 .count-label { font-size: 12px; color: var(--mc-text-secondary); }
 
 .kv-list { margin: 0; display: flex; flex-direction: column; }
@@ -738,9 +727,10 @@ onMounted(load)
 }
 .roster-heading:first-of-type { margin-top: 8px; }
 .report-list { display: flex; gap: 8px; flex-wrap: wrap; }
-.report-item { font-family: var(--mc-font-mono, ui-monospace, Menlo, monospace); font-size: 12px; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--mc-border); background: var(--mc-bg-muted); color: var(--mc-text-secondary); cursor: pointer; transition: all 0.15s; }
+.report-item { font-family: var(--mc-font-mono, ui-monospace, Menlo, monospace); font-size: 12px; padding: 5px 10px; border-radius: var(--mc-radius-sm); border: 1px solid var(--mc-border); background: var(--mc-bg-muted); color: var(--mc-text-secondary); cursor: pointer; transition: all 0.15s; }
 .report-item:hover { border-color: var(--mc-text-tertiary); }
 .report-item.active { border-color: var(--mc-primary); color: var(--mc-primary); }
+.report-item:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 
 .report-detail { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--mc-border-light); display: flex; flex-direction: column; gap: 10px; }
 .report-detail-row { display: flex; align-items: center; gap: 12px; }
@@ -757,6 +747,7 @@ onMounted(load)
 .filter-chip { font-size: 12px; font-weight: 600; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--mc-border); background: var(--mc-bg-elevated); color: var(--mc-text-secondary); cursor: pointer; transition: all 0.15s; }
 .filter-chip:hover { background: var(--mc-bg-sunken); }
 .filter-chip.active { border-color: var(--mc-primary); color: var(--mc-primary); }
+.filter-chip:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 
 .routine-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .routine-item { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--mc-border-light); }

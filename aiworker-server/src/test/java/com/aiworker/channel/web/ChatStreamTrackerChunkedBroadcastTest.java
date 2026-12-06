@@ -27,6 +27,16 @@ class ChatStreamTrackerChunkedBroadcastTest {
         return new ChatStreamTracker(new ObjectMapper());
     }
 
+    /** Per-subscriber delivery is async; wait for the drain worker. */
+    private static void awaitDrain(ChatStreamTracker tracker, String cid) {
+        try {
+            assertTrue(tracker.awaitSubscriberIdle(cid, 2000), "subscriber queue did not drain");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            fail("interrupted while waiting for SSE drain");
+        }
+    }
+
     /**
      * Captures (eventName, jsonData) tuples by intercepting Spring's
      * {@code send(SseEventBuilder)} path. The builder emits multiple
@@ -90,6 +100,7 @@ class ChatStreamTrackerChunkedBroadcastTest {
         payload.put("success", true);
 
         tracker.broadcastChunked(cid, "tool_call_completed", payload, "call-1");
+        awaitDrain(tracker, cid);
 
         long completedCount = emitter.events.stream()
                 .filter(e -> "tool_call_completed".equals(e.get("event"))).count();
@@ -122,6 +133,7 @@ class ChatStreamTrackerChunkedBroadcastTest {
         payload.put("success", true);
 
         tracker.broadcastChunked(cid, "tool_call_completed", payload, "call-large");
+        awaitDrain(tracker, cid);
 
         // 1. Header event preserved with empty result + chunked=true.
         List<Map<String, String>> completed = new ArrayList<>();
@@ -177,6 +189,7 @@ class ChatStreamTrackerChunkedBroadcastTest {
         payload.put("success", true);
 
         tracker.broadcastChunked(cid, "tool_call_completed", payload, "call-x");
+        awaitDrain(tracker, cid);
 
         long chunkCount = emitter.events.stream()
                 .filter(e -> "tool_result_chunk".equals(e.get("event"))).count();

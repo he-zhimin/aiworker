@@ -24,14 +24,19 @@ REM  contains multi-byte characters can truncate a line at a 512-byte
 REM  block boundary.
 REM ============================================================
 
-set "JDK21=D:\Software Install Package\Java\jdk-21"
-set "JAVA_EXE=%JDK21%\bin\java.exe"
-set "BACKEND_PORT=18088"
-set "FRONTEND_PORT=5173"
-set "JAR_NAME=aiworker-server-2.1.0-SNAPSHOT.jar"
+REM Toolchain and ports come from the environment; the defaults below are only
+REM fallbacks. Set AIWORKER_JAVA_HOME (or JAVA_HOME) to a JDK 21 install.
+set "JDK21=%AIWORKER_JAVA_HOME%"
+if not defined JDK21 set "JDK21=%JAVA_HOME%"
+set "JAVA_EXE="
+if defined JDK21 set "JAVA_EXE=%JDK21%\bin\java.exe"
+
+set "BACKEND_PORT=%AIWORKER_BACKEND_PORT%"
+if not defined BACKEND_PORT set "BACKEND_PORT=18088"
+set "FRONTEND_PORT=%AIWORKER_FRONTEND_PORT%"
+if not defined FRONTEND_PORT set "FRONTEND_PORT=5173"
 
 for %%i in ("%~dp0..") do set "PROJECT_DIR=%%~fi"
-set "JAR=%PROJECT_DIR%\aiworker-server\target\%JAR_NAME%"
 set "UI_DIR=%PROJECT_DIR%\aiworker-ui"
 
 set "DO_BUILD=0"
@@ -46,9 +51,13 @@ echo ==========================================
 echo          AIWorker start
 echo ==========================================
 
+if not defined JAVA_EXE (
+    echo [ERROR] Set AIWORKER_JAVA_HOME ^(or JAVA_HOME^) to a JDK 21 install.
+    goto :done
+)
 if not exist "%JAVA_EXE%" (
     echo [ERROR] JDK 21 not found: "%JAVA_EXE%"
-    echo         Check the path, or edit the JDK21 variable at the top.
+    echo         Set AIWORKER_JAVA_HOME ^(or JAVA_HOME^) to a JDK 21 install.
     goto :done
 )
 
@@ -56,7 +65,8 @@ if "%DO_RESTART%"=="1" goto :restart
 
 :decide
 if "%DO_BUILD%"=="1" goto :build
-if not exist "%JAR%" (
+call :resolve_jar
+if not defined JAR (
     echo [INFO] JAR not found, building first...
     goto :build
 )
@@ -91,8 +101,9 @@ if not "!BUILD_RC!"=="0" (
     echo [ERROR] build failed, exit code !BUILD_RC!
     goto :done
 )
-if not exist "%JAR%" (
-    echo [ERROR] build finished but no JAR at "%JAR%"
+call :resolve_jar
+if not defined JAR (
+    echo [ERROR] build finished but no aiworker-server-*.jar under target
     goto :done
 )
 echo [build] done
@@ -156,6 +167,12 @@ exit /b 0
 REM ============================================================
 REM  Subroutines
 REM ============================================================
+
+REM  resolve_jar   sets JAR to the newest aiworker-server-*.jar
+:resolve_jar
+set "JAR="
+for /f "delims=" %%j in ('dir /b /o-d "%PROJECT_DIR%\aiworker-server\target\aiworker-server-*.jar" 2^>nul') do if not defined JAR set "JAR=%PROJECT_DIR%\aiworker-server\target\%%j"
+exit /b 0
 
 REM  is_listening  PORT   sets LISTENING to 0 or 1
 :is_listening

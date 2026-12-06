@@ -6,7 +6,7 @@
         {{ formatPageTypeLabel(page.pageType) }}
       </span>
 
-      <h2 class="page-title">{{ page.title }}</h2>
+      <h2 class="mc-page-title">{{ page.title }}</h2>
 
       <div class="page-meta-row">
         <span class="meta-badge">v{{ page.version }}</span>
@@ -24,13 +24,13 @@
         <el-icon :size="12"><Link /></el-icon>
         {{ t('wiki.page.enriched') }}
       </span>
-      <button v-else-if="canManageWiki" class="btn-mini-enrich" @click="$emit('enrich')">
+      <button v-else-if="canManageWiki" class="mc-btn mc-btn--secondary btn-mini-enrich" @click="$emit('enrich')">
         <el-icon :size="12"><Link /></el-icon>
         {{ t('wiki.page.enrich') }}
       </button>
 
       <!-- Source citation link -->
-      <button v-if="sourceCount > 0" class="btn-citations" @click="$emit('viewCitations')">
+      <button v-if="sourceCount > 0" class="mc-btn mc-btn--ghost btn-citations" @click="$emit('viewCitations')">
         {{ t('wiki.page.citations', { count: sourceCount }) }}
       </button>
     </div>
@@ -104,19 +104,10 @@ const sourceCount = computed(() => {
   letter-spacing: 0.04em;
   margin-bottom: 6px;
 }
-.page-type-badge.entity { background: rgba(59,130,246,0.12); color: #3b82f6; }
-.page-type-badge.concept { background: rgba(168,85,247,0.12); color: #a855f7; }
-.page-type-badge.source { background: rgba(34,197,94,0.12); color: #22c55e; }
-.page-type-badge.synthesis { background: rgba(234,179,8,0.12); color: #ca8a04; }
-
-.page-title {
-  font-size: clamp(22px, 3vw, 30px);
-  line-height: 1.15;
-  letter-spacing: -0.03em;
-  font-weight: 700;
-  color: var(--mc-text-primary);
-  margin: 0;
-}
+.page-type-badge.entity { background: var(--page-header-page-type-badge-entity-bg); color: var(--page-header-page-type-badge-entity-text); }
+.page-type-badge.concept { background: var(--page-header-page-type-badge-concept-bg); color: var(--page-header-page-type-badge-concept-text); }
+.page-type-badge.source { background: var(--page-header-page-type-badge-source-bg); color: var(--page-header-page-type-badge-source-text); }
+.page-type-badge.synthesis { background: var(--page-header-page-type-badge-synthesis-bg); color: var(--page-header-page-type-badge-synthesis-text); }
 
 .page-meta-row {
   display: flex;
@@ -129,8 +120,8 @@ const sourceCount = computed(() => {
 .meta-badge { padding: 2px 8px; background: var(--mc-bg-sunken); border-radius: 6px; font-weight: 600; font-size: 11px; }
 .meta-slug { font-family: 'JetBrains Mono', monospace; font-size: 11px; opacity: 0.7; }
 .kicker-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
-.kicker-dot.ai { background: var(--el-color-primary, #409eff); }
-.kicker-dot.manual { background: var(--el-color-success, #67c23a); }
+.kicker-dot.ai { background: var(--el-color-primary); }
+.kicker-dot.manual { background: var(--el-color-success); }
 .meta-updater { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
 
 .page-header-right {
@@ -150,30 +141,13 @@ const sourceCount = computed(() => {
   align-items: center;
   gap: 4px;
 }
-.enrichment-status.enriched { background: rgba(34,197,94,0.1); color: #22c55e; }
+.enrichment-status.enriched { background: var(--page-header-enrichment-status-enriched-bg); color: var(--page-header-enrichment-status-enriched-text); }
 
-.btn-mini-enrich {
+.btn-mini-enrich,
+.btn-citations {
+  min-height: 26px;
+  padding: 0 10px;
   font-size: 11px;
-  padding: 3px 10px;
-  border: 1px dashed var(--mc-primary);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--mc-primary);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
   gap: 4px;
 }
-.btn-mini-enrich:hover { background: var(--mc-primary-bg); }
-
-.btn-citations {
-  font-size: 11px;
-  padding: 3px 10px;
-  border: 1px solid var(--mc-border);
-  border-radius: 6px;
-  background: var(--mc-bg-elevated);
-  color: var(--mc-text-secondary);
-  cursor: pointer;
-}
-.btn-citations:hover { background: var(--mc-bg-sunken); color: var(--mc-primary); }
 </style>

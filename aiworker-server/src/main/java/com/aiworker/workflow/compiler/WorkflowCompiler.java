@@ -1,5 +1,6 @@
 package com.aiworker.workflow.compiler;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import com.aiworker.workflow.compiler.ir.WorkflowGraph;
 
@@ -27,17 +28,29 @@ public class WorkflowCompiler {
     private final OutputContentTypeChecker outputContentTypeChecker;
     private final WorkflowAclValidator aclValidator;
     private final PebbleSubsetEvaluator pebbleEvaluator;
+    private final WorkflowDagValidator dagValidator;
 
     public WorkflowCompiler(WorkflowParser parser,
                             WorkflowSchemaValidator schemaValidator,
                             OutputContentTypeChecker outputContentTypeChecker,
                             WorkflowAclValidator aclValidator,
                             PebbleSubsetEvaluator pebbleEvaluator) {
+        this(parser, schemaValidator, outputContentTypeChecker, aclValidator, pebbleEvaluator, new WorkflowDagValidator());
+    }
+
+    @Autowired
+    public WorkflowCompiler(WorkflowParser parser,
+                            WorkflowSchemaValidator schemaValidator,
+                            OutputContentTypeChecker outputContentTypeChecker,
+                            WorkflowAclValidator aclValidator,
+                            PebbleSubsetEvaluator pebbleEvaluator,
+                            WorkflowDagValidator dagValidator) {
         this.parser = parser;
         this.schemaValidator = schemaValidator;
         this.outputContentTypeChecker = outputContentTypeChecker;
         this.aclValidator = aclValidator;
         this.pebbleEvaluator = pebbleEvaluator;
+        this.dagValidator = dagValidator;
     }
 
     public Result compile(String json, PublishContext ctx, WorkflowAclPort aclPort) {
@@ -46,6 +59,9 @@ public class WorkflowCompiler {
         errors.addAll(schemaValidator.validate(graph));
         errors.addAll(checkExpressionSyntax(graph));
         errors.addAll(outputContentTypeChecker.check(graph));
+        if ("2.0".equals(graph.schemaVersion())) {
+            errors.addAll(dagValidator.validate(graph));
+        }
         if (aclPort != null) {
             errors.addAll(aclValidator.validate(graph, ctx, aclPort));
         }
@@ -89,6 +105,16 @@ public class WorkflowCompiler {
                 } catch (ExpressionException e) {
                     errors.add(CompileError.stepField(i, "mode.content",
                             "expression.parse_failed", e.getMessage()));
+                }
+            }
+        }
+        for (int i = 0; i < graph.edges().size(); i++) {
+            var edge = graph.edges().get(i);
+            if (edge.kind() == com.aiworker.workflow.compiler.ir.EdgeKind.CONDITIONAL) {
+                try {
+                    pebbleEvaluator.parseExpression(edge.expression());
+                } catch (ExpressionException e) {
+                    errors.add(new CompileError("expression.parse_failed", "edges[" + i + "].expression", e.getMessage()));
                 }
             }
         }

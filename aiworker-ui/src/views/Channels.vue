@@ -2,19 +2,20 @@
   <div class="mc-page-shell">
     <div class="mc-page-frame">
       <div class="mc-page-inner channels-page">
-        <div class="mc-page-header">
-          <div>
-            <div class="mc-page-kicker">Connect</div>
-            <h1 class="mc-page-title">{{ t('channels.title') }}</h1>
-            <p class="mc-page-desc">{{ t('channels.desc') }}</p>
-          </div>
-          <button v-if="channels.length > 0" class="btn-primary" @click="openCreateModal">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-            </svg>
-            {{ t('channels.newChannel') }}
-          </button>
-        </div>
+        <McPageHeader
+          kicker="Connect"
+          :title="t('channels.title')"
+          :description="t('channels.desc')"
+        >
+          <template #actions>
+            <button v-if="channels.length > 0" class="mc-btn mc-btn--primary" @click="openCreateModal">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+              </svg>
+              {{ t('channels.newChannel') }}
+            </button>
+          </template>
+        </McPageHeader>
 
         <!-- Loading skeleton (initial fetch) -->
         <div v-if="isInitialLoading" class="channel-grid">
@@ -28,21 +29,27 @@
              type catalog moves into ChannelTypePicker (one click away),
              so the default view is silent until the user has actually
              configured something. -->
-        <div v-else-if="channels.length === 0" class="empty-hero mc-surface-card">
-          <div class="empty-hero-icon">
-            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <McStateView
+          v-else-if="channels.length === 0"
+          class="empty-hero mc-surface-card"
+          state="empty"
+          :title="t('channels.empty.title')"
+          :description="t('channels.empty.desc')"
+        >
+          <template #icon>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
               <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
             </svg>
-          </div>
-          <h2 class="empty-hero-title">{{ t('channels.empty.title') }}</h2>
-          <p class="empty-hero-desc">{{ t('channels.empty.desc') }}</p>
-          <button class="btn-primary empty-hero-cta" @click="openCreateModal">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-            </svg>
-            {{ t('channels.empty.cta') }}
-          </button>
-        </div>
+          </template>
+          <template #action>
+            <button class="mc-btn mc-btn--primary" @click="openCreateModal">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+              </svg>
+              {{ t('channels.empty.cta') }}
+            </button>
+          </template>
+        </McStateView>
 
         <!-- Configured-channels view: stats + cards -->
         <template v-else>
@@ -103,14 +110,14 @@
                    that have not been re-verified yet. -->
               <p class="channel-desc">{{ getChannelDescription(channel) }}</p>
               <div class="channel-footer">
-                <button class="card-btn" @click="openEditModal(channel)">
+                <button class="mc-btn mc-btn--secondary card-btn" @click="openEditModal(channel)">
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
                     <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
                   </svg>
                   {{ t('channels.configure') }}
                 </button>
-                <button class="card-btn" @click="toggleChannel(channel)">
+                <button class="mc-btn mc-btn--secondary card-btn" @click="toggleChannel(channel)">
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <circle cx="12" cy="12" r="10"/>
                     <line v-if="channel.enabled" x1="8" y1="12" x2="16" y2="12"/>
@@ -118,7 +125,7 @@
                   </svg>
                   {{ channel.enabled ? t('channels.disable') : t('channels.enable') }}
                 </button>
-                <button class="card-btn danger" @click="deleteChannel(channel.id)">
+                <button class="mc-btn mc-btn--secondary card-btn danger" @click="deleteChannel(channel.id)">
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <polyline points="3 6 5 6 21 6"/>
                     <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
@@ -183,6 +190,8 @@ import { mcConfirm } from '@/components/common/useConfirm'
 import { channelApi, agentApi } from '@/api'
 import type { Channel, Agent } from '@/types'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
+import McPageHeader from '@/components/common/McPageHeader.vue'
+import McStateView from '@/components/common/McStateView.vue'
 
 // Async-loaded modal: separate chunk, only fetched when the user first clicks
 // "create" or "edit". The /channels initial load is a list page only.
@@ -635,15 +644,6 @@ function getChannelIconPath(type: string) {
 </script>
 
 <style scoped>
-.channels-page { gap: 18px; }
-
-.btn-primary { display: flex; align-items: center; gap: 6px; padding: 10px 16px; background: linear-gradient(135deg, var(--mc-primary), var(--mc-primary-hover)); color: white; border: none; border-radius: 14px; font-size: 14px; font-weight: 600; cursor: pointer; box-shadow: var(--mc-shadow-soft); }
-.btn-primary:hover { background: var(--mc-primary-hover); }
-/* Secondary action (empty-state escape hatch), same silhouette as .btn-primary. */
-.btn-ghost { display: flex; align-items: center; gap: 6px; padding: 10px 16px; background: var(--mc-bg-sunken); color: var(--mc-text-primary); border: 1px solid var(--mc-border); border-radius: 14px; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.15s; }
-.btn-ghost:hover { border-color: var(--mc-primary); color: var(--mc-primary); background: var(--mc-primary-bg); }
-.btn-primary:disabled { background: var(--mc-border); cursor: not-allowed; }
-
 /* Channel cards */
 .channel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 18px; }
 /* Card sized to content — header + 2-line desc + footer ≈ 160px. Grid
@@ -651,25 +651,25 @@ function getChannelIconPath(type: string) {
    forcing the 80px of empty space the old 238px floor produced. */
 .channel-card { padding: 16px 18px 14px; transition: all 0.15s; display: flex; flex-direction: column; }
 .channel-card-skeleton { pointer-events: none; opacity: 0.85; }
-.channel-card:hover { border-color: var(--mc-primary-light); box-shadow: var(--mc-shadow-medium); transform: translateY(-2px); }
+.channel-card:hover { border-color: var(--mc-border); }
 .channel-header { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
-.channel-icon-wrap { width: 48px; height: 48px; border-radius: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden; background: linear-gradient(135deg, rgba(217,109,87,0.12), rgba(24,74,69,0.08)); }
-.channel-icon-img { width: 42px; height: 42px; border-radius: 12px; object-fit: cover; }
+.channel-icon-wrap { width: 48px; height: 48px; border-radius: var(--mc-radius-lg); display: flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden; background: var(--mc-bg-muted); border: 1px solid var(--mc-border-light); }
+.channel-icon-img { width: 42px; height: 42px; border-radius: var(--mc-radius-sm); object-fit: cover; }
 .channel-meta { flex: 1; }
 .channel-name { font-size: 16px; font-weight: 700; color: var(--mc-text-primary); margin: 0 0 2px; }
 .channel-type { font-size: 12px; color: var(--mc-text-tertiary); }
-.channel-ws-badge { display: inline-block; margin-top: 3px; font-size: 11px; color: var(--mc-text-tertiary); background: var(--mc-bg-sunken); padding: 1px 8px; border-radius: 10px; }
+.channel-ws-badge { display: inline-block; margin-top: 3px; font-size: 11px; color: var(--mc-text-secondary); background: var(--mc-bg-muted); padding: 1px 8px; border-radius: 999px; }
 
-.channel-status { padding: 3px 10px; border-radius: 20px; font-size: 12px; font-weight: 500; }
+.channel-status { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; }
 .channel-status-group { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .status-on { background: var(--mc-primary-bg); color: var(--mc-primary); }
-.status-off { background: var(--mc-bg-sunken); color: var(--mc-text-tertiary); }
-.connection-indicator { font-size: 11px; padding: 2px 8px; border-radius: 12px; white-space: nowrap; cursor: default; }
+.status-off { background: var(--mc-bg-muted); color: var(--mc-text-tertiary); }
+.connection-indicator { font-size: 11px; padding: 2px 8px; border-radius: 999px; white-space: nowrap; cursor: default; }
 .conn-connected { color: var(--mc-primary); background: var(--mc-primary-bg); }
-.conn-reconnecting { color: var(--mc-primary-hover); background: var(--mc-primary-bg); animation: pulse-reconnecting 1.5s ease-in-out infinite; }
+.conn-reconnecting { color: var(--mc-warning); background: var(--mc-warning-bg); animation: pulse-reconnecting 1.5s ease-in-out infinite; }
 .conn-error { color: var(--mc-danger); background: var(--mc-danger-bg); }
-.conn-out-of-service { color: var(--mc-warning, #f59e0b); background: var(--mc-warning-bg, rgba(245, 158, 11, 0.1)); }
-.conn-disconnected { color: var(--mc-text-tertiary); background: var(--mc-bg-sunken); }
+.conn-out-of-service { color: var(--mc-warning); background: var(--mc-warning-bg); }
+.conn-disconnected { color: var(--mc-text-secondary); background: var(--mc-bg-muted); }
 @keyframes pulse-reconnecting { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
 
 /* 2-line clamp with ellipsis. The fixed line count keeps a row's
@@ -692,36 +692,33 @@ function getChannelIconPath(type: string) {
    card collapses to its content height. The divider above the buttons
    still gives visual separation without the old 60–80px gap. */
 .channel-footer { display: flex; gap: 6px; border-top: 1px solid var(--mc-border-light); padding-top: 10px; flex-wrap: wrap; }
-.card-btn { display: flex; align-items: center; gap: 4px; padding: 7px 11px; border: 1px solid var(--mc-border); background: var(--mc-bg-muted); border-radius: 10px; font-size: 12px; color: var(--mc-text-primary); cursor: pointer; transition: all 0.15s; font-weight: 600; }
-.card-btn:hover { background: var(--mc-bg-sunken); }
-.card-btn.danger:hover { background: var(--mc-danger-bg); border-color: var(--mc-danger); color: var(--mc-danger); }
+.card-btn { gap: 4px; min-height: 30px; padding: 0 11px; font-size: 12px; }
+.card-btn.danger { color: var(--mc-danger); }
+.card-btn.danger:hover:not(:disabled) { background: var(--mc-danger-bg); border-color: var(--mc-danger); color: var(--mc-danger); }
 
 /* Compact add-another tail card — shown only when the user has at least
    one channel. The 0-channel hero owns the primary CTA in that case. */
 /* Match the new card-content height so the dashed "+ Add" tile aligns
    in the grid row rather than towering over real channel cards. */
-.add-card-compact { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 158px; padding: 16px; border: 2px dashed var(--mc-border); border-radius: 16px; cursor: pointer; background: transparent; transition: all 0.15s; font-family: inherit; }
+.add-card-compact { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 158px; padding: 16px; border: 1px dashed var(--mc-border); border-radius: var(--mc-radius-xl); cursor: pointer; background: transparent; transition: border-color 0.15s ease, background 0.15s ease; font-family: inherit; }
+.add-card-compact:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 .add-card-compact:hover { border-color: var(--mc-primary); background: var(--mc-primary-bg); }
 .add-icon-compact { font-size: 22px; color: var(--mc-text-tertiary); line-height: 1; }
 .add-label-compact { font-size: 14px; color: var(--mc-text-tertiary); font-weight: 600; }
 .add-card-compact:hover .add-icon-compact, .add-card-compact:hover .add-label-compact { color: var(--mc-primary); }
 
-/* Empty hero — single CTA, no decorative grid of inactive types. */
-.empty-hero { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 56px 32px; text-align: center; gap: 14px; }
-.empty-hero-icon { width: 84px; height: 84px; border-radius: 24px; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, rgba(217,119,87,0.08), rgba(24,74,69,0.05)); color: var(--mc-primary); margin-bottom: 4px; }
-.empty-hero-title { font-size: 22px; font-weight: 700; color: var(--mc-text-primary); margin: 0; }
-.empty-hero-desc { font-size: 14px; color: var(--mc-text-secondary); margin: 0; max-width: 480px; line-height: 1.6; }
-.empty-hero-cta { margin-top: 6px; padding: 12px 24px; font-size: 15px; }
+/* Empty hero — shared state view wrapped in the standard surface card. */
+.empty-hero { padding: 48px 24px; }
 
 /* Stats bar — small one-liner summarizing the whole list. */
 .stats-bar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 0 4px 4px; }
 .stat { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; color: var(--mc-text-tertiary); }
 .stat.ok { color: var(--mc-text-primary); }
-.stat.warn { color: var(--mc-primary-hover); }
-.stat.danger { color: var(--mc-danger, #ef4444); }
+.stat.warn { color: var(--mc-warning); }
+.stat.danger { color: var(--mc-danger); }
 .stat.muted { color: var(--mc-text-tertiary); }
 .stat-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 .stat-dot.conn-connected { background: var(--mc-primary); }
-.stat-dot.conn-reconnecting { background: var(--mc-primary-hover); animation: pulse-reconnecting 1.5s ease-in-out infinite; }
-.stat-dot.conn-error { background: var(--mc-danger, #ef4444); }
+.stat-dot.conn-reconnecting { background: var(--mc-warning); animation: pulse-reconnecting 1.5s ease-in-out infinite; }
+.stat-dot.conn-error { background: var(--mc-danger); }
 </style>

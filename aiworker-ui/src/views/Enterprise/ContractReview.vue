@@ -86,9 +86,9 @@
           </li>
         </ol>
         <div class="chain-actions">
-          <button class="btn-secondary chain-btn">{{ t('enterprise.contract.btnReject') }}</button>
-          <button class="btn-secondary chain-btn">{{ t('enterprise.contract.btnRequestRevision') }}</button>
-          <button class="btn-primary chain-btn">{{ t('enterprise.contract.btnApprove') }}</button>
+          <button class="mc-btn mc-btn--secondary chain-btn">{{ t('enterprise.contract.btnReject') }}</button>
+          <button class="mc-btn mc-btn--secondary chain-btn">{{ t('enterprise.contract.btnRequestRevision') }}</button>
+          <button class="mc-btn mc-btn--primary chain-btn">{{ t('enterprise.contract.btnApprove') }}</button>
         </div>
       </footer>
     </section>
@@ -140,18 +140,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { demoCases, demoEmptyClause } from '@/mock/enterprise'
 
 const { t } = useI18n()
 const props = defineProps<{ focus: string | null }>()
 
 type ListFilterKey = 'all' | 'high' | 'pending'
 const listFilter = ref<ListFilterKey>('all')
-
-const listFilters = computed<{ key: ListFilterKey; label: string; count: number }[]>(() => [
-  { key: 'all', label: t('enterprise.contract.filterAll'), count: 23 },
-  { key: 'high', label: t('enterprise.contract.filterHigh'), count: 7 },
-  { key: 'pending', label: t('enterprise.contract.filterPending'), count: 12 },
-])
 
 interface Clause {
   id: string
@@ -183,119 +178,12 @@ interface Case {
   chain: ChainStep[]
 }
 
-const cases: Case[] = [
-  {
-    id: 'msa-acme-2026q2',
-    title: 'Acme Corp - MSA 续约',
-    counterparty: 'Acme Corp (买方)',
-    version: 'v3.2 · 2026-Q2',
-    value: '合同价值 ¥12M / 3 年',
-    line: '业务线：企业版 SaaS',
-    risk: 'high',
-    status: 'ai_reviewed',
-    clauses: [
-      {
-        id: 'c1',
-        type: '赔偿条款',
-        risk: 'high',
-        location: '第 8.2 条 · 第 14 页',
-        quote: '乙方应赔偿甲方因履行本协议产生的全部直接和间接损失，包括但不限于利润损失、商誉损失和惩罚性赔偿，无上限',
-        deviation: '我司 Legal Playbook 要求赔偿上限不超过 12 个月服务费，且明确排除惩罚性赔偿与间接损失',
-        suggestion: '改为：乙方对甲方的赔偿责任总额不超过本协议项下最近 12 个月支付的服务费总额；任何一方均不对另一方的间接损失、利润损失或惩罚性赔偿承担责任。',
-        playbookQuote: '所有商务合同的赔偿条款必须包含责任上限（不超过 12 个月服务费）和间接损失排除条款',
-        playbookRef: 'Legal Playbook v3.1 · 第 4.2 节',
-        precedents: [
-          { contract: 'Zerto MSA 2025', outcome: '采用阶梯式上限（前 12 月 = 服务费 100%，后续 = 50%）' },
-          { contract: 'BlueWave SLA 2024', outcome: '客户接受 12 个月服务费上限 + 惩罚性赔偿排除' },
-        ],
-        confidence: '高（4 项证据）',
-        model: 'Claude Sonnet 4.6',
-      },
-      {
-        id: 'c2',
-        type: '数据保护',
-        risk: 'medium',
-        location: '第 11.4 条 · 第 19 页',
-        quote: '任何数据泄露，乙方应在 4 小时内通过书面方式通知甲方',
-        deviation: '我司 Playbook 要求 72 小时通知期，4 小时不切实际且容易触发误报',
-        suggestion: '建议改为 72 小时（与 GDPR 一致），并将"书面"扩展为"任何可追溯的方式（包括邮件、Slack 受控渠道）"',
-        playbookQuote: '数据泄露通知期 = 72 小时，与 GDPR Article 33 对齐',
-        playbookRef: 'Legal Playbook v3.1 · 第 5.1 节',
-        precedents: [
-          { contract: 'EuroSoft DPA 2025', outcome: '客户接受 72 小时通知期' },
-        ],
-        confidence: '中（2 项证据）',
-        model: 'Claude Sonnet 4.6',
-      },
-      {
-        id: 'c3',
-        type: '自动续约',
-        risk: 'low',
-        location: '第 2.3 条 · 第 3 页',
-        quote: '本协议自动续约一年，除非任何一方在到期前 30 天书面通知',
-        deviation: '我司 Playbook 推荐 60 天通知期以匹配预算审批流程',
-        suggestion: '修改通知期为 60 天',
-        playbookQuote: '自动续约的退出通知期 ≥ 60 天',
-        playbookRef: 'Legal Playbook v3.1 · 第 3.4 节',
-        precedents: [],
-        confidence: '高（明确 playbook 偏离）',
-        model: 'Claude Sonnet 4.6',
-      },
-    ],
-    chain: [
-      { who: 'AI 法务审查员', note: '已完成条款级审查（3 条偏离）', at: '今天 09:42', done: true },
-      { who: '李法务', note: '复核中', at: '今天 10:15', done: false },
-      { who: '法务总监 张律师', note: '待审批', at: null, done: false },
-      { who: 'BD 总监 王经理', note: '待签字', at: null, done: false },
-    ],
-  },
-  {
-    id: 'nda-vendora',
-    title: 'Vendor A NDA',
-    counterparty: 'Vendor A Inc. (供应商)',
-    version: 'v1.0 · 2026-04',
-    value: '保密期：永久',
-    line: '业务线：采购',
-    risk: 'high',
-    status: 'pending_legal',
-    clauses: [
-      {
-        id: 'c1',
-        type: '非常规竞业',
-        risk: 'high',
-        location: '第 5.1 条 · 第 4 页',
-        quote: '签署方未来 5 年内不得与对方业务领域有重叠的任何公司发生雇佣或顾问关系',
-        deviation: '我司 Playbook 不允许 NDA 包含竞业条款，更不允许 5 年这种长周期',
-        suggestion: '建议彻底删除第 5.1 条，竞业义务应另行签订独立竞业协议',
-        playbookQuote: 'NDA 不得包含竞业条款；竞业义务需独立协议',
-        playbookRef: 'Legal Playbook v3.1 · 第 6.2 节',
-        precedents: [],
-        confidence: '高',
-        model: 'Claude Sonnet 4.6',
-      },
-    ],
-    chain: [
-      { who: 'AI 法务审查员', note: '已完成审查（1 条高风险）', at: '今天 08:30', done: true },
-      { who: '王法务', note: '已发起改写沟通', at: '今天 09:15', done: false },
-      { who: '法务总监 张律师', note: '待审批', at: null, done: false },
-    ],
-  },
-  {
-    id: 'q2-vendor-cmp',
-    title: 'Q2 供应商条款横向对比',
-    counterparty: '5 家供应商汇总',
-    version: '对比报告 v1',
-    value: '总合同价值 ¥45M',
-    line: '业务线：采购',
-    risk: 'medium',
-    status: 'ai_reviewed',
-    clauses: [],
-    chain: [
-      { who: 'AI 合同对比员', note: '已生成横向对比报告', at: '昨天 16:00', done: true },
-      { who: '采购总监', note: '复核中', at: null, done: false },
-    ],
-  },
-]
+const cases: Case[] = demoCases
+const listFilters = computed<{ key: ListFilterKey; label: string; count: number }[]>(() => [
+  { key: 'all', label: t('enterprise.contract.filterAll'), count: cases.length },
+  { key: 'high', label: t('enterprise.contract.filterHigh'), count: cases.filter(c => c.risk === 'high').length },
+  { key: 'pending', label: t('enterprise.contract.filterPending'), count: cases.filter(c => c.status !== 'approved').length },
+])
 
 const filteredCases = computed(() => {
   if (listFilter.value === 'high') return cases.filter(c => c.risk === 'high')
@@ -319,10 +207,7 @@ const activeClause = computed<Clause>(() => {
 
 const firstActiveChain = computed(() => selectedCase.value.chain.findIndex(s => !s.done))
 
-const emptyClause: Clause = {
-  id: 'empty', type: '—', risk: 'low', location: '—', quote: '—', deviation: '—', suggestion: '—',
-  playbookQuote: '—', playbookRef: '—', precedents: [], confidence: '—', model: '—',
-}
+const emptyClause: Clause = demoEmptyClause
 
 function riskLabel(r: 'high' | 'medium' | 'low'): string {
   return r === 'high' ? t('enterprise.risk.high')
@@ -376,7 +261,8 @@ function statusLabel(s: Case['status']): string {
   align-items: center;
   gap: 5px;
 }
-.chip.active { background: var(--mc-primary-bg); color: var(--mc-primary-hover); border-color: var(--mc-primary); }
+.chip:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
+.chip.active { background: var(--mc-primary-bg); color: var(--mc-primary); border-color: var(--mc-primary); }
 .chip-count { opacity: 0.65; }
 
 .case-list { list-style: none; margin: 0; padding: 0; flex: 1; overflow-y: auto; }
@@ -408,9 +294,9 @@ function statusLabel(s: Case['status']): string {
   align-self: flex-start;
   height: fit-content;
 }
-.risk-high { background: #fee2e2; color: #b91c1c; }
-.risk-medium { background: #fef3c7; color: #b45309; }
-.risk-low { background: #dcfce7; color: #15803d; }
+.risk-high { background: var(--contract-review-risk-high-bg); color: var(--contract-review-risk-high-text); }
+.risk-medium { background: var(--contract-review-risk-medium-bg); color: var(--contract-review-risk-medium-text); }
+.risk-low { background: var(--contract-review-risk-low-bg); color: var(--contract-review-risk-low-text); }
 .dot { width: 3px; height: 3px; background: currentColor; border-radius: 50%; opacity: 0.5; }
 
 /* === center pane === */
@@ -427,9 +313,9 @@ function statusLabel(s: Case['status']): string {
 .center-sub { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--mc-text-secondary); }
 .center-status-row { display: flex; gap: 10px; align-items: center; }
 .status-chip { font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 6px; }
-.status-ai_reviewed { background: var(--mc-primary-bg); color: var(--mc-primary-hover); }
-.status-pending_legal { background: #fef3c7; color: #b45309; }
-.status-approved { background: #dcfce7; color: #15803d; }
+.status-ai_reviewed { background: var(--mc-primary-bg); color: var(--mc-primary); }
+.status-pending_legal { background: var(--contract-review-status-pending-legal-bg); color: var(--contract-review-status-pending-legal-text); }
+.status-approved { background: var(--contract-review-status-approved-bg); color: var(--contract-review-status-approved-text); }
 .status-counter { font-size: 12px; color: var(--mc-text-tertiary); }
 
 .clause-list {
@@ -452,14 +338,14 @@ function statusLabel(s: Case['status']): string {
   flex-direction: column;
   position: relative;
   overflow: hidden;
-  box-shadow: 0 1px 2px rgba(58, 32, 19, 0.04);
+  box-shadow: 0 1px 2px var(--contract-review-clause-card-shadow);
 }
-.clause-card:hover { box-shadow: 0 4px 14px rgba(58, 32, 19, 0.08); }
-.clause-card.risk-high { border-left: 4px solid #ef4444; }
-.clause-card.risk-medium { border-left: 4px solid #f59e0b; }
-.clause-card.risk-low { border-left: 4px solid #84cc16; }
+.clause-card:hover { box-shadow: 0 4px 14px var(--contract-review-clause-card-hover-shadow); }
+.clause-card.risk-high { border-left: 4px solid var(--contract-review-clause-card-risk-high-border); }
+.clause-card.risk-medium { border-left: 4px solid var(--contract-review-clause-card-risk-medium-border); }
+.clause-card.risk-low { border-left: 4px solid var(--contract-review-clause-card-risk-low-border); }
 .clause-card[data-active="true"] {
-  box-shadow: 0 6px 22px rgba(51, 112, 255, 0.14);
+  box-shadow: var(--mc-shadow-medium);
   border-color: var(--mc-primary);
 }
 
@@ -521,12 +407,12 @@ function statusLabel(s: Case['status']): string {
   padding: 2px 7px;
   border-radius: 4px;
 }
-.dev-label { color: #b45309; background: #fef3c7; }
-.suggest-label { color: var(--mc-primary-hover); background: var(--mc-primary-bg); }
+.dev-label { color: var(--contract-review-dev-label-text); background: var(--contract-review-dev-label-bg); }
+.suggest-label { color: var(--mc-primary); background: var(--mc-primary-bg); }
 
 .clause-suggest {
-  background: linear-gradient(180deg, var(--mc-primary-bg), rgba(246, 226, 215, 0.4));
-  border: 1px solid rgba(51, 112, 255, 0.14);
+  background: var(--mc-primary-bg);
+  border: 1px solid var(--contract-review-clause-suggest-border);
   border-radius: 10px;
   padding: 12px 14px;
   display: flex;
@@ -588,30 +474,17 @@ function statusLabel(s: Case['status']): string {
   position: relative;
   z-index: 1;
 }
-.chain-step.done .chain-bullet { background: var(--mc-primary); color: white; border-color: var(--mc-primary); }
-.chain-step.active .chain-bullet { background: var(--mc-primary-bg); color: var(--mc-primary-hover); border-color: var(--mc-primary); }
+.chain-step.done .chain-bullet { background: var(--mc-primary); color: var(--mc-text-inverse); border-color: var(--mc-primary); }
+.chain-step.active .chain-bullet { background: var(--mc-primary-bg); color: var(--mc-primary); border-color: var(--mc-primary); }
 
 .chain-body { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 140px; }
 .chain-who { font-size: 12px; font-weight: 600; color: var(--mc-text-primary); line-height: 1.3; }
-.chain-step.active .chain-who { color: var(--mc-primary-hover); }
+.chain-step.active .chain-who { color: var(--mc-primary); }
 .chain-note { font-size: 11px; color: var(--mc-text-secondary); line-height: 1.35; }
 .chain-at { font-size: 10px; color: var(--mc-text-tertiary); font-family: var(--mc-font-mono); margin-top: 1px; }
 
-.chain-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
+.chain-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; flex-wrap: wrap; }
 .chain-btn { white-space: nowrap; }
-.btn-primary, .btn-secondary {
-  border-radius: 8px;
-  padding: 7px 14px;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  border: 1px solid transparent;
-  transition: all 0.15s;
-}
-.btn-primary { background: var(--mc-primary); color: white; }
-.btn-primary:hover { background: var(--mc-primary-hover); }
-.btn-secondary { background: var(--mc-bg-elevated); color: var(--mc-text-primary); border-color: var(--mc-border); }
-.btn-secondary:hover { background: var(--mc-bg-sunken); }
 
 /* === evidence pane === */
 .evidence-head { display: flex; flex-direction: column; gap: 4px; }

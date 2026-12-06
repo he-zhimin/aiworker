@@ -35,8 +35,8 @@
           <textarea v-model="newKBDesc" class="form-input" rows="3" :placeholder="t('wiki.kbDescPlaceholder')"></textarea>
         </div>
         <div class="modal-actions">
-          <button class="btn-secondary" @click="showCreateKB = false">{{ t('common.cancel') }}</button>
-          <button class="btn-primary" @click="handleCreateKB" :disabled="!newKBName.trim()">{{ t('common.create') }}</button>
+          <button class="mc-btn mc-btn--secondary" @click="showCreateKB = false">{{ t('common.cancel') }}</button>
+          <button class="mc-btn mc-btn--primary" @click="handleCreateKB" :disabled="!newKBName.trim()">{{ t('common.create') }}</button>
         </div>
       </div>
     </div>
@@ -44,6 +44,7 @@
 </template>
 
 <script setup lang="ts">
+import { STORAGE_KEYS } from '@/utils/storageKeys'
 import { ref, reactive, watch, onMounted, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -63,7 +64,7 @@ const store = useWikiStore()
 
 // The cross-KB failure center spans every workspace, so it is admin-only —
 // mirrors the gate on the backing endpoint.
-const isAdmin = computed(() => (localStorage.getItem('role') || 'user') === 'admin')
+const isAdmin = computed(() => (localStorage.getItem(STORAGE_KEYS.role) || 'user') === 'admin')
 
 interface KBStats {
   pageCount: number
@@ -243,19 +244,13 @@ onMounted(async () => {
 .wiki-frame { height: min(calc(100vh - var(--mc-viewport-chrome)), 100%); min-height: 0; overflow: hidden; }
 .wiki-inner { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow-y: auto; }
 
-.btn-primary { display: inline-flex; align-items: center; gap: 6px; padding: 10px 18px; background: linear-gradient(135deg, var(--mc-primary), var(--mc-primary-hover)); color: white; border: none; border-radius: 14px; font-size: 14px; font-weight: 600; cursor: pointer; box-shadow: var(--mc-shadow-soft); transition: opacity 0.15s; }
-.btn-primary:hover { opacity: 0.9; }
-.btn-primary:disabled { background: var(--mc-border); box-shadow: none; cursor: not-allowed; }
-.btn-secondary { padding: 8px 16px; background: var(--mc-bg-elevated); color: var(--mc-text-primary); border: 1px solid var(--mc-border); border-radius: 12px; font-size: 14px; cursor: pointer; transition: background 0.15s; }
-.btn-secondary:hover { background: var(--mc-bg-sunken); }
-
-.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
-.modal-content { background: var(--mc-bg-elevated); border: 1px solid var(--mc-border); border-radius: 18px; width: 100%; max-width: 520px; padding: 24px; box-shadow: 0 24px 64px rgba(0,0,0,0.18); }
+.modal-overlay { position: fixed; inset: 0; background: var(--wiki-modal-overlay-bg); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
+.modal-content { background: var(--mc-bg-elevated); border: 1px solid var(--mc-border); border-radius: 18px; width: 100%; max-width: 520px; padding: 24px; box-shadow: 0 24px 64px var(--wiki-modal-content-shadow); }
 .modal-title { font-size: 17px; font-weight: 700; color: var(--mc-text-primary); margin: 0 0 18px; }
 .form-group { margin-bottom: 14px; }
 .form-group label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; color: var(--mc-text-secondary); text-transform: uppercase; letter-spacing: 0.04em; }
 .form-input { width: 100%; padding: 9px 12px; border: 1px solid var(--mc-border); border-radius: 10px; font-size: 14px; background: var(--mc-bg-muted); color: var(--mc-text-primary); outline: none; font-family: inherit; box-sizing: border-box; transition: border-color 0.15s; }
-.form-input:focus { border-color: var(--mc-primary); box-shadow: 0 0 0 2px rgba(217,119,87,0.1); }
+.form-input:focus { border-color: var(--mc-primary); box-shadow: 0 0 0 2px var(--wiki-form-input-focus-shadow); }
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 
 @media (max-width: 980px) {

@@ -13,6 +13,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 import com.aiworker.llm.model.ModelConfigEntity;
 import com.aiworker.llm.repository.ModelConfigMapper;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
@@ -29,7 +31,7 @@ import static org.mockito.Mockito.when;
  * <p>Contract:
  * <ul>
  *   <li>Blank / null name → fall back to {@link ModelConfigService#getDefaultModel()}</li>
- *   <li>Name matches an enabled model → return that entity</li>
+ *   <li>Name matches an enabled model (model id or display name) → return that entity</li>
  *   <li>Name does not match (deleted / disabled / typo) → fall back to default</li>
  * </ul>
  */
@@ -70,7 +72,7 @@ class ModelConfigServiceResolveModelTest {
     @DisplayName("null name falls back to global default")
     void nullNameFallsBack() {
         ModelConfigEntity defaultModel = chatModel("dashscope", "qwen-plus", true);
-        // resolveModel skips its own selectOne for null/blank input, then calls getDefaultModel(),
+        // resolveModel skips its own lookup for null/blank input, then calls getDefaultModel(),
         // which itself runs one selectOne lookup for the default flag.
         when(modelConfigMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(defaultModel);
         when(modelProviderService.isProviderEnabledAndConfigured("dashscope")).thenReturn(true);
@@ -103,8 +105,7 @@ class ModelConfigServiceResolveModelTest {
     @DisplayName("named model match returns the entity (no default fallback)")
     void namedMatchReturnsEntity() {
         ModelConfigEntity claude = chatModel("anthropic", "claude-3-5-sonnet", false);
-        // resolveModel's first selectOne (lookup by name) hits.
-        when(modelConfigMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(claude);
+        when(modelConfigMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(claude));
 
         ModelConfigEntity result = service.resolveModel("claude-3-5-sonnet");
 
@@ -112,7 +113,8 @@ class ModelConfigServiceResolveModelTest {
         assertEquals("anthropic", result.getProvider());
         assertEquals("claude-3-5-sonnet", result.getModelName());
         // Exactly one lookup — getDefaultModel must NOT be called.
-        verify(modelConfigMapper, times(1)).selectOne(any());
+        verify(modelConfigMapper, times(1)).selectList(any());
+        verify(modelConfigMapper, never()).selectOne(any());
         verify(modelProviderService, never()).isProviderEnabledAndConfigured(any());
     }
 
@@ -122,17 +124,16 @@ class ModelConfigServiceResolveModelTest {
     @DisplayName("named model not found (typo / deleted) falls back to default")
     void unmatchedNameFallsBack() {
         ModelConfigEntity defaultModel = chatModel("dashscope", "qwen-plus", true);
-        // First call (lookup by name) returns null; second call (default) returns the default.
-        when(modelConfigMapper.selectOne(any(LambdaQueryWrapper.class)))
-                .thenReturn(null)         // 1st: name lookup misses
-                .thenReturn(defaultModel); // 2nd: default flag lookup
+        // 1st: name scan misses; 2nd: default flag lookup hits.
+        when(modelConfigMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+        when(modelConfigMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(defaultModel);
         when(modelProviderService.isProviderEnabledAndConfigured("dashscope")).thenReturn(true);
 
         ModelConfigEntity result = service.resolveModel("ghost-model");
 
         assertNotNull(result);
         assertEquals("qwen-plus", result.getModelName());
-        // Two queries — one miss, then the default fallback.
-        verify(modelConfigMapper, times(2)).selectOne(any());
+        verify(modelConfigMapper, times(1)).selectList(any());
+        verify(modelConfigMapper, times(1)).selectOne(any());
     }
 }

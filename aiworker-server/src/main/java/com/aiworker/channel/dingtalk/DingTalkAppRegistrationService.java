@@ -36,7 +36,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @RequiredArgsConstructor
 public class DingTalkAppRegistrationService {
 
-    private static final String API_BASE = "https://oapi.dingtalk.com";
+    private static final String API_BASE = com.aiworker.channel.config.ChannelApiUrls.dingTalkOapi();
     private static final String SOURCE = "aiworker";
     private static final long POLL_INTERVAL_MS = 5000L;
     private static final long POLL_REQUEST_TIMEOUT_MS = 10_000L;

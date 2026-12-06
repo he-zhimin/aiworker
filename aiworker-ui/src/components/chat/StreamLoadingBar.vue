@@ -31,7 +31,7 @@ import type { PhaseEventData, StreamPhase } from '@/types'
 /** Pre-token lifecycle stage from useChat. Drives the loading copy in the
  *  window between "user sent" and "first token landed". */
 interface LifecycleStage {
-  stage: 'connecting' | 'started' | 'context_prepared' | 'llm_request_sent' | 'streaming'
+  stage: 'connecting' | 'queued' | 'started' | 'context_prepared' | 'llm_request_sent' | 'streaming'
   detail?: any
   since: number
 }
@@ -191,6 +191,13 @@ const statusText = computed(() => {
   }
   // Prefer fine-grained pre-token text when no first delta has arrived yet.
   if (inPreTokenWindow.value && props.lifecycleStage) {
+    if (props.lifecycleStage.stage === 'queued') {
+      const ahead = Number(props.lifecycleStage.detail?.ahead ?? 0)
+      const sec = Math.max(1, Math.round(Number(props.lifecycleStage.detail?.estimatedWaitMs ?? 0) / 1000))
+      return ahead > 0
+        ? t('chat.streamQueuePosition', { ahead, sec })
+        : t('chat.streamQueueNext', { sec })
+    }
     const key = lifecycleI18nMap[props.lifecycleStage.stage]
     if (key) {
       const base = t(key)
@@ -313,14 +320,14 @@ onBeforeUnmount(() => {
   padding: 8px 16px;
   font-size: 14px;
   animation: subtle-pulse 1.5s ease-in-out infinite;
-  color: var(--mc-text-secondary, #64748b);
+  color: var(--mc-text-secondary);
 }
 
 .stream-loading-content {
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  color: var(--mc-primary, #3370ff);
+  color: var(--mc-primary);
 }
 
 .loading-copy {
@@ -337,29 +344,29 @@ onBeforeUnmount(() => {
 
 .icon-active {
   animation: icon-pulse 1.2s ease-in-out infinite;
-  color: var(--mc-primary, #3370ff);
+  color: var(--mc-primary);
 }
 
 .icon-warning {
-  color: var(--mc-danger, #ef4444);
+  color: var(--mc-danger);
   animation: none;
 }
 
 .loading-text {
   font-weight: 500;
-  color: var(--mc-primary, #3370ff);
+  color: var(--mc-primary);
 }
 
-.text-red { color: var(--mc-danger, #ef4444); }
+.text-red { color: var(--mc-danger); }
 
 .loading-tool {
   align-self: flex-start;
   font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
   font-size: 12px;
-  background: var(--mc-primary-light, rgba(51, 112, 255, 0.1));
+  background: var(--mc-primary-light);
   padding: 1px 6px;
   border-radius: 4px;
-  color: var(--mc-primary, #3370ff);
+  color: var(--mc-primary);
   max-width: 180px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -377,8 +384,8 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 4px;
   font-size: 12px;
-  color: var(--mc-info, #3b82f6);
-  background: rgba(59, 130, 246, 0.08);
+  color: var(--mc-info);
+  background: var(--stream-loading-bar-queued-badge-bg);
   padding: 2px 8px;
   border-radius: 10px;
 }
@@ -388,7 +395,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   font-size: 12px;
-  color: var(--mc-text-tertiary, #94a3b8);
+  color: var(--mc-text-tertiary);
 }
 
 .stat {

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 import com.aiworker.workflow.compiler.PebbleSubsetEvaluator;
 import com.aiworker.workflow.compiler.ir.WorkflowStep;
+import com.aiworker.workflow.telemetry.RunTelemetryRecorder;
 
 import java.util.UUID;
 
@@ -24,15 +25,18 @@ public class AgentStepExecutor {
     private final PebbleSubsetEvaluator pebble;
     private final PayloadStore payloadStore;
     private final ObjectMapper objectMapper;
+    private final RunTelemetryRecorder telemetry;
 
     public AgentStepExecutor(AgentInvoker agentInvoker,
                              PebbleSubsetEvaluator pebble,
                              PayloadStore payloadStore,
-                             ObjectMapper objectMapper) {
+                             ObjectMapper objectMapper,
+                             RunTelemetryRecorder telemetry) {
         this.agentInvoker = agentInvoker;
         this.pebble = pebble;
         this.payloadStore = payloadStore;
         this.objectMapper = objectMapper;
+        this.telemetry = telemetry;
     }
 
     /**
@@ -56,15 +60,37 @@ public class AgentStepExecutor {
                     + "': " + e.getMessage());
         }
 
-        String response;
         String conversationId = "wf-run-" + context.runId() + "-step-" + step.name()
                 + "-" + UUID.randomUUID();
+        AgentInvocation invocation;
+        long startedNanos = System.nanoTime();
         try {
-            response = agentInvoker.invoke(agentId, prompt, conversationId);
-            if (response == null) response = "";
+            invocation = agentInvoker.invokeWithUsage(agentId, prompt, conversationId);
+            if (invocation == null) invocation = new AgentInvocation("", 0, 0, 0, 0, 0, null, null);
         } catch (Exception e) {
+            long durationMs = elapsedMs(startedNanos);
+            try {
+                telemetry.recordLlm(context.runId(), context.workspaceId(), step.name(),
+                        null, null, null, durationMs, "AGENT_ERROR", e.getMessage());
+            } catch (RuntimeException ignored) {
+                // telemetry must never fail the step
+            }
             return StepResult.failed("agent invocation failed for step '" + step.name()
                     + "': " + e.getMessage());
+        }
+        long durationMs = elapsedMs(startedNanos);
+
+        String response = invocation.content() == null ? "" : invocation.content();
+        StepResult.StepUsage usage = new StepResult.StepUsage(
+                invocation.promptTokens(), invocation.completionTokens(),
+                invocation.cacheReadTokens(), invocation.cacheWriteTokens(),
+                invocation.reasoningTokens(), invocation.runtimeModel(), invocation.runtimeProvider());
+        try {
+            telemetry.recordLlm(context.runId(), context.workspaceId(), step.name(),
+                    invocation.runtimeProvider(), invocation.runtimeModel(), invocation.usageTokens(),
+                    durationMs, null, null);
+        } catch (RuntimeException ignored) {
+            // telemetry must never fail the step
         }
 
         String contentType = step.effectiveOutputContentType();
@@ -74,11 +100,15 @@ public class AgentStepExecutor {
                     ? payloadStore.storeString(context.workspaceId(), response, "text/plain")
                     : payloadStore.storeString(context.workspaceId(), response, "application/json");
             String summary = summarise(response);
-            return StepResult.succeeded(payloadUri, contentType, parsedValue, summary);
+            return StepResult.succeeded(payloadUri, contentType, parsedValue, summary, usage);
         } catch (Exception e) {
             return StepResult.failed("output parse failed for step '" + step.name()
                     + "' (contentType=" + contentType + "): " + e.getMessage());
         }
+    }
+
+    private static long elapsedMs(long startedNanos) {
+        return Math.max(0L, (System.nanoTime() - startedNanos) / 1_000_000L);
     }
 
     private Long resolveAgentId(WorkflowStep step, long workspaceId) {

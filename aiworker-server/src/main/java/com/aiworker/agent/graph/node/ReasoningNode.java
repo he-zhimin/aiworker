@@ -456,6 +456,26 @@ public class ReasoningNode implements NodeAction {
         this.teamContextBuilder = teamContextBuilder;
     }
 
+    /**
+     * Optional SOP runtime. When a conversation has an active SOP, its current
+     * node is injected as a volatile SystemMessage and the advertised tool set
+     * is narrowed to the node allowlist. Null in tests / legacy paths.
+     */
+    private com.aiworker.sop.service.SopStateService sopStateService;
+
+    public void setSopStateService(com.aiworker.sop.service.SopStateService sopStateService) {
+        this.sopStateService = sopStateService;
+    }
+
+    /**
+     * Progressive-disclosure plumbing plus the SOP control surface. These stay
+     * advertised even when a node restricts business tools, otherwise the
+     * agent could neither reveal tools nor advance the flow.
+     */
+    private static final Set<String> SOP_CORE_TOOLS = Set.of(
+            "enable_tool", "load_skill", "tool_search", "tool_describe", "tool_call",
+            "sop_status", "sop_advance", "sop_handoff");
+
     /** Floor for the window-aware output clamp — an answer needs at least this much room. */
     private static final int MIN_CLAMPED_OUTPUT_TOKENS = 512;
 
@@ -815,6 +835,21 @@ public class ReasoningNode implements NodeAction {
             }
         }
 
+        // SOP runtime context: current node, slots and reachable transitions.
+        // Volatile by design — it changes every turn and must not invalidate
+        // the cached system+catalog prefix.
+        if (sopStateService != null && conversationId != null && !conversationId.isBlank()) {
+            try {
+                String sopContext = sopStateService.renderContext(conversationId);
+                if (sopContext != null && !sopContext.isBlank()) {
+                    nonHistoryPrefix.add(new SystemMessage(sopContext));
+                }
+            } catch (Exception e) {
+                log.warn("[ReasoningNode] Failed to render SOP context for {}: {}",
+                        conversationId, e.getMessage());
+            }
+        }
+
         // C4: drain any environment-change notifications that landed while
         // this conversation was running (MCP disconnect, skill update, etc.)
         // and inject them as a one-shot SystemMessage. Each notification is
@@ -897,6 +932,7 @@ public class ReasoningNode implements NodeAction {
                 ? toolDisclosureService.split(toolSet, accessor.enabledExtensionTools(), autoDemotedTools)
                         .activeCallbacks()
                 : toolCallbacks;
+        activeCallbacks = filterBySopScope(activeCallbacks, conversationId);
 
         ChatOptions options = buildChatOptions(effectiveReasoning, activeCallbacks);
 
@@ -1473,6 +1509,39 @@ public class ReasoningNode implements NodeAction {
         }
         streamTracker.updatePhase(conversationId, phase);
         streamTracker.broadcastObject(conversationId, "phase", GraphEventPublisher.phase(phase, extra).data());
+    }
+
+    /**
+     * Narrow the advertised tool set to the active SOP node's allowlist.
+     * Null allowlist means "no SOP" or "no per-node restriction"; an empty
+     * allowlist still leaves the core/SOP tools visible so the flow never
+     * becomes inescapable.
+     */
+    private List<ToolCallback> filterBySopScope(List<ToolCallback> callbacks, String conversationId) {
+        if (sopStateService == null || callbacks == null || callbacks.isEmpty()
+                || conversationId == null || conversationId.isBlank()) {
+            return callbacks;
+        }
+        Set<String> allowed;
+        try {
+            allowed = sopStateService.allowedToolNames(conversationId);
+        } catch (Exception e) {
+            log.warn("[ReasoningNode] SOP tool scope lookup failed for {}: {}",
+                    conversationId, e.getMessage());
+            return callbacks;
+        }
+        if (allowed == null) {
+            return callbacks;
+        }
+        List<ToolCallback> filtered = new ArrayList<>();
+        for (ToolCallback callback : callbacks) {
+            String name = callback.getToolDefinition() != null
+                    ? callback.getToolDefinition().name() : null;
+            if (name == null || SOP_CORE_TOOLS.contains(name) || allowed.contains(name)) {
+                filtered.add(callback);
+            }
+        }
+        return filtered.isEmpty() ? callbacks : filtered;
     }
 
     /**

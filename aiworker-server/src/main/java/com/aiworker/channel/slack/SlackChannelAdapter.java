@@ -151,6 +151,11 @@ public class SlackChannelAdapter extends AbstractChannelAdapter {
 
         lastEventTimeMs.set(System.currentTimeMillis());
 
+        // Slack 用 <@U123> / <@U123|name> 表示 @，必须在清理占位符前判断。
+        // botUserId 未知（auth.test 失败）时不记录结论 —— 闸门放行，而不是静默整个频道。
+        Boolean botMentioned = botUserId == null ? null
+                : text.contains("<@" + botUserId + ">") || text.contains("<@" + botUserId + "|");
+
         // 构建 conversationId
         String channelId = event.getChannel();
         String channelType = event.getChannelType();
@@ -192,10 +197,39 @@ public class SlackChannelAdapter extends AbstractChannelAdapter {
                 .contentParts(List.of())
                 .timestamp(LocalDateTime.now())
                 .replyToken(channelId)
+                .rawPayload(rawPayloadWithMention(isDM, botMentioned))
                 .build();
 
         // 转发给消息路由
         onMessage(message);
+    }
+
+    private static Map<String, Object> rawPayloadWithMention(boolean isDm, Boolean botMentioned) {
+        Map<String, Object> payload = new java.util.HashMap<>();
+        payload.put("is_dm", isDm);
+        if (botMentioned != null) {
+            payload.put("bot_mentioned", botMentioned);
+        }
+        return payload;
+    }
+
+    /** Slack DM 的 chatId 是 DM 频道 id 而非用户 id，不能靠 chatId 判断私聊。 */
+    @Override
+    protected boolean isDirectMessage(ChannelMessage message) {
+        if (message.getRawPayload() instanceof Map<?, ?> payload
+                && payload.get("is_dm") instanceof Boolean isDm) {
+            return isDm;
+        }
+        return super.isDirectMessage(message);
+    }
+
+    @Override
+    protected Boolean detectBotMention(ChannelMessage message) {
+        if (message.getRawPayload() instanceof Map<?, ?> payload
+                && payload.get("bot_mentioned") instanceof Boolean mentioned) {
+            return mentioned;
+        }
+        return null;
     }
 
     @Override

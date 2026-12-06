@@ -19,6 +19,7 @@ import com.aiworker.llm.model.*;
 import com.aiworker.llm.probe.ModelContextWindowResolver;
 import com.aiworker.llm.repository.ModelProviderMapper;
 import com.aiworker.config.ConversationWindowProperties;
+import com.aiworker.security.crypto.SecretCipher;
 
 import org.springframework.ai.chat.model.ChatModel;
 
@@ -66,6 +67,8 @@ public class ModelProviderService {
     private final ModelContextWindowResolver contextWindowResolver;
     /** Global fallback window, shown in the UI when nothing more specific applies. */
     private final ConversationWindowProperties conversationWindowProperties;
+    /** At-rest encryption for provider API keys (AES-GCM). */
+    private final SecretCipher secretCipher;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     /** Plugin-registered ChatModel instances: providerId -> ChatModel */
@@ -130,7 +133,9 @@ public class ModelProviderService {
         qw.orderByDesc(ModelProviderEntity::getIsLocal)
           .orderByAsc(ModelProviderEntity::getIsCustom)
           .orderByAsc(ModelProviderEntity::getName);
-        List<ModelProviderEntity> providers = modelProviderMapper.selectList(qw);
+        List<ModelProviderEntity> providers = modelProviderMapper.selectList(qw).stream()
+                .map(this::withDecryptedApiKey)
+                .toList();
         Map<String, List<ModelConfigEntity>> modelsByProvider = modelConfigService.listModels().stream()
                 .collect(Collectors.groupingBy(ModelConfigEntity::getProvider));
         // RFC-073: batch the runtime snapshots once so each toProviderInfo call is O(1)
@@ -144,9 +149,13 @@ public class ModelProviderService {
 
     public ProviderInfoDTO updateProviderConfig(String providerId, ProviderConfigRequest request) {
         ModelProviderEntity provider = getProvider(providerId);
+        String plainApiKey = provider.getApiKey();
         if (StringUtils.hasText(request.getApiKey())) {
-            provider.setApiKey(request.getApiKey().trim());
+            plainApiKey = request.getApiKey().trim();
         }
+        // updateById rewrites every column, so the ciphertext (not the decrypted
+        // value held in memory) is what must go back to the database.
+        provider.setApiKey(secretCipher.encrypt(plainApiKey));
         provider.setBaseUrl(request.getBaseUrl());
         provider.setChatModel(ModelProtocol.resolveChatModel(request.getProtocol(), request.getChatModel()));
         provider.setGenerateKwargs(writeJson(request.getGenerateKwargs()));
@@ -162,7 +171,11 @@ public class ModelProviderService {
         modelProviderMapper.updateById(provider);
         tryAutoActivateModel(providerId, provider);
         eventPublisher.publishEvent(new ModelConfigChangedEvent("provider-config-updated"));
-        return toProviderInfo(provider, modelConfigService.listModelsByProvider(providerId));
+        ProviderInfoDTO dto = toProviderInfo(provider, modelConfigService.listModelsByProvider(providerId));
+        // The in-memory entity keeps the ciphertext; the response is built from
+        // the plaintext so the mask shows the user's real last 4 characters.
+        dto.setApiKey(maskApiKey(plainApiKey));
+        return dto;
     }
 
     public ProviderInfoDTO createCustomProvider(CreateCustomProviderRequest request) {
@@ -291,7 +304,9 @@ public class ModelProviderService {
                 new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<>();
         qw.gt("fallback_priority", 0);
         qw.orderByAsc("fallback_priority");
-        return modelProviderMapper.selectList(qw);
+        return modelProviderMapper.selectList(qw).stream()
+                .map(this::withDecryptedApiKey)
+                .toList();
     }
 
     public boolean isProviderConfigured(String providerId) {
@@ -433,6 +448,20 @@ public class ModelProviderService {
         if (provider == null) {
             throw new aiworkerException("err.llm.provider_not_found", "Provider 不存在: " + providerId);
         }
+        return withDecryptedApiKey(provider);
+    }
+
+    /**
+     * All provider rows carry the ciphertext in {@code api_key}; every caller
+     * that needs the usable key (chat models, STT/TTS/image providers, probes)
+     * must go through this or {@link #getProvider}. Raw mapper reads are only
+     * valid for "is a key present" checks.
+     */
+    private ModelProviderEntity withDecryptedApiKey(ModelProviderEntity provider) {
+        if (provider == null) {
+            return null;
+        }
+        provider.setApiKey(secretCipher.decrypt(provider.getApiKey()));
         return provider;
     }
 
@@ -655,14 +684,16 @@ public class ModelProviderService {
         return readJson(provider != null ? provider.getGenerateKwargs() : null);
     }
 
+    /** Only the last 4 characters are ever echoed back to the client. */
     private String maskApiKey(String apiKey) {
         if (!StringUtils.hasText(apiKey)) {
             return "";
         }
-        if (apiKey.length() <= 8) {
+        String trimmed = apiKey.trim();
+        if (trimmed.length() <= 4) {
             return "********";
         }
-        return apiKey.substring(0, 4) + "********" + apiKey.substring(apiKey.length() - 4);
+        return "********" + trimmed.substring(trimmed.length() - 4);
     }
 
     private Map<String, Object> readJson(String value) {

@@ -10,6 +10,7 @@ import com.aiworker.cron.model.DeliveryConfig;
 
 import java.util.List;
 import java.util.Optional;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Single source of truth for the {@code conversationId} a cron run writes to.
@@ -61,7 +62,7 @@ public class CronConversationResolver {
         }
 
         // Web-origin cron: unified per-workspace tasks conversation.
-        Long ws = job.getWorkspaceId() != null ? job.getWorkspaceId() : 1L;
+        Long ws = WorkspaceDefaults.orDefault(job.getWorkspaceId());
         return "tasks_" + ws;
     }
 

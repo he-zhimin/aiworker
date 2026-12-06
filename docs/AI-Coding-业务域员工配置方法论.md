@@ -1,8 +1,8 @@
 # AI Coding 研发平台 · 业务域员工配置方法论
 
 > 日期: 2026-08-14
-> 来源: SRM 域需求梳理员工完整配置实践
-> 目标: 沉淀"为业务域员工完成能力配置"的可复用方法论,用于 SRM 其他员工(SRM-方案设计/SRM-AI编码/SRM-代码评审)及后续 TMS/WMS 域
+> 来源: Demo 域需求梳理员工完整配置实践
+> 目标: 沉淀"为业务域员工完成能力配置"的可复用方法论,用于 Demo 其他员工(Demo-方案设计/Demo-AI编码/Demo-代码评审)及后续 其他业务域 域
 
 ---
 
@@ -103,7 +103,7 @@ curl -X PUT http://localhost:18088/api/v1/agents/{agentId} \
 建每个员工时按此清单打勾:
 - [ ] 1. 确认 agentId(work space 所属)
 - [ ] 2. `workspaceBasePath` 指向域代码仓库(幂等:已有则确认)
-- [ ] 3. 写 AGENTS.md(SRM 岗位职责 + 优先 Claude Code 指引)
+- [ ] 3. 写 AGENTS.md(Demo 岗位职责 + 优先 Claude Code 指引)
 - [ ] 4. 写 SOUL.md(价值观)
 - [ ] 5. 写 PROFILE.md(角色/能力边界)
 - [ ] 6. 写 MEMORY.md(基于代码分析的领域记忆)
@@ -115,11 +115,11 @@ curl -X PUT http://localhost:18088/api/v1/agents/{agentId} \
 
 ## 五、"必须结合本工作区"的执行要点
 
-方法论不是纸上谈兵,每一步都通过 **`http://localhost:18088` 后端 API 实际操作本工作区(workspaceId 2087901178303717378)**:
-- Agent 管理:工作区员工列表(带 `X-Workspace-Id: 2087901178303717378`)
+方法论不是纸上谈兵,每一步都通过 **`http://localhost:18088` 后端 API 实际操作本工作区(workspaceId <workspace-id>)**:
+- Agent 管理:工作区员工列表(带 `X-Workspace-Id: <workspace-id>`)
 - 记忆文档:工作区文件(agent workspace files)
 - 验证:`read_file`/`acp_claude_code_prompt` 日志实证
 
 ---
 
-_记录于 2026-08-14。后续员工配置详见《SRM域底座验证记录.md》。_
+_记录于 2026-08-14。后续员工配置详见《demo-domain-validation.md》。_

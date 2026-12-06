@@ -21,7 +21,7 @@ import java.util.Optional;
 final class ChannelMagicCommand {
 
     /** Platform-level command kinds, dispatched by {@link ChannelMessageRouter}. */
-    enum Type { CLEAR, NEW, HELP, STATUS, STOP, MODEL }
+    enum Type { CLEAR, NEW, WAKE, HELP, STATUS, STOP, MODEL }
 
     /** A recognized command plus its raw (possibly empty) argument string. */
     record Parsed(Type type, String args) {
@@ -66,8 +66,36 @@ final class ChannelMagicCommand {
         return "✅ 上下文已清理，后续消息会从新的上下文开始。";
     }
 
-    static String newConfirmation() {
-        return "✨ 已开启新会话，之前的上下文不会带入。";
+    /**
+     * /new confirmation. {@code queuedInOldSession} is how many messages are
+     * still waiting in the previous session's mailbox — /new never cancels
+     * them, so tell the user they will still be answered there.
+     */
+    static String newConfirmation(int queuedInOldSession) {
+        if (queuedInOldSession > 0) {
+            return "✨ 已开启新会话，之前的上下文不会带入；旧会话中还有 " + queuedInOldSession
+                    + " 条消息会继续处理完。";
+        }
+        return "✨ 已开启新会话，之前的上下文不会带入（旧对话仍可在控制台查看）。";
+    }
+
+    /**
+     * /wake confirmation. Unlike /new (which only rotates; the next message
+     * uses the new session), /wake rotates and immediately runs the trailing
+     * text. The old session's queue keeps draining untouched.
+     */
+    static String wakeConfirmation(int generation, int queuedInOldSession) {
+        StringBuilder sb = new StringBuilder("⚡ 已开启新会话");
+        if (generation > 0) {
+            sb.append(" ~").append(generation);
+        }
+        sb.append("，正在执行本条消息；");
+        if (queuedInOldSession > 0) {
+            sb.append("旧会话还有 ").append(queuedInOldSession).append(" 条会继续处理完。");
+        } else {
+            sb.append("旧对话仍可在控制台查看。");
+        }
+        return sb.toString();
     }
 
     static String stopConfirmation() {
@@ -82,7 +110,8 @@ final class ChannelMagicCommand {
         return """
                 🪄 可用命令：
                 /clear — 清空当前会话上下文（别名：/reset、清空上下文）
-                /new — 开启新会话（别名：新会话）
+                /new — 开启新会话，旧对话保留在 Web 历史（别名：新会话）
+                /wake <文本> — 开启新会话并立即执行该文本；旧会话继续处理（别名：/唤醒）
                 /stop — 停止当前进行中的任务（别名：停止）
                 /status — 查看当前会话状态（别名：状态）
                 /model — 查看可用模型；/model <名称> 切换本会话模型；/model reset 恢复默认
@@ -96,6 +125,9 @@ final class ChannelMagicCommand {
                 "清空", "清空上下文", "清理上下文", "清除上下文", "重置上下文");
         register(aliases, Type.NEW,
                 "new", "新会话", "新对话");
+        // Slash-only: "wake"/"唤醒" alone are too easy to type as ordinary prose.
+        registerSlashOnly(aliases, Type.WAKE,
+                "wake", "唤醒");
         register(aliases, Type.HELP,
                 "help", "帮助");
         register(aliases, Type.STATUS,

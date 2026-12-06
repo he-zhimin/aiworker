@@ -16,12 +16,17 @@ import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import com.aiworker.agent.AgentService;
 import com.aiworker.agent.AgentService.ChatResult;
+import com.aiworker.agent.context.ChatOrigin;
+import com.aiworker.agent.context.ChatOriginHolder;
+import com.aiworker.agent.delegation.DelegationBoundaryService;
 import com.aiworker.agent.delegation.SubagentRegistry;
 import com.aiworker.agent.model.AgentEntity;
 import com.aiworker.agent.repository.AgentMapper;
 import com.aiworker.audit.service.AuditEventService;
 import com.aiworker.channel.web.ChatStreamTracker;
 import com.aiworker.workspace.conversation.ConversationService;
+import com.aiworker.workspace.conversation.model.MessageEntity;
+import org.mockito.ArgumentCaptor;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -43,6 +48,7 @@ class DelegateAgentToolTest {
     @Spy SubagentRegistry subagentRegistry = new SubagentRegistry();
     @Spy com.aiworker.agent.delegation.DelegatedUsageAccumulator delegatedUsageAccumulator =
             new com.aiworker.agent.delegation.DelegatedUsageAccumulator();
+    @Mock DelegationBoundaryService delegationBoundary;
 
     @InjectMocks DelegateAgentTool delegateAgentTool;
 
@@ -72,6 +78,12 @@ class DelegateAgentToolTest {
         var timeoutField = DelegateAgentTool.class.getDeclaredField("parallelTimeoutSeconds");
         timeoutField.setAccessible(true);
         timeoutField.setInt(delegateAgentTool, 3);
+
+        lenient().when(delegationBoundary.evaluate(any(), any()))
+                .thenReturn(DelegationBoundaryService.Decision.allow(
+                        DelegationBoundaryService.Outcome.SAME_TEAM, "test"));
+        lenient().when(delegationBoundary.filterVisible(any(), any()))
+                .thenAnswer(inv -> inv.getArgument(1));
     }
 
     @AfterEach
@@ -80,6 +92,7 @@ class DelegateAgentToolTest {
             DelegationContext.exit();
         }
         ToolExecutionContext.clear();
+        ChatOriginHolder.clear();
     }
 
     // ===== delegateToAgent: agent not found =====
@@ -386,12 +399,25 @@ class DelegateAgentToolTest {
         when(streamTracker.isRunning(any())).thenReturn(false);
         when(agentService.chatWithUsage(eq(50L), anyString(), anyString(), any(), any()))
                 .thenReturn(new ChatResult("done with work", 120, 45, null, null));
+        MessageEntity childMessage = new MessageEntity();
+        childMessage.setId(987654321098765432L);
+        when(conversationService.saveMessage(anyString(), eq("user"), anyString())).thenReturn(childMessage);
+        ChatOrigin parentOrigin = ChatOrigin.web("parent-usage", "admin", 1L, null)
+                .withUserMessageId(123456789012345678L)
+                .withRunId("parent-run");
+        ChatOriginHolder.set(parentOrigin);
 
         ToolExecutionContext.set("parent-usage", "admin");
         String result = delegateAgentTool.delegateToAgent("Worker", "do the thing", null, null);
 
         assertTrue(result.contains("tokensIn=120"), "reply should surface prompt tokens: " + result);
         assertTrue(result.contains("tokensOut=45"), "reply should surface completion tokens: " + result);
+        ArgumentCaptor<ChatOrigin> originCaptor = ArgumentCaptor.forClass(ChatOrigin.class);
+        verify(agentService).chatWithUsage(eq(50L), eq("do the thing"), anyString(),
+                originCaptor.capture(), any());
+        assertEquals(987654321098765432L, originCaptor.getValue().userMessageId());
+        assertEquals("parent-run", originCaptor.getValue().runId());
+        assertNotEquals("parent-usage", originCaptor.getValue().conversationId());
     }
 
     @Test

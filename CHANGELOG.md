@@ -14,6 +14,13 @@ AIWorker 为重命名后的产品线，更名前的完整历史见上游仓库�
 
 ### Fixed
 
+- **OKF 导入对 UTF-8 BOM 兼容**：Windows 编辑器保存的 Markdown 常带 BOM，导致 frontmatter
+  围栏无法识别、type/title 退化为默认值。导入解码与 frontmatter 解析现在都会剥离 BOM。
+- **OKF 导入后链接被误判为断链**：批量导入按文件逐个创建页面，先创建的页面链接到后创建的
+  页面时会被立即标记 `broken_link`。导入结束后新增全库 `WikiPageService.recomputeLinks(kbId)`
+  二次计算，8 页清洁测试包的 lint 从 9 条误报降为 0。
+- **SOP Router 不再为无关消息调用 LLM**：词法得分为 0 时直接返回，避免慢模型把普通对话
+  拖到超时；只有存在候选信号且词法不足时才走 LLM tie-break。
 - **kingbase 迁移树缺业务域表**：`db/migration/kingbase/` 少了 `aiworker_business_domain` 的建表迁移
   （h2 / mysql 有、kingbase 没有），导致 KingbaseES / PostgreSQL 部署缺表。新增
   `V183__business_domain.sql` —— 刻意用**高于当前最大版本号**的 V183 而非补 V181：
@@ -36,6 +43,40 @@ AIWorker 为重命名后的产品线，更名前的完整历史见上游仓库�
 
 ### Added
 
+- **OKF concept bundle 交换层**：Wiki 知识库可导出/导入 OKF 概念包（`index.md` + `log.md` + 概念页），
+  新增概念优先检索与 bundle 健康检查。导入直接写入页面并保留 frontmatter，不触发 LLM 重写，
+  保证往返无损；对应 Wiki 管理台新增「OKF 知识包」Tab。
+- **SOP 会话状态机（Phase 1）**：新增 `aiworker_sop` / `aiworker_conversation_sop_state` 两张表，
+  以及图校验、Router、节点槽位、节点级工具白名单、`sop_advance` / `sop_handoff` 工具与
+  `SopScopeGuardian` 执行期硬拦截。Router 只在会话无活动 SOP 时介入，失败 fail-open，
+  不影响原有 ReAct 链路。
+- **文档发现建议队列**：原始材料可由 LLM 发现 SOP / 工具 / warning 草稿并进入待审队列；
+  人工确认后才创建 SOP 草稿或 disabled 工具行，避免模型幻觉直接落库。默认不自动扫描
+  （`aiworker.wiki.discovery.auto-on-ingest=false`）。
+- **迁移 V187 / V188**：`V187__wiki_discovery_suggestion.sql`、`V188__sop.sql`，
+  同步写入 h2 / mysql / kingbase 三套迁移树。
+- **SOP 复用（不用每次重写）**：
+  - `POST /api/v1/sops/generate` 从一句话/制度原文生成 SOP 草稿（模型不可用时 20s 超时后
+    返回可运行的三节点基础草稿，并给出 warning）。
+  - `POST /api/v1/sops/{id}/duplicate` 复制现有 SOP 为新草稿，支持"复制后改几个节点"。
+  - `V189__sop_revision` + `GET /sops/{id}/revisions` + `POST /sops/{id}/revisions/{version}/rollback`：
+    创建/更新/发布自动快照，回滚恢复为 draft 等待重新发布。
+  - 编辑已发布 SOP 会自动升 patch 版本并转回 draft，避免静默改变线上行为。
+- **SOP 员工级分支（V190）**：共享主版本 + 每个员工一条私有分支；支持
+  `create / update / sync-from-master / promote-to-master / branch version rollback`。
+  运行时按会话 agent 选择分支，`aiworker_conversation_sop_state.branch_id` 固定本次会话使用的分支。
+- **SOP 指令式改写**：`POST /api/v1/sops/{id}/rewrite` 用一句话修改现有图
+  （模型不可用时原图不变并返回 warning）。
+- **SOP 字段与 StaffDeck `SkillCard` 对齐**：新增 `@JsonAlias` 支持 snake_case
+  （`node_id` / `expected_user_info` / `allowed_actions` / `knowledge_scope` /
+  `capability_refs` / `source_node_id` / `next_node_id` 等）；补齐 `skill_id`、
+  `business_domain`、`capability_scope`、`step_timeout_seconds`、
+  `user_utterance_examples`、`goal`、`required_info`、`slot_filling_policy`、
+  `response_rules`、`capability_refs`、`retry_policy`、`assignee_notify_channel`。
+  运行时合并 `capability_refs.tool_ids` 到节点工具白名单，并在节点提示中渲染
+  goal/required_info/response_rules/retry_policy；校验器检查 required_* 必须是已选集合的子集。
+- **SOP 管理页**：新增 `/sops` 页面（列表 + JSON 编辑器 + 校验/发布 + Vue Flow 只读预览 +
+  AI 生成/复制/版本回滚），并在 Wiki 管理台加入 OKF 与发现建议面板。
 - `CHANGELOG.md`（本文件）。
 - `aiworker-ui/scripts/check-snowflake-precision.mjs`：雪花 ID 精度检查，从上游引入。
 - `aiworker-ui/vitest.config.ts` 补 `plugins: [vue()]`，使 `.vue` 文件可被测试转换。

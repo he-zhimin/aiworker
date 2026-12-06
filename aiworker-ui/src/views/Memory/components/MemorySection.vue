@@ -18,8 +18,8 @@
     <div v-else class="section-edit">
       <textarea v-model="draft" class="section-textarea" rows="6" />
       <div class="edit-bar">
-        <button class="edit-btn cancel" @click="editing = false">{{ t('memory.hil.cancel') }}</button>
-        <button class="edit-btn save" :disabled="saving" @click="onSave">
+        <button class="mc-btn mc-btn--secondary edit-btn cancel" @click="editing = false">{{ t('memory.hil.cancel') }}</button>
+        <button class="mc-btn mc-btn--primary edit-btn save" :disabled="saving" @click="onSave">
           {{ saving ? '…' : t('memory.hil.save') }}
         </button>
       </div>
@@ -104,20 +104,22 @@ function renderMarkdown(body: string): string {
 
 <style scoped>
 .section-card {
-  padding: 14px 16px; border-radius: 12px; background: var(--mc-bg-sunken);
-  border: 1px solid transparent; position: relative;
+  padding: 14px 16px; border-radius: var(--mc-radius-lg); background: var(--mc-card-bg);
+  border: 1px solid var(--mc-border-light); position: relative;
 }
-.section-card:hover { border-color: var(--mc-border-light); }
+.section-card:hover { border-color: var(--mc-border); }
 .section-header { display: flex; align-items: center; justify-content: space-between; }
 .section-title { margin: 0; font-size: 13px; font-weight: 600; color: var(--mc-text-primary); }
 .section-actions { opacity: 0; transition: opacity 0.15s; }
-.section-card:hover .section-actions { opacity: 1; }
+.section-card:hover .section-actions,
+.section-card:focus-within .section-actions { opacity: 1; }
 .section-btn {
   width: 26px; height: 26px; display: flex; align-items: center; justify-content: center;
-  border: none; border-radius: 6px; background: transparent; color: var(--mc-text-tertiary);
-  cursor: pointer; transition: all 0.12s;
+  border: none; border-radius: var(--mc-radius-sm); background: transparent; color: var(--mc-text-tertiary);
+  cursor: pointer; transition: background 0.12s ease, color 0.12s ease;
 }
-.section-btn:hover { background: var(--mc-bg-elevated); color: var(--mc-primary); }
+.section-btn:hover { background: var(--mc-bg-muted); color: var(--mc-primary); }
+.section-btn:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 .section-btn--move { font-size: 14px; line-height: 1; }
 
 .section-body {
@@ -125,8 +127,8 @@ function renderMarkdown(body: string): string {
 }
 .section-body :deep(li) { margin-left: 16px; margin-bottom: 2px; }
 .section-body :deep(code) {
-  padding: 1px 4px; border-radius: 3px; background: var(--mc-bg-elevated);
-  font-size: 12px; font-family: 'SF Mono', Menlo, monospace;
+  padding: 1px 4px; border-radius: 3px; background: var(--mc-bg-muted);
+  font-size: 12px; font-family: var(--mc-font-mono, ui-monospace, Menlo, monospace);
 }
 .section-body :deep(strong) { color: var(--mc-text-primary); }
 .section-body :deep(em) { font-style: italic; }
@@ -139,21 +141,14 @@ function renderMarkdown(body: string): string {
 /* Edit mode */
 .section-edit { margin-top: 8px; }
 .section-textarea {
-  width: 100%; padding: 10px 12px; border: 1px solid var(--mc-border); border-radius: 8px;
+  width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--mc-border); border-radius: var(--mc-radius-sm);
   background: var(--mc-bg-elevated); font-size: 13px; color: var(--mc-text-primary);
-  font-family: 'SF Mono', Menlo, monospace; resize: vertical; outline: none;
+  font-family: var(--mc-font-mono, ui-monospace, Menlo, monospace); resize: vertical; outline: none;
   line-height: 1.5;
 }
-.section-textarea:focus { border-color: var(--mc-primary); }
-.edit-bar { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
-.edit-btn {
-  padding: 5px 14px; border-radius: 8px; font-size: 12px; font-weight: 500;
-  cursor: pointer; transition: all 0.12s; border: 1px solid var(--mc-border);
-}
-.edit-btn.cancel { background: transparent; color: var(--mc-text-secondary); }
-.edit-btn.cancel:hover { border-color: var(--mc-text-tertiary); }
-.edit-btn.save { background: var(--mc-primary); color: #fff; border-color: var(--mc-primary); }
-.edit-btn.save:disabled { opacity: 0.4; cursor: not-allowed; }
+.section-textarea:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
+.edit-bar { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.edit-btn { min-height: 28px; padding: 0 14px; font-size: 12px; }
 
 /* User-edited badge */
 .edited-badge {

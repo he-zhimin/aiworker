@@ -13,6 +13,8 @@ import org.springframework.ai.converter.BeanOutputConverter;
 import org.springframework.util.StringUtils;
 import com.aiworker.agent.AgentService;
 import com.aiworker.agent.AgentToolSet;
+import com.aiworker.agent.prompt.PromptLoader;
+import com.aiworker.i18n.I18nService;
 import com.aiworker.agent.GraphEventPublisher;
 import com.aiworker.agent.model.AgentEntity;
 import com.aiworker.agent.graph.NodeStreamingChatHelper;
@@ -35,8 +37,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Task triage node for the Plan-Execute graph.
@@ -71,6 +73,10 @@ public class PlanGenerationNode implements NodeAction {
     /** Optional — advertise delegatable specialist agents to the planner and
      *  resolve per-step assignments. Null disables per-step delegation (legacy/test). */
     private final AgentService agentService;
+    /** Externalized, domain-neutral triage guardrails. */
+    private final TriageGuardrailMatcher guardrailMatcher;
+    /** Optional — localizes inline triage fragments. Null keeps Chinese defaults. */
+    private final I18nService i18n;
 
     /**
      * Optional — hands a team lead's plan off to the team task board and
@@ -81,6 +87,10 @@ public class PlanGenerationNode implements NodeAction {
 
     public void setTeamPlanBridge(TeamPlanBridge teamPlanBridge) {
         this.teamPlanBridge = teamPlanBridge;
+    }
+
+    private String tr(String key, String fallback, Object... args) {
+        return i18n != null ? i18n.msg(key, args) : fallback;
     }
 
     /** Plan steps below this size are trivial tool tasks, not goal-worthy. */
@@ -110,163 +120,31 @@ public class PlanGenerationNode implements NodeAction {
             @JsonProperty("step_deps")      List<String> stepDeps
     ) {}
 
-    private static final String PLANNING_PROMPT = """
-            你是任务分流器，不是聊天助手。根据用户目标把请求分到三类之一，并只输出一个 JSON 对象。
-
-            硬性规则：
-            1. 只返回一个 JSON 对象；不允许 markdown 代码块、不允许任何 JSON 以外的文字。
-            2. 不要解释，不要寒暄，不要说"我来...""我先..."。
-            3. 判断依据是"目标是否由多个明显独立的子任务/交付物组成"，而不是难度高低：
-               单个连贯动作不要拆，但目标确实分成多个部分时也不要硬压成一步。
-
-            三类分流：
-
-            (A) 直接回答 — 简单的纯知识问答：凭自身知识用一两段话即可答完，不需要任何工具、不需要读文件、
-                不需要查询当前状态，且目标本身不包含多个需要分别完成的子任务。
-                （注意：成段的分析、对比、方案、规划、教程等通常不属于此类，应走 B 或 C。）
-                输出：{"needs_planning": false, "direct_answer": "<你的回答>"}
-
-            (B) 单步任务 — 本质是一个连贯动作（一次文件读取 / 一次搜索 / 一次命令 / 一次记忆读写 / 一次计算 /
-                一段集中产出）。执行器会在这一步内部迭代调用多次工具，你**不要**提前拆分。
-                输出：{"needs_planning": true, "steps": ["<将用户目标复述为一句清晰可执行的指令>"]}
-
-            (C) 多步任务 — 用户目标包含 2 个及以上明显独立、需要先后完成的子任务或交付物（例如"先调研 A 再调研 B
-                然后对比"、"读配置、迁移数据、验证结果"、"分阶段制定计划"、"产出由若干独立部分组成的方案"）。
-                这是规划型智能体的主路径——当目标确实由多个部分组成时就走这里。
-                输出：{"needs_planning": true, "steps": ["步骤1", "步骤2", ...]}（2 到 6 个步骤）
-
-            关键原则：
-            - 单工具调用绝对不拆成多步。例："读 A 文件并总结" 是单步（B），不是两步。
-            - 默认不要把 MEMORY.md / PROFILE.md / 技能文件读取当成独立步骤；仅当用户明确询问偏好、历史决策或长期约束时才加入。
-            - 每个步骤必须是可执行动作，不写"思考一下""确认一下"之类的空话。
-            - 多部分、多阶段、需要逐步推进的目标走(C)；真正单一原子动作走(B)；只有简单一问一答才用(A)。
-            """;
+    private static final String PLANNING_PROMPT = PromptLoader.loadPrompt("plan/planning-system");
 
     /**
-     * Evidence gate — action signals in the USER GOAL. When triage returns
-     * direct_answer (A) but the goal contains any of these, the model almost
-     * certainly mis-routed a tool-requiring task; accepting the direct answer
-     * would end the turn without ever executing a tool ("复杂任务不执行就停止").
-     * <p>
-     * The gate is deliberately biased toward executing: a false positive only
-     * costs one extra executor pass (which still produces the answer, with or
-     * without tools), whereas a false negative silently drops the whole task.
-     * Intentionally excludes very common bare temporal words (现在/当前/最新)
-     * to avoid downgrading genuine knowledge Q&A on every occurrence.
+     * All language/domain-specific guardrail phrases live in the external
+     * {@code triage-guardrails.properties} resource. Production instances may
+     * receive a different matcher; static helpers keep legacy call sites working.
      */
-    private static final java.util.regex.Pattern GOAL_REQUIRES_EXECUTION = java.util.regex.Pattern.compile(
-            "读取|读一下|读一份|打开文件|查一下|检索|搜索|联网|下载|上传|抓取"
-            + "|记住|记一下|录入|保存|写入|存储|更新|删除|新建|创建|生成|画一[张幅]|画个"
-            + "|运行|执行|调用|跑一下|发送|发给|安排|提醒|预约"
-            + "|我的(记忆|文件|知识库|偏好|笔记|日程|目标)"
-            + "|你(现在|目前)?(挂载|加载|有哪些|支持哪些)|挂载了哪些|你的(技能|工具|MCP|插件)"
-            + "|帮我(做|改|查|建|写|发|跑|算|订|定|生成|整理|安排)"
-            + "|\\.(java|py|ts|js|vue|md|json|ya?ml|sql|csv|xml|txt|sh)\\b",
-            java.util.regex.Pattern.CASE_INSENSITIVE);
+    private static final TriageGuardrailMatcher DEFAULT_GUARDRAIL = TriageGuardrailMatcher.defaults();
 
-    /**
-     * Evidence gate — execution-promise phrasing in the direct answer itself.
-     * The model says it WILL act ("我先去读取…", "接下来调用…") rather than
-     * actually answering, which means the "direct answer" is really a plan
-     * preamble that would terminate before the action runs. Scoped to a verb
-     * whitelist so a normal narrative opener like "我来介绍一下杭州" is NOT caught.
-     */
-    private static final java.util.regex.Pattern ANSWER_PROMISES_ACTION = java.util.regex.Pattern.compile(
-            "(我(先|这就|马上|稍后|接下来|现在)?(去|来)?|让我(先|来)?|接下来(我)?(会|要|将|需要)?|正在)"
-            + "(读取|读一下|查一下|查询|检索|搜索|联网|调用|执行|运行|获取|访问|查看一下"
-            + "|保存|记住|记录|写入|录入|创建|新建|生成|下载|上传|发送)");
-
-    /**
-     * Self-identity / capability questions ("你是谁", "你可以做什么", "你能干什么").
-     * The triage prompt's router persona would otherwise answer these by
-     * describing itself as a task router. Only for this narrow class do we
-     * re-answer with the agent's configured system prompt — normal knowledge
-     * Q&amp;A keeps the original single-call fast path (no extra latency).
-     */
-    private static final java.util.regex.Pattern SELF_IDENTITY_QUESTION = java.util.regex.Pattern.compile(
-            "(你|您)(是谁|叫什么|什么身份)"
-            + "|(你|您)(都|到底|具体|主要)?(能|会|可以)(做|干)(些)?什么"
-            + "|(你|您)有(哪些|什么)(能力|技能|功能|工具)"
-            + "|(你|您)(擅长|负责)(什么|哪些)"
-            + "|介绍(一下|下)?(你|您)自己|(你|您)的(自我介绍|角色|职责|身份|能力|技能|工具|功能)"
-            + "|who\\s+are\\s+you|what\\s+can\\s+you\\s+do|introduce\\s+yourself"
-            + "|your\\s+(role|capabilities|skills|tools)",
-            java.util.regex.Pattern.CASE_INSENSITIVE);
-
-    /**
-     * Returns true when a triage {@code direct_answer} (A) should be overridden
-     * and routed through the executor as a single-step plan instead. Package-
-     * private and side-effect free so the gate's regex behavior is unit-testable
-     * without mocking the whole node.
-     *
-     * @param goal         the user goal
-     * @param directAnswer the answer the triage model produced (may be null)
-     */
+    /** Returns true when a direct answer must be downgraded to an executable step. */
     static boolean shouldOverrideDirectAnswer(String goal, String directAnswer) {
-        String userAsk = stripInjectedContext(goal);
-        boolean goalNeedsExecution = userAsk != null && GOAL_REQUIRES_EXECUTION.matcher(userAsk).find();
-        boolean answerPromisesAction = directAnswer != null && ANSWER_PROMISES_ACTION.matcher(directAnswer).find();
-        return goalNeedsExecution || answerPromisesAction;
+        return DEFAULT_GUARDRAIL.shouldOverrideDirectAnswer(goal, directAnswer);
     }
 
-    /**
-     * Strips the injected {@code <memory-context>…</memory-context>} wrapper that
-     * RuntimeContextInjector prepends to every goal, returning just the user's
-     * actual ask. Without this the gate matches on the injected memory/profile
-     * text (which contains filenames like {@code user.md} and memory keywords),
-     * firing on essentially every task and defeating the direct-answer fast path.
-     */
+    /** Removes injected framework scaffolding from the user's actual ask. */
     static String stripInjectedContext(String goal) {
-        if (goal == null) {
-            return null;
-        }
-        int end = goal.lastIndexOf("</memory-context>");
-        if (end >= 0) {
-            return goal.substring(end + "</memory-context>".length()).trim();
-        }
-        return goal;
+        return DEFAULT_GUARDRAIL.stripInjectedContext(goal);
     }
 
-    /** Whole injected long-term-memory recall block (any casing). */
-    private static final Pattern MEMORY_CONTEXT_BLOCK =
-            Pattern.compile("(?is)<\\s*memory-context\\s*>.*?</\\s*memory-context\\s*>");
-    /** Stray open/close memory-context fence tags left after block removal. */
-    private static final Pattern MEMORY_CONTEXT_TAG =
-            Pattern.compile("(?i)</?\\s*memory-context\\s*>");
-    /** Marker that introduces the real instruction inside a scheduled-run wrapper. */
-    private static final String CRON_TASK_MARKER = "[任务指令]";
-    /** Suffix appended by a goal-driven re-plan pass; not part of the user's ask. */
-    private static final String FOLLOWUP_MARKER = "[Follow-up guidance]";
-
-    /**
-     * Recovers the user's actual request from the fully-assembled agent prompt so
-     * the persisted/displayed plan goal reads as the task itself, not the
-     * framework scaffolding wrapped around it. The graph receives the goal already
-     * enriched — a {@code <memory-context>…</memory-context>} recall block is
-     * prepended for every turn, scheduled runs add a wrapper whose real payload
-     * sits after {@code [任务指令]}, and a re-plan pass appends a
-     * {@code [Follow-up guidance]} block. Persisting that verbatim left the Plan
-     * board showing "&lt;memory-context&gt; The following is what you…" instead of
-     * the user's goal. Strips, in order: the recall block, the scheduled-run
-     * preamble (keeping only the instruction body), and the follow-up suffix.
-     * Falls back to the raw goal if scrubbing would leave nothing.
-     */
+    /** Recovers the user request from the fully assembled agent prompt. */
     static String displayGoal(String goal) {
         if (goal == null || goal.isBlank()) {
             return goal == null ? "" : goal;
         }
-        String s = MEMORY_CONTEXT_BLOCK.matcher(goal).replaceAll("");
-        s = MEMORY_CONTEXT_TAG.matcher(s).replaceAll("");
-        int task = s.lastIndexOf(CRON_TASK_MARKER);
-        if (task >= 0) {
-            s = s.substring(task + CRON_TASK_MARKER.length());
-        }
-        int followup = s.indexOf(FOLLOWUP_MARKER);
-        if (followup >= 0) {
-            s = s.substring(0, followup);
-        }
-        s = s.strip();
-        return s.isEmpty() ? goal.strip() : s;
+        return DEFAULT_GUARDRAIL.stripInjectedContext(goal);
     }
 
     public PlanGenerationNode(ChatModel chatModel, PlanningService planningService,
@@ -291,6 +169,40 @@ public class PlanGenerationNode implements NodeAction {
                               AgentToolSet toolSet,
                               GoalService goalService, GoalProperties goalProperties,
                               AgentService agentService) {
+        this(chatModel, planningService, streamingHelper, conversationWindowManager, toolSet,
+                goalService, goalProperties, agentService, DEFAULT_GUARDRAIL, null);
+    }
+
+    public PlanGenerationNode(ChatModel chatModel, PlanningService planningService,
+                              NodeStreamingChatHelper streamingHelper,
+                              ConversationWindowManager conversationWindowManager,
+                              AgentToolSet toolSet,
+                              GoalService goalService, GoalProperties goalProperties,
+                              AgentService agentService,
+                              I18nService i18n) {
+        this(chatModel, planningService, streamingHelper, conversationWindowManager, toolSet,
+                goalService, goalProperties, agentService, DEFAULT_GUARDRAIL, i18n);
+    }
+
+    public PlanGenerationNode(ChatModel chatModel, PlanningService planningService,
+                              NodeStreamingChatHelper streamingHelper,
+                              ConversationWindowManager conversationWindowManager,
+                              AgentToolSet toolSet,
+                              GoalService goalService, GoalProperties goalProperties,
+                              AgentService agentService,
+                              TriageGuardrailMatcher guardrailMatcher) {
+        this(chatModel, planningService, streamingHelper, conversationWindowManager, toolSet,
+                goalService, goalProperties, agentService, guardrailMatcher, null);
+    }
+
+    public PlanGenerationNode(ChatModel chatModel, PlanningService planningService,
+                              NodeStreamingChatHelper streamingHelper,
+                              ConversationWindowManager conversationWindowManager,
+                              AgentToolSet toolSet,
+                              GoalService goalService, GoalProperties goalProperties,
+                              AgentService agentService,
+                              TriageGuardrailMatcher guardrailMatcher,
+                              I18nService i18n) {
         this.chatModel = chatModel;
         this.planningService = planningService;
         this.streamingHelper = streamingHelper;
@@ -299,6 +211,8 @@ public class PlanGenerationNode implements NodeAction {
         this.goalService = goalService;
         this.goalProperties = goalProperties;
         this.agentService = agentService;
+        this.guardrailMatcher = guardrailMatcher;
+        this.i18n = i18n;
     }
 
     /**
@@ -343,7 +257,7 @@ public class PlanGenerationNode implements NodeAction {
             GoalCreateRequest req = new GoalCreateRequest();
             req.setConversationId(convId);
             req.setAgentId(origin.agentId());
-            req.setWorkspaceId(origin.workspaceId() != null ? origin.workspaceId() : 1L);
+            req.setWorkspaceId(WorkspaceDefaults.orDefault(origin.workspaceId()));
             req.setTitle(request.isEmpty() ? "多步任务"
                     : request.length() > AUTO_GOAL_TITLE_MAX
                         ? request.substring(0, AUTO_GOAL_TITLE_MAX) : request);
@@ -591,9 +505,9 @@ public class PlanGenerationNode implements NodeAction {
                 String toolNames = toolSet.callbacks().stream()
                         .map(cb -> cb.getToolDefinition().name())
                         .collect(Collectors.joining(", "));
-                promptMessages.add(new UserMessage(
-                        "可用工具：" + toolNames
-                                + "\n单次工具调用应归为单步（B），不要拆成多步。"));
+                promptMessages.add(new UserMessage(tr("plan.triage.tool_hint",
+                        "可用工具：" + toolNames + "\n单次工具调用应归为单步（B），不要拆成多步。",
+                        toolNames)));
             }
 
             // Advertise delegatable agents. A team lead advertises its member
@@ -611,14 +525,15 @@ public class PlanGenerationNode implements NodeAction {
                         .map(a -> "- " + a.getName()
                                 + (StringUtils.hasText(a.getDescription()) ? "：" + a.getDescription() : ""))
                         .collect(Collectors.joining("\n"));
-                promptMessages.add(new UserMessage(
-                        "你是团队「" + leadTeam.getName() + "」的 lead。多步任务的每个步骤都将分派到团队任务板，"
-                                + "由成员并行执行。团队成员：\n" + memberLines
-                                + "\n要求：\n"
-                                + "1. 在 step_agents 数组为每个步骤填写一名成员名称（与 steps 同序、等长，不允许留空）。\n"
-                                + "2. 在 step_deps 数组标注每个步骤的前置步骤序号（1 起始，逗号分隔；无前置填空字符串）。"
-                                + "相互独立的步骤请不要标注前置，以便并行执行。\n"
-                                + "3. 每个步骤描述必须自包含——执行成员看不到本对话，把所需的输入与要求写进步骤里。"));
+                String leadFallback = "你是团队「" + leadTeam.getName() + "」的 lead。多步任务的每个步骤都将分派到团队任务板，"
+                        + "由成员并行执行。团队成员：\n" + memberLines
+                        + "\n要求：\n"
+                        + "1. 在 step_agents 数组为每个步骤填写一名成员名称（与 steps 同序、等长，不允许留空）。\n"
+                        + "2. 在 step_deps 数组标注每个步骤的前置步骤序号（1 起始，逗号分隔；无前置填空字符串）。"
+                        + "相互独立的步骤请不要标注前置，以便并行执行。\n"
+                        + "3. 每个步骤描述必须自包含——执行成员看不到本对话，把所需的输入与要求写进步骤里。";
+                promptMessages.add(new UserMessage(tr("plan.triage.lead_team_intro",
+                        leadFallback, leadTeam.getName(), memberLines)));
             } else {
                 List<AgentEntity> delegatable = listDelegatableAgents(chatOrigin.workspaceId(), agentId);
                 if (!delegatable.isEmpty()) {
@@ -626,11 +541,12 @@ public class PlanGenerationNode implements NodeAction {
                             .map(a -> "- " + a.getName()
                                     + (StringUtils.hasText(a.getDescription()) ? "：" + a.getDescription() : ""))
                             .collect(Collectors.joining("\n"));
-                    promptMessages.add(new UserMessage(
-                            "可委派的专职 Agent（仅当某步骤明显属于其专长时才指派，否则该步骤留空、由你自己执行）：\n"
-                                    + agentLines
-                                    + "\n若要委派，在 step_agents 数组对应位置填写 Agent 名称（与 steps 同序、等长）；"
-                                    + "不委派的步骤填空字符串。多数步骤通常不需要委派。"));
+                    String specialistFallback = "可委派的专职 Agent（仅当某步骤明显属于其专长时才指派，否则该步骤留空、由你自己执行）：\n"
+                            + agentLines
+                            + "\n若要委派，在 step_agents 数组对应位置填写 Agent 名称（与 steps 同序、等长）；"
+                            + "不委派的步骤填空字符串。多数步骤通常不需要委派。";
+                    promptMessages.add(new UserMessage(tr("plan.triage.specialist_intro",
+                            specialistFallback, agentLines)));
                 }
             }
 
@@ -638,12 +554,13 @@ public class PlanGenerationNode implements NodeAction {
             // prior constraints without re-reading full history.
             String workingContext = accessor.workingContext();
             if (!workingContext.isEmpty()) {
-                promptMessages.add(new UserMessage(
-                        "以下是此前对话中用户提出的约束、说明和上下文，请在分流时参考：\n\n"
-                                + workingContext));
+                promptMessages.add(new UserMessage(tr("plan.triage.working_context",
+                        "以下是此前对话中用户提出的约束、说明和上下文，请在分流时参考：\n\n" + workingContext,
+                        workingContext)));
             }
 
-            promptMessages.add(new UserMessage("用户目标：" + goal));
+            promptMessages.add(new UserMessage(tr("plan.triage.goal_prefix",
+                    "用户目标：" + goal, goal)));
 
             // Append JSON schema hint generated by BeanOutputConverter so the LLM
             // knows the exact expected structure (replaces hand-written schema in PLANNING_PROMPT).
@@ -655,7 +572,7 @@ public class PlanGenerationNode implements NodeAction {
             // Broadcast a lightweight progress token so the frontend shows activity
             // during the silent triage call (typically 1-3 s).
             if (streamingHelper != null) {
-                streamingHelper.broadcastProgress(conversationId, "分析中...");
+                streamingHelper.broadcastProgress(conversationId, tr("plan.triage.progress", "分析中..."));
             }
 
             // Silent streaming call — structured JSON is parsed below; tokens are not forwarded to the client.
@@ -736,7 +653,7 @@ public class PlanGenerationNode implements NodeAction {
                 // Downgrading to a single-step plan keeps tool access; the cost of
                 // a false positive is one extra executor pass, while a missed
                 // misroute drops the whole task silently.
-                if (shouldOverrideDirectAnswer(goal, directAnswer)) {
+                if (guardrailMatcher.shouldOverrideDirectAnswer(goal, directAnswer)) {
                     log.warn("[PlanGeneration] Evidence gate overrode direct-answer route; "
                             + "downgrading to single-step plan so tools can execute (goal: {})",
                             goal.length() > 60 ? goal.substring(0, 60) + "..." : goal);
@@ -765,9 +682,7 @@ public class PlanGenerationNode implements NodeAction {
                 // that narrow class with the agent's own system prompt; ordinary
                 // knowledge Q&A keeps the original single-call fast path so we
                 // don't add a second LLM round-trip to every direct answer.
-                String userAsk = stripInjectedContext(goal);
-                boolean identityQuestion = userAsk != null
-                        && SELF_IDENTITY_QUESTION.matcher(userAsk).find();
+                boolean identityQuestion = guardrailMatcher.isSelfIdentityQuestion(goal);
                 NodeStreamingChatHelper.StreamResult personaResult = null;
                 if (identityQuestion && StringUtils.hasText(systemPrompt)) {
                     personaResult = answerAsAgent(state, systemPrompt, goal, workingContext);

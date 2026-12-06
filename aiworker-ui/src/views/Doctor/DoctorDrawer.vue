@@ -24,9 +24,9 @@
     </template>
 
     <div class="doctor-stack">
-      <!-- Status hero: the first fact the user reads. A frosted card
+      <!-- Status hero: the first fact the user reads. A flat bordered card
            carries the overall verdict; the colored dot does the
-           semantic work, the background stays calm. -->
+           semantic work, the surface stays calm. -->
       <div class="status-hero" :class="`status-hero--${heroState}`">
         <span class="status-hero__dot"></span>
         <div class="status-hero__text">
@@ -35,7 +35,8 @@
         </div>
       </div>
 
-      <!-- Check list — each row is a frosted card, not a bordered row. -->
+      <!-- Check list — each row is a bordered card; the dot plus the
+           message text carry the state. -->
       <div class="check-list">
         <div
           v-for="check in health?.checks"
@@ -60,7 +61,7 @@
     </div>
 
     <template #footer>
-      <button class="footer-refresh" :disabled="loading" @click="fetchHealth">
+      <button class="footer-refresh mc-btn mc-btn--secondary" :disabled="loading" @click="fetchHealth">
         <svg
           v-if="!loading"
           width="13"
@@ -163,48 +164,34 @@ watch(() => props.visible, (v) => {
 .doctor-stack {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 18px 22px 22px;
+  gap: 12px;
+  padding: 16px 20px 20px;
 }
 
-/* Status hero — frosted card with a colored dot doing the semantic work. */
+/* Status hero — flat card. The colored dot does the semantic work,
+   the surface stays calm (border, no shadow). */
 .status-hero {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 16px 18px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.55);
-  box-shadow: 0 1px 3px rgba(25, 14, 8, 0.04);
-}
-:global(html.dark .status-hero) {
-  background: rgba(255, 255, 255, 0.06);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--mc-border);
+  border-radius: var(--mc-radius-lg);
+  background: var(--mc-card-bg);
 }
 .status-hero__dot {
-  width: 14px;
-  height: 14px;
-  border-radius: 999px;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--mc-radius-full);
   flex-shrink: 0;
   background: var(--mc-text-tertiary);
-  box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.04);
 }
 .status-hero--loading .status-hero__dot {
-  background: var(--mc-text-tertiary);
   animation: status-pulse 1.4s ease-in-out infinite;
 }
-.status-hero--healthy .status-hero__dot {
-  background: var(--mc-success);
-  box-shadow: 0 0 0 4px rgba(90, 138, 90, 0.12);
-}
-.status-hero--warning .status-hero__dot {
-  background: var(--mc-primary);
-  box-shadow: 0 0 0 4px rgba(217, 119, 87, 0.14);
-}
-.status-hero--error .status-hero__dot {
-  background: var(--mc-danger);
-  box-shadow: 0 0 0 4px rgba(200, 60, 60, 0.14);
-}
+.status-hero--healthy .status-hero__dot { background: var(--mc-success); }
+.status-hero--warning .status-hero__dot { background: var(--mc-warning); }
+.status-hero--error .status-hero__dot { background: var(--mc-danger); }
 @keyframes status-pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.4; }
@@ -214,20 +201,19 @@ watch(() => props.visible, (v) => {
 }
 .status-hero__headline {
   margin: 0 0 2px;
-  font-size: 15px;
+  font-size: var(--mc-text-base);
   font-weight: 600;
-  letter-spacing: -0.005em;
   color: var(--mc-text-primary);
 }
 .status-hero__sub {
   margin: 0;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--mc-text-tertiary);
+  font-size: var(--mc-text-sm);
+  line-height: var(--mc-leading-normal);
+  color: var(--mc-text-secondary);
 }
 
-/* Check list — frosted cards, no visible borders. The dot carries
-   the status, the action sits as a pill on the right. */
+/* Check list — one bordered card per check. The dot carries the
+   status, the action sits on the right. */
 .check-list {
   display: flex;
   flex-direction: column;
@@ -236,99 +222,72 @@ watch(() => props.visible, (v) => {
 .check-card {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
+  gap: 10px;
   padding: 12px 14px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.42);
-  box-shadow: 0 1px 2px rgba(25, 14, 8, 0.03);
-  transition: background 0.15s ease, transform 0.15s ease;
+  border: 1px solid var(--mc-border-light);
+  border-radius: var(--mc-radius-md);
+  background: var(--mc-card-bg);
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 .check-card:hover {
-  background: rgba(255, 255, 255, 0.62);
-}
-:global(html.dark .check-card) {
-  background: rgba(255, 255, 255, 0.04);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-}
-:global(html.dark .check-card:hover) {
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--mc-bg-muted);
+  border-color: var(--mc-border);
 }
 .check-card__dot {
   width: 8px;
   height: 8px;
-  border-radius: 999px;
+  border-radius: var(--mc-radius-full);
   margin-top: 6px;
   flex-shrink: 0;
 }
 .check-card__dot--healthy { background: var(--mc-success); }
-.check-card__dot--warning { background: var(--mc-primary); }
+.check-card__dot--warning { background: var(--mc-warning); }
 .check-card__dot--error { background: var(--mc-danger); }
 .check-card__info {
   flex: 1;
   min-width: 0;
 }
 .check-card__name {
-  font-size: 13px;
+  font-size: var(--mc-text-sm);
   font-weight: 600;
-  letter-spacing: -0.005em;
   color: var(--mc-text-primary);
 }
 .check-card__message {
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: var(--mc-text-sm);
+  line-height: var(--mc-leading-normal);
   color: var(--mc-text-secondary);
   margin-top: 2px;
 }
 .check-card__action {
   flex-shrink: 0;
-  padding: 5px 12px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 500;
-  color: #fff;
-  background: var(--mc-primary);
-  text-decoration: none;
-  white-space: nowrap;
-  transition: background 0.15s ease, transform 0.15s ease;
-}
-.check-card__action:hover {
-  background: var(--mc-primary-hover);
-  transform: translateY(-1px);
-}
-
-/* Footer refresh — pill secondary button to match the rest of the app. */
-.footer-refresh {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.6);
-  box-shadow: inset 0 0 0 1px rgba(123, 88, 67, 0.12);
-  color: var(--mc-text-primary);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.15s ease, box-shadow 0.15s ease;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: var(--mc-radius-sm);
+  background: var(--mc-primary-bg);
+  color: var(--mc-primary);
+  font-size: var(--mc-text-sm);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
 }
-.footer-refresh:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.85);
-  box-shadow: inset 0 0 0 1px rgba(123, 88, 67, 0.20);
+.check-card__action:hover {
+  background: var(--mc-primary);
+  color: var(--mc-text-inverse);
 }
-.footer-refresh:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
+.check-card__action:focus-visible {
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 2px;
 }
-:global(html.dark .footer-refresh) {
-  background: rgba(255, 255, 255, 0.06);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-}
-:global(html.dark .footer-refresh:hover:not(:disabled)) {
-  background: rgba(255, 255, 255, 0.10);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+
+/* Footer refresh — shared secondary button skin, compact type. */
+.footer-refresh {
+  font-size: var(--mc-text-sm);
 }
 .footer-stamp {
-  font-size: 11px;
+  font-size: var(--mc-text-xs);
   color: var(--mc-text-tertiary);
   margin-left: auto;
 }

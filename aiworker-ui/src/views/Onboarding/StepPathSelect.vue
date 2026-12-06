@@ -1,7 +1,7 @@
 <template>
   <div class="path-select">
     <div
-      class="path-card"
+      class="path-card mc-surface-card"
       @click="emit('select', 'local')"
     >
       <div class="path-icon">
@@ -22,7 +22,7 @@
     </div>
 
     <div
-      class="path-card"
+      class="path-card mc-surface-card"
       @click="emit('select', 'cloud')"
     >
       <div class="path-icon">
@@ -55,11 +55,8 @@ const { t } = useI18n()
 .path-card {
   flex: 1;
   padding: 24px;
-  border: 2px solid var(--mc-border);
-  border-radius: 12px;
-  background: var(--mc-bg);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -69,7 +66,7 @@ const { t } = useI18n()
 
 .path-card:hover {
   border-color: var(--mc-primary);
-  background: var(--mc-primary-bg);
+  box-shadow: var(--mc-shadow-soft);
 }
 
 .path-icon {

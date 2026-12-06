@@ -4,7 +4,7 @@
   <img src="aiworker-ui/public/logo/aiworker_logo_s.png" alt="AIWorker Logo" width="200">
 </p>
 
-# 太一（aiworker）
+# AIWorker
 
 <p align="center"><b>你的超级大脑</b></p>
 

@@ -2,6 +2,7 @@ package com.aiworker.workflow.runtime;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import com.aiworker.workflow.compiler.ir.StepMode;
@@ -65,6 +66,12 @@ public class WorkflowRunner {
     @Autowired(required = false)
     private ApplicationEventPublisher events;
 
+    @Autowired(required = false)
+    private DagWorkflowRunner dagWorkflowRunner;
+
+    @Value("${aiworker.workflow.dag-runtime.enabled:false}")
+    private boolean dagRuntimeEnabled;
+
     public WorkflowRunner(WorkflowRunMapper runMapper,
                           WorkflowRunStepMapper stepMapper,
                           StepAdapterRegistry adapters,
@@ -76,6 +83,15 @@ public class WorkflowRunner {
     }
 
     public WorkflowRunResult run(WorkflowGraph graph, WorkflowRunRequest request) {
+        if ("2.0".equals(graph.schemaVersion())) {
+            if (!dagRuntimeEnabled) {
+                throw new IllegalStateException("DAG runtime is disabled for schemaVersion 2.0");
+            }
+            if (dagWorkflowRunner == null) {
+                throw new IllegalStateException("DAG runtime is not installed");
+            }
+            return dagWorkflowRunner.run(graph, request);
+        }
         WorkflowRunEntity runRow = openRun(request);
         String inputsRef = payloadStore.storeJson(request.workspaceId(), request.inputs());
         runRow.setInitialInputRef(inputsRef);

@@ -139,32 +139,32 @@ const modeLabel = computed(() => {
   width: 220px;
   min-height: 88px;
   border-radius: 10px;
-  background: var(--mc-bg-elevated, #ffffff);
-  border: 1px solid var(--mc-border, rgba(0, 0, 0, 0.12));
+  background: var(--mc-bg-elevated);
+  border: 1px solid var(--mc-border);
   color: var(--mc-text-primary, inherit);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 1px 2px var(--step-node-step-node-shadow);
   display: flex;
   align-items: stretch;
   overflow: hidden;
   transition: box-shadow 0.12s ease, transform 0.12s ease;
 }
 .step-node[data-selected="true"] {
-  box-shadow: 0 0 0 2px var(--mc-primary, #4084ff);
+  box-shadow: 0 0 0 2px var(--mc-primary);
   transform: translateY(-1px);
 }
 .step-band {
   width: 6px;
   flex: 0 0 6px;
-  background: var(--node-band, #4084ff);
+  background: var(--node-band);
 }
 /* Per-mode color bands so the canvas reads at a glance. */
-.step-node.mode-sequential       { --node-band: #4084ff; }
-.step-node.mode-fan_out          { --node-band: #b388ff; }
-.step-node.mode-collect          { --node-band: #7e57c2; }
-.step-node.mode-conditional      { --node-band: #ff8f3f; }
-.step-node.mode-await_approval   { --node-band: #ffb84d; }
-.step-node.mode-dispatch_channel { --node-band: #2ecc71; }
-.step-node.mode-write_memory     { --node-band: #1abc9c; }
+.step-node.mode-sequential       { --node-band: var(--step-node-step-node-mode-sequential-node-band); }
+.step-node.mode-fan_out          { --node-band: var(--step-node-step-node-mode-fan-out-node-band); }
+.step-node.mode-collect          { --node-band: var(--step-node-step-node-mode-collect-node-band); }
+.step-node.mode-conditional      { --node-band: var(--step-node-step-node-mode-conditional-node-band); }
+.step-node.mode-await_approval   { --node-band: var(--step-node-step-node-mode-await-approval-node-band); }
+.step-node.mode-dispatch_channel { --node-band: var(--step-node-step-node-mode-dispatch-channel-node-band); }
+.step-node.mode-write_memory     { --node-band: var(--step-node-step-node-mode-write-memory-node-band); }
 
 .step-body {
   flex: 1;
@@ -186,7 +186,7 @@ const modeLabel = computed(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--node-band, #4084ff);
+  color: var(--node-band);
 }
 .step-name {
   flex: 1;
@@ -199,7 +199,7 @@ const modeLabel = computed(() => {
   font-weight: 500;
   padding: 2px 6px;
   border-radius: 4px;
-  background: var(--mc-bg-muted, rgba(0, 0, 0, 0.06));
+  background: var(--mc-bg-muted);
   color: var(--mc-text-secondary, inherit);
   text-transform: lowercase;
   letter-spacing: 0.02em;

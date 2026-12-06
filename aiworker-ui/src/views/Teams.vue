@@ -5,13 +5,13 @@
         <!-- ==================== Team list ==================== -->
         <template v-if="!store.currentTeam">
           <div class="mc-page-header">
-            <div>
+            <div class="mc-page-header__main">
               <div class="mc-page-kicker">{{ t('teams.kicker') }}</div>
               <h1 class="mc-page-title">{{ t('teams.title') }}</h1>
               <p class="mc-page-desc">{{ t('teams.subtitle') }}</p>
             </div>
-            <div class="header-right">
-              <button class="btn-primary" @click="openCreateDialog">
+            <div class="mc-page-header__actions">
+              <button class="mc-btn mc-btn--primary" @click="openCreateDialog">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <line x1="12" y1="5" x2="12" y2="19" />
                   <line x1="5" y1="12" x2="19" y2="12" />
@@ -67,10 +67,10 @@
 
         <!-- ==================== Team detail ==================== -->
         <template v-else>
-          <div class="detail-header">
-            <div class="detail-header__left">
-              <button class="btn-secondary" @click="store.closeTeam()">← {{ t('teams.back') }}</button>
-              <h1 class="detail-header__title">{{ store.currentTeam.team.name }}</h1>
+          <div class="mc-page-header detail-header">
+            <div class="mc-page-header__main detail-header__left">
+              <button class="mc-btn mc-btn--secondary" @click="store.closeTeam()">← {{ t('teams.back') }}</button>
+              <h1 class="mc-page-title detail-header__title">{{ store.currentTeam.team.name }}</h1>
               <span class="lead-chip">
                 <span class="lead-chip__icon">
                   <AgentAvatar
@@ -83,7 +83,7 @@
                 {{ store.currentTeam.leadName }}
               </span>
             </div>
-            <div class="detail-header__right">
+            <div class="mc-page-header__actions detail-header__right">
               <div class="view-switch">
                 <button
                   class="view-seg"
@@ -98,11 +98,11 @@
               </div>
               <button
                 v-if="activeTab === 'board'"
-                class="btn-primary"
+                class="mc-btn mc-btn--primary"
                 @click="openTaskCreateDialog"
               >+ {{ t('teams.createTask') }}</button>
-              <button class="btn-secondary" @click="refreshBoard">{{ t('common.refresh') }}</button>
-              <button class="btn-danger" @click="removeTeam">{{ t('common.delete') }}</button>
+              <button class="mc-btn mc-btn--secondary" @click="refreshBoard">{{ t('common.refresh') }}</button>
+              <button class="mc-btn mc-btn--danger" @click="removeTeam">{{ t('common.delete') }}</button>
             </div>
           </div>
 
@@ -158,7 +158,7 @@
           <!-- Members -->
           <div v-else class="members-panel mc-surface-card">
             <div class="members-panel__toolbar">
-              <button class="btn-secondary" @click="memberDialogVisible = true">
+              <button class="mc-btn mc-btn--secondary" @click="memberDialogVisible = true">
                 + {{ t('teams.addMember') }}
               </button>
             </div>
@@ -178,7 +178,7 @@
                 </span>
                 <button
                   v-if="m.role !== 'lead'"
-                  class="member-row__remove"
+                  class="mc-btn mc-btn--ghost member-row__remove"
                   @click="removeMember(m)"
                 >{{ t('common.delete') }}</button>
               </div>
@@ -253,8 +253,8 @@
             </div>
           </div>
           <div class="modal-footer">
-            <button class="btn-secondary" @click="createDialogVisible = false">{{ t('common.cancel') }}</button>
-            <button class="btn-primary" :disabled="creating" @click="submitCreate">
+            <button class="mc-btn mc-btn--secondary" @click="createDialogVisible = false">{{ t('common.cancel') }}</button>
+            <button class="mc-btn mc-btn--primary" :disabled="creating" @click="submitCreate">
               {{ creating ? t('common.processing') : t('common.confirm') }}
             </button>
           </div>
@@ -312,8 +312,8 @@
             </div>
           </div>
           <div class="modal-footer">
-            <button class="btn-secondary" @click="memberDialogVisible = false">{{ t('common.cancel') }}</button>
-            <button class="btn-primary" :disabled="!memberForm.agentId" @click="submitAddMember">
+            <button class="mc-btn mc-btn--secondary" @click="memberDialogVisible = false">{{ t('common.cancel') }}</button>
+            <button class="mc-btn mc-btn--primary" :disabled="!memberForm.agentId" @click="submitAddMember">
               {{ t('common.confirm') }}
             </button>
           </div>
@@ -393,8 +393,8 @@
             </div>
           </div>
           <div class="modal-footer">
-            <button class="btn-secondary" @click="taskCreateDialogVisible = false">{{ t('common.cancel') }}</button>
-            <button class="btn-primary" :disabled="taskCreating" @click="submitTaskCreate">
+            <button class="mc-btn mc-btn--secondary" @click="taskCreateDialogVisible = false">{{ t('common.cancel') }}</button>
+            <button class="mc-btn mc-btn--primary" :disabled="taskCreating" @click="submitTaskCreate">
               {{ taskCreating ? t('common.processing') : t('common.confirm') }}
             </button>
           </div>
@@ -485,34 +485,34 @@
                   :placeholder="t('teams.commentPlaceholder')"
                   @keyup.enter="submitComment"
                 />
-                <button class="btn-secondary" @click="submitComment">{{ t('common.confirm') }}</button>
+                <button class="mc-btn mc-btn--secondary" @click="submitComment">{{ t('common.confirm') }}</button>
               </div>
             </div>
           </div>
           <div class="modal-footer">
             <button
               v-if="currentTask.task.conversationId"
-              class="btn-secondary modal-footer__left"
+              class="mc-btn mc-btn--secondary modal-footer__left"
               @click="openTaskRun"
             >{{ t('teams.viewRun') }}</button>
             <button
               v-if="currentTask.task.status === 'in_review'"
-              class="btn-success"
+              class="mc-btn mc-btn--primary"
               @click="approveTask"
             >{{ t('teams.approve') }}</button>
             <button
               v-if="currentTask.task.status === 'in_review'"
-              class="btn-danger"
+              class="mc-btn mc-btn--danger"
               @click="rejectTask"
             >{{ t('teams.reject') }}</button>
             <button
               v-if="['failed', 'stale'].includes(currentTask.task.status)"
-              class="btn-primary"
+              class="mc-btn mc-btn--primary"
               @click="retryTask"
             >{{ t('teams.retry') }}</button>
             <button
               v-if="['pending', 'blocked', 'in_progress'].includes(currentTask.task.status)"
-              class="btn-danger"
+              class="mc-btn mc-btn--danger"
               @click="cancelTask"
             >{{ t('common.cancel') }}</button>
           </div>
@@ -984,62 +984,6 @@ async function cancelTask() {
 </script>
 
 <style scoped>
-.header-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.btn-primary {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 9px 18px;
-  background: var(--mc-primary);
-  color: #fff;
-  border: none;
-  border-radius: 12px;
-  font-size: 14px;
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
-  transition: filter 0.15s;
-}
-.btn-primary:hover {
-  filter: brightness(1.06);
-}
-
-.btn-secondary {
-  padding: 8px 16px;
-  background: var(--mc-bg-elevated);
-  color: var(--mc-text-primary);
-  border: 1px solid var(--mc-border);
-  border-radius: 12px;
-  font-size: 14px;
-  font-family: inherit;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-.btn-secondary:hover {
-  background: var(--mc-bg-sunken);
-}
-
-.btn-danger {
-  padding: 8px 16px;
-  background: transparent;
-  color: var(--mc-danger, #d9534f);
-  border: 1px solid var(--mc-danger, #d9534f);
-  border-radius: 12px;
-  font-size: 14px;
-  font-family: inherit;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-.btn-danger:hover {
-  background: var(--mc-danger, #d9534f);
-  color: #fff;
-}
-
 /* ==================== empty state ==================== */
 
 .empty-state {
@@ -1080,8 +1024,8 @@ async function cancelTask() {
   transition: all 0.15s;
 }
 .team-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+  border-color: var(--mc-primary);
+  box-shadow: var(--mc-shadow-soft);
 }
 
 .team-card__top {
@@ -1144,7 +1088,7 @@ async function cancelTask() {
   height: 16px;
   border-radius: 50%;
   overflow: hidden;
-  background: #fff;
+  background: var(--teams-lead-chip-icon-agent-pill-icon-bg);
   flex-shrink: 0;
   line-height: 1;
 }
@@ -1168,17 +1112,17 @@ async function cancelTask() {
   background: currentColor;
 }
 .status-pill.is-active {
-  color: #16a34a;
-  background: rgba(22, 163, 74, 0.08);
-  border-color: rgba(22, 163, 74, 0.25);
+  color: var(--teams-status-pill-is-active-text);
+  background: var(--teams-status-pill-is-active-bg);
+  border-color: var(--teams-status-pill-is-active-border);
 }
 .status-pill.is-paused {
   color: var(--mc-text-tertiary);
 }
-.pill--completed { color: #16a34a; background: rgba(22, 163, 74, 0.08); border-color: rgba(22, 163, 74, 0.25); }
+.pill--completed { color: var(--teams-pill-completed-text); background: var(--teams-pill-completed-bg); border-color: var(--teams-pill-completed-border); }
 .pill--in_progress { color: var(--mc-primary); background: var(--mc-primary-bg); border-color: var(--mc-primary); }
-.pill--in_review { color: #d97706; background: rgba(217, 119, 6, 0.08); border-color: rgba(217, 119, 6, 0.3); }
-.pill--failed, .pill--cancelled { color: #dc2626; background: rgba(220, 38, 38, 0.07); border-color: rgba(220, 38, 38, 0.25); }
+.pill--in_review { color: var(--teams-pill-in-review-text); background: var(--teams-pill-in-review-bg); border-color: var(--teams-pill-in-review-border); }
+.pill--failed, .pill--cancelled { color: var(--teams-pill-failed-pill-cancelled-text); background: var(--teams-pill-failed-pill-cancelled-bg); border-color: var(--teams-pill-failed-pill-cancelled-border); }
 
 /* ==================== detail header ==================== */
 
@@ -1198,18 +1142,9 @@ async function cancelTask() {
 }
 .detail-header__title {
   margin: 0;
-  font-size: 22px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  color: var(--mc-text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .detail-header__right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  margin-left: auto;
 }
 
 /* Segmented switch — same pattern as the employees page view switch. */
@@ -1242,7 +1177,7 @@ async function cancelTask() {
 .view-seg.is-active {
   background: var(--mc-bg-elevated);
   color: var(--mc-text-primary);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 1px 4px var(--teams-view-seg-is-active-shadow);
 }
 
 /* ==================== kanban board ==================== */
@@ -1285,9 +1220,9 @@ async function cancelTask() {
 }
 .dot--todo { background: var(--mc-text-tertiary); }
 .dot--in_progress { background: var(--mc-primary); }
-.dot--in_review { background: #d97706; }
-.dot--completed { background: #16a34a; }
-.dot--closed { background: #dc2626; }
+.dot--in_review { background: var(--teams-dot-in-review-bg); }
+.dot--completed { background: var(--teams-dot-completed-bg); }
+.dot--closed { background: var(--teams-dot-closed-bg); }
 
 .board-col__label {
   font-size: 13px;
@@ -1325,7 +1260,7 @@ async function cancelTask() {
 .task-card:hover {
   transform: translateY(-1px);
   border-color: var(--mc-primary);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.07);
+  box-shadow: 0 4px 14px var(--teams-task-card-hover-shadow);
 }
 .task-card__num {
   font-size: 11px;
@@ -1438,22 +1373,16 @@ async function cancelTask() {
   color: var(--mc-text-secondary);
 }
 .role-chip.is-lead {
-  color: #d97706;
-  background: rgba(217, 119, 6, 0.08);
-  border-color: rgba(217, 119, 6, 0.3);
+  color: var(--teams-role-chip-is-lead-text);
+  background: var(--teams-role-chip-is-lead-bg);
+  border-color: var(--teams-role-chip-is-lead-border);
 }
 .member-row__remove {
-  border: none;
-  background: transparent;
-  color: var(--mc-danger, #d9534f);
+  color: var(--mc-danger);
   font-size: 13px;
-  font-family: inherit;
-  cursor: pointer;
-  padding: 4px 8px;
-  border-radius: 8px;
 }
 .member-row__remove:hover {
-  background: rgba(220, 38, 38, 0.07);
+  background: var(--teams-member-row-remove-hover-bg);
 }
 
 /* ==================== task detail dialog ==================== */
@@ -1502,9 +1431,9 @@ async function cancelTask() {
 }
 .task-detail__reason {
   border-radius: 12px;
-  border: 1px solid rgba(217, 119, 6, 0.3);
-  background: rgba(217, 119, 6, 0.07);
-  color: #b45309;
+  border: 1px solid var(--teams-task-detail-reason-border);
+  background: var(--teams-task-detail-reason-bg);
+  color: var(--teams-task-detail-reason-text);
   padding: 10px 12px;
 }
 .task-detail__muted {
@@ -1518,7 +1447,7 @@ async function cancelTask() {
   line-height: 1.6;
 }
 .comment-row.is-blocker {
-  border-left-color: #dc2626;
+  border-left-color: var(--teams-comment-row-is-blocker-border);
 }
 .comment-row__author {
   font-size: 12px;
@@ -1539,7 +1468,7 @@ async function cancelTask() {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(124, 63, 30, 0.45);
+  background: var(--teams-modal-overlay-bg);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1557,7 +1486,7 @@ async function cancelTask() {
   background: var(--mc-bg-elevated);
   border: 1px solid var(--mc-border);
   border-radius: 16px;
-  box-shadow: 0 16px 48px rgba(25, 14, 8, 0.18);
+  box-shadow: 0 16px 48px var(--teams-modal-shadow);
   overflow: hidden;
   animation: team-slide-up 0.2s ease;
 }
@@ -1639,7 +1568,7 @@ async function cancelTask() {
   color: var(--mc-text-secondary);
 }
 .form-group label i {
-  color: var(--mc-danger, #d9534f);
+  color: var(--mc-danger);
   font-style: normal;
 }
 .form-input {
@@ -1657,7 +1586,7 @@ async function cancelTask() {
 .form-input:focus {
   outline: none;
   border-color: var(--mc-primary);
-  box-shadow: 0 0 0 3px rgba(217, 119, 87, 0.12);
+  box-shadow: 0 0 0 3px var(--teams-form-input-focus-shadow);
 }
 .form-textarea {
   resize: vertical;
@@ -1713,11 +1642,11 @@ async function cancelTask() {
   align-self: center;
 }
 .dot-ev--completed,
-.dot-ev--approved { background: var(--mc-success, #67c23a); }
+.dot-ev--approved { background: var(--mc-success); }
 .dot-ev--failed,
 .dot-ev--blocker,
 .dot-ev--cancelled,
-.dot-ev--rejected { background: var(--mc-danger, #d9534f); }
+.dot-ev--rejected { background: var(--mc-danger); }
 .dot-ev--dispatched,
 .dot-ev--progress { background: var(--mc-primary); }
 .timeline-row__time {
@@ -1838,32 +1767,12 @@ async function cancelTask() {
   font-weight: 600;
 }
 .agent-pill.is-lead {
-  background: rgba(217, 119, 6, 0.1);
-  border-color: rgba(217, 119, 6, 0.45);
-  color: #b45309;
+  background: var(--teams-agent-pill-is-lead-bg);
+  border-color: var(--teams-agent-pill-is-lead-border);
+  color: var(--teams-agent-pill-is-lead-text);
 }
 .agent-pill__check {
   font-size: 11px;
   font-weight: 700;
-}
-
-.btn-success {
-  padding: 8px 16px;
-  background: #16a34a;
-  color: #fff;
-  border: none;
-  border-radius: 12px;
-  font-size: 14px;
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
-  transition: filter 0.15s;
-}
-.btn-success:hover {
-  filter: brightness(1.06);
-}
-.btn-primary:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
 }
 </style>

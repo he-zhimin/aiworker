@@ -43,7 +43,7 @@ import java.util.*;
 @Slf4j
 public class ILinkClient {
 
-    public static final String DEFAULT_BASE_URL = "https://ilinkai.weixin.qq.com";
+    public static final String DEFAULT_BASE_URL = com.aiworker.channel.config.ChannelApiUrls.weixin();
     private static final String CHANNEL_VERSION = "1.0.2";
     private static final ObjectMapper WIRE_OBJECT_MAPPER = new ObjectMapper();
 
@@ -56,7 +56,7 @@ public class ILinkClient {
     /** CDN 上传超时 */
     private static final Duration UPLOAD_TIMEOUT = Duration.ofSeconds(120);
     /** 微信 CDN 基础地址 */
-    private static final String CDN_BASE_URL = "https://novac2c.cdn.weixin.qq.com/c2c";
+    private static final String CDN_BASE_URL = com.aiworker.channel.config.ChannelApiUrls.weixinCdn();
 
     @Setter
     private String botToken;
@@ -291,7 +291,7 @@ public class ILinkClient {
     public byte[] downloadMedia(String url, String aesKeyParam, String encryptQueryParam) throws Exception {
         String downloadUrl;
         if (encryptQueryParam != null && !encryptQueryParam.isBlank()) {
-            String cdnBase = "https://novac2c.cdn.weixin.qq.com/c2c";
+            String cdnBase = CDN_BASE_URL;
             String enc = URLEncoder.encode(encryptQueryParam, StandardCharsets.UTF_8);
             downloadUrl = cdnBase + "/download?encrypted_query_param=" + enc;
         } else if (url != null && url.startsWith("http")) {

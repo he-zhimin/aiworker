@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AIWorker · 你的专属 AI 数字员工平台</title>
+<meta name="description" content="AIWorker 是一个基于 Spring Boot 3 + Spring AI 构建的开源 AI Agent 平台：ReAct 推理、任务规划、子代理协作、工具审批、技能与插件生态、多渠道接入，支持桌面端一键运行。" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1020'/%3E%3Cpath d='M18 44L32 18l14 26H18z' fill='%235eead4'/%3E%3Ccircle cx='32' cy='46' r='4' fill='%237c8cff'/%3E%3C/svg%3E" />
+<style>
+  :root{
+    --bg:#070b16;
+    --bg-soft:#0c1222;
+    --panel:rgba(255,255,255,.035);
+    --panel-2:rgba(255,255,255,.06);
+    --line:rgba(140,160,255,.14);
+    --line-strong:rgba(140,160,255,.28);
+    --text:#e8ecff;
+    --text-dim:#a3adcc;
+    --text-faint:#6d79a0;
+    --cyan:#5eead4;
+    --blue:#7c8cff;
+    --violet:#a78bfa;
+    --pink:#f472b6;
+    --amber:#fbbf24;
+    --radius:20px;
+    --max:1180px;
+    --mono:ui-monospace,SFMono-Regular,"JetBrains Mono","Cascadia Code",Consolas,monospace;
+    --sans:"Inter","HarmonyOS Sans SC","PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    font-family:var(--sans);
+    background:var(--bg);
+    color:var(--text);
+    line-height:1.65;
+    -webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
+  }
+  body::before{
+    content:"";
+    position:fixed;inset:0;z-index:-2;
+    background:
+      radial-gradient(900px 520px at 12% -8%, rgba(94,234,212,.13), transparent 60%),
+      radial-gradient(820px 560px at 88% 4%, rgba(124,140,255,.16), transparent 62%),
+      radial-gradient(700px 520px at 50% 105%, rgba(167,139,250,.10), transparent 65%);
+  }
+  body::after{
+    content:"";
+    position:fixed;inset:0;z-index:-1;pointer-events:none;
+    background-image:linear-gradient(rgba(140,160,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(140,160,255,.045) 1px,transparent 1px);
+    background-size:64px 64px;
+    mask-image:radial-gradient(ellipse 80% 60% at 50% 0%,#000 30%,transparent 78%);
+    -webkit-mask-image:radial-gradient(ellipse 80% 60% at 50% 0%,#000 30%,transparent 78%);
+  }
+  a{color:inherit;text-decoration:none}
+  .wrap{max-width:var(--max);margin:0 auto;padding:0 24px}
+
+  /* ---------- Nav ---------- */
+  header{
+    position:sticky;top:0;z-index:50;
+    backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+    background:rgba(7,11,22,.72);
+    border-bottom:1px solid rgba(140,160,255,.10);
+  }
+  .nav{display:flex;align-items:center;justify-content:space-between;height:68px}
+  .brand{display:flex;align-items:center;gap:11px;font-weight:700;letter-spacing:.2px;font-size:1.06rem}
+  .brand svg{width:32px;height:32px;flex:none}
+  .brand b{background:linear-gradient(100deg,#fff,#b9c4ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .nav-links{display:flex;align-items:center;gap:6px}
+  .nav-links a{
+    font-size:.9rem;color:var(--text-dim);padding:8px 13px;border-radius:10px;transition:.22s;
+  }
+  .nav-links a:hover{color:#fff;background:var(--panel-2)}
+  .nav-cta{
+    margin-left:12px;padding:9px 18px !important;border-radius:11px;
+    color:#06121a !important;font-weight:700;
+    background:linear-gradient(100deg,var(--cyan),#8ee9ff);
+    box-shadow:0 8px 30px -10px rgba(94,234,212,.7);
+  }
+  .nav-cta:hover{transform:translateY(-1px);filter:brightness(1.05)}
+  .menu-btn{display:none;background:none;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:7px 10px;cursor:pointer}
+
+  /* ---------- Hero ---------- */
+  .hero{position:relative;padding:96px 0 72px;overflow:hidden}
+  .orb{position:absolute;border-radius:50%;filter:blur(70px);opacity:.55;pointer-events:none;z-index:-1;animation:float 14s ease-in-out infinite}
+  .orb.a{width:420px;height:420px;background:rgba(94,234,212,.22);top:-120px;left:-80px}
+  .orb.b{width:460px;height:460px;background:rgba(124,140,255,.24);top:-60px;right:-120px;animation-delay:-5s}
+  .orb.c{width:320px;height:320px;background:rgba(167,139,250,.18);bottom:-160px;left:40%;animation-delay:-9s}
+  @keyframes float{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-24px,0)}}
+
+  .badge{
+    display:inline-flex;align-items:center;gap:9px;
+    padding:7px 15px;border-radius:999px;font-size:.82rem;color:#bfe9ff;
+    border:1px solid rgba(94,234,212,.28);
+    background:linear-gradient(100deg,rgba(94,234,212,.12),rgba(124,140,255,.12));
+    letter-spacing:.3px;
+  }
+  .badge .dot{width:7px;height:7px;border-radius:50%;background:var(--cyan);box-shadow:0 0 0 4px rgba(94,234,212,.16);animation:pulse 2.2s infinite}
+  @keyframes pulse{50%{box-shadow:0 0 0 8px rgba(94,234,212,0)}}
+
+  .hero h1{
+    margin:24px 0 0;font-size:clamp(2.3rem,5.4vw,4.05rem);line-height:1.13;letter-spacing:-1.6px;font-weight:800;
+  }
+  .hero h1 .grad{
+    background:linear-gradient(100deg,var(--cyan) 0%,#8fd6ff 35%,var(--blue) 72%,var(--violet) 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .hero p.lead{
+    margin:24px 0 0;max-width:720px;font-size:clamp(1rem,1.6vw,1.18rem);color:var(--text-dim);
+  }
+  .hero-actions{display:flex;flex-wrap:wrap;gap:14px;margin-top:36px}
+  .btn{
+    display:inline-flex;align-items:center;gap:9px;padding:13px 24px;border-radius:13px;
+    font-weight:700;font-size:.95rem;transition:.24s;border:1px solid transparent;
+  }
+  .btn.primary{
+    color:#06121a;background:linear-gradient(100deg,var(--cyan),#9ceeff);
+    box-shadow:0 14px 40px -14px rgba(94,234,212,.75);
+  }
+  .btn.primary:hover{transform:translateY(-2px);box-shadow:0 20px 50px -16px rgba(94,234,212,.85)}
+  .btn.ghost{color:var(--text);border-color:var(--line-strong);background:var(--panel)}
+  .btn.ghost:hover{background:var(--panel-2);border-color:rgba(140,160,255,.45);transform:translateY(-2px)}
+  .btn svg{width:17px;height:17px}
+
+  /* terminal card */
+  .hero-grid{display:grid;grid-template-columns:1.08fr .92fr;gap:52px;align-items:center}
+  .terminal{
+    border-radius:16px;border:1px solid var(--line-strong);
+    background:linear-gradient(160deg,rgba(16,22,42,.95),rgba(9,13,26,.95));
+    box-shadow:0 40px 90px -40px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.06);
+    overflow:hidden;transform:perspective(1200px) rotateY(-6deg) rotateX(2deg);
+    transition:transform .5s;
+  }
+  .terminal:hover{transform:perspective(1200px) rotateY(0) rotateX(0)}
+  .term-bar{display:flex;align-items:center;gap:8px;padding:12px 15px;border-bottom:1px solid rgba(140,160,255,.12);background:rgba(255,255,255,.02)}
+  .term-bar i{width:11px;height:11px;border-radius:50%;display:block}
+  .term-bar i:nth-child(1){background:#ff5f57}.term-bar i:nth-child(2){background:#febc2e}.term-bar i:nth-child(3){background:#28c840}
+  .term-bar span{margin-left:8px;font-family:var(--mono);font-size:.76rem;color:var(--text-faint)}
+  .term-body{padding:20px 20px 24px;font-family:var(--mono);font-size:.83rem;line-height:1.9;overflow-x:auto}
+  .term-body .c-cmd{color:var(--cyan)}
+  .term-body .c-key{color:var(--violet)}
+  .term-body .c-str{color:#fcd34d}
+  .term-body .c-dim{color:#6d79a0}
+  .term-body .c-ok{color:#4ade80}
+  .cursor{display:inline-block;width:8px;height:15px;background:var(--cyan);vertical-align:-2px;animation:blink 1.1s steps(2) infinite}
+  @keyframes blink{50%{opacity:0}}
+
+  /* ---------- Stats ---------- */
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-top:76px}
+  .stat{
+    padding:24px 22px;border-radius:var(--radius);border:1px solid var(--line);
+    background:linear-gradient(160deg,rgba(255,255,255,.05),rgba(255,255,255,.015));
+    transition:.3s;
+  }
+  .stat:hover{border-color:var(--line-strong);transform:translateY(-3px)}
+  .stat .num{font-size:2rem;font-weight:800;letter-spacing:-1px;background:linear-gradient(100deg,#fff,#9fb0ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .stat .lbl{font-size:.87rem;color:var(--text-dim);margin-top:6px}
+
+  /* ---------- Section ---------- */
+  section{padding:92px 0;position:relative}
+  .sec-head{max-width:740px;margin:0 auto 54px;text-align:center}
+  .eyebrow{
+    font-family:var(--mono);font-size:.78rem;letter-spacing:2.5px;text-transform:uppercase;
+    color:var(--cyan);opacity:.9;display:inline-block;margin-bottom:14px;
+  }
+  .sec-head h2{font-size:clamp(1.75rem,3.4vw,2.6rem);letter-spacing:-1px;font-weight:800;line-height:1.22}
+  .sec-head p{margin-top:16px;color:var(--text-dim);font-size:1.02rem}
+
+  /* highlight cards */
+  .hl-card{
+    display:grid;grid-template-columns:64px 1fr;gap:24px;
+    padding:30px 30px;border-radius:22px;border:1px solid var(--line);
+    background:linear-gradient(165deg,rgba(255,255,255,.055),rgba(255,255,255,.012));
+    transition:.32s;position:relative;overflow:hidden;
+  }
+  .hl-card:hover{transform:translateY(-4px);border-color:var(--line-strong)}
+  .hl-icon{
+    width:64px;height:64px;border-radius:16px;display:grid;place-items:center;
+    background:linear-gradient(150deg,rgba(94,234,212,.16),rgba(124,140,255,.14));
+    border:1px solid rgba(94,234,212,.22);color:var(--cyan);flex:none;
+  }
+  .hl-icon svg{width:30px;height:30px}
+  .hl-card h3{font-size:1.22rem;font-weight:800;letter-spacing:-.3px;margin-bottom:4px}
+  .hl-card .sub{font-family:var(--mono);font-size:.75rem;color:var(--cyan);opacity:.85;margin-bottom:12px}
+  .hl-card p{font-size:.92rem;color:var(--text-dim);margin-bottom:14px}
+  .hl-points{list-style:none;display:grid;gap:9px}
+  .hl-points li{
+    display:flex;gap:10px;font-size:.88rem;color:var(--text-dim);line-height:1.6;
+  }
+  .hl-points li::before{
+    content:"✓";flex:none;width:18px;height:18px;border-radius:6px;font-size:.72rem;font-weight:700;
+    display:grid;place-items:center;margin-top:2px;color:#06121a;
+    background:linear-gradient(140deg,var(--cyan),#9ceeff);
+  }
+  .hl-points b{color:var(--text);font-weight:600}
+  .hl-list{display:grid;gap:20px}
+
+  /* feature cards */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+  .card{
+    position:relative;padding:28px 26px;border-radius:var(--radius);
+    border:1px solid var(--line);
+    background:linear-gradient(165deg,rgba(255,255,255,.055),rgba(255,255,255,.012));
+    transition:.32s;overflow:hidden;
+  }
+  .card::before{
+    content:"";position:absolute;inset:0;border-radius:var(--radius);padding:1px;
+    background:linear-gradient(150deg,rgba(94,234,212,.5),transparent 42%,transparent 62%,rgba(124,140,255,.45));
+    -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+    -webkit-mask-composite:xor;mask-composite:exclude;
+    opacity:0;transition:.35s;pointer-events:none;
+  }
+  .card:hover{transform:translateY(-4px);background:linear-gradient(165deg,rgba(255,255,255,.075),rgba(255,255,255,.02))}
+  .card:hover::before{opacity:1}
+  .icon{
+    width:46px;height:46px;border-radius:13px;display:grid;place-items:center;margin-bottom:18px;
+    background:linear-gradient(150deg,rgba(94,234,212,.16),rgba(124,140,255,.14));
+    border:1px solid rgba(94,234,212,.22);color:var(--cyan);
+  }
+  .icon svg{width:23px;height:23px}
+  .card h3{font-size:1.08rem;font-weight:700;margin-bottom:9px;letter-spacing:-.2px}
+  .card p{font-size:.9rem;color:var(--text-dim);line-height:1.72}
+  .card .tag{
+    display:inline-block;margin-top:16px;font-family:var(--mono);font-size:.72rem;
+    color:var(--text-faint);border:1px solid var(--line);padding:3px 9px;border-radius:7px;
+  }
+
+  /* architecture */
+  .arch{
+    border-radius:24px;border:1px solid var(--line);
+    background:linear-gradient(165deg,rgba(12,18,34,.9),rgba(8,12,24,.9));
+    padding:34px 26px 18px;box-shadow:0 40px 100px -50px #000;
+  }
+  .arch svg{width:100%;height:auto;display:block}
+  .arch-legend{display:flex;flex-wrap:wrap;gap:20px;justify-content:center;margin-top:14px;padding-bottom:12px}
+  .arch-legend span{display:inline-flex;align-items:center;gap:8px;font-size:.82rem;color:var(--text-dim)}
+  .arch-legend i{width:10px;height:10px;border-radius:3px;display:block}
+
+  /* channels */
+  .chan-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:16px}
+  .chan{
+    padding:26px 16px;border-radius:16px;text-align:center;border:1px solid var(--line);
+    background:var(--panel);transition:.28s;
+  }
+  .chan:hover{transform:translateY(-4px);border-color:var(--line-strong);background:var(--panel-2)}
+  .chan .glyph{font-size:1.1rem;font-weight:800;letter-spacing:.5px;margin-bottom:9px;
+    background:linear-gradient(100deg,var(--cyan),var(--blue));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .chan .nm{font-size:.86rem;color:var(--text-dim)}
+
+  /* stack */
+  .stack-groups{display:grid;grid-template-columns:repeat(3,1fr);gap:26px}
+  .stack-group h4{font-size:.9rem;letter-spacing:.5px;color:var(--text);margin-bottom:16px;font-weight:700}
+  .chips{display:flex;flex-wrap:wrap;gap:9px}
+  .chip{
+    font-family:var(--mono);font-size:.76rem;padding:7px 12px;border-radius:9px;
+    border:1px solid var(--line);color:var(--text-dim);background:rgba(255,255,255,.028);
+    transition:.22s;
+  }
+  .chip:hover{color:#fff;border-color:rgba(94,234,212,.4);background:rgba(94,234,212,.08)}
+
+  /* quickstart */
+  .qs{display:grid;grid-template-columns:.95fr 1.05fr;gap:44px;align-items:center}
+  .steps{list-style:none;display:grid;gap:18px}
+  .steps li{display:flex;gap:16px}
+  .steps .n{
+    flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;
+    font-family:var(--mono);font-size:.86rem;font-weight:700;color:#06121a;
+    background:linear-gradient(140deg,var(--cyan),#9ceeff);
+  }
+  .steps h5{font-size:.98rem;font-weight:700;margin-bottom:4px}
+  .steps p{font-size:.88rem;color:var(--text-dim)}
+  .code-card{
+    border-radius:16px;border:1px solid var(--line-strong);overflow:hidden;
+    background:linear-gradient(160deg,rgba(16,22,42,.96),rgba(9,13,26,.96));
+    box-shadow:0 30px 80px -40px #000;
+  }
+  .code-card pre{padding:20px 22px;overflow-x:auto;font-family:var(--mono);font-size:.84rem;line-height:1.85}
+  .code-card .ln{color:var(--text-faint);user-select:none;margin-right:14px}
+  .code-card .kw{color:var(--violet)}
+  .code-card .fn{color:var(--cyan)}
+  .code-card .st{color:#fcd34d}
+  .code-card .cm{color:#5f6b8f}
+
+  /* CTA */
+  .cta{
+    position:relative;border-radius:26px;padding:60px 40px;text-align:center;overflow:hidden;
+    border:1px solid var(--line-strong);
+    background:
+      radial-gradient(700px 300px at 50% -30%,rgba(94,234,212,.18),transparent 70%),
+      linear-gradient(160deg,rgba(19,26,48,.96),rgba(10,14,28,.96));
+  }
+  .cta h2{font-size:clamp(1.7rem,3.4vw,2.5rem);letter-spacing:-1px;font-weight:800}
+  .cta p{color:var(--text-dim);margin:16px auto 30px;max-width:560px}
+  .cta-actions{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
+
+  /* footer */
+  footer{border-top:1px solid rgba(140,160,255,.1);padding:46px 0 40px;margin-top:20px}
+  .foot{display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap}
+  .foot p{font-size:.84rem;color:var(--text-faint)}
+  .foot-links{display:flex;gap:22px;flex-wrap:wrap}
+  .foot-links a{font-size:.84rem;color:var(--text-dim);transition:.2s}
+  .foot-links a:hover{color:var(--cyan)}
+
+  /* reveal */
+  .reveal{opacity:0;transform:translateY(26px);transition:opacity .7s cubic-bezier(.2,.7,.3,1),transform .7s cubic-bezier(.2,.7,.3,1)}
+  .reveal.in{opacity:1;transform:none}
+
+  /* responsive */
+  @media(max-width:980px){
+    .hero-grid{grid-template-columns:1fr;gap:42px}
+    .terminal{transform:none}
+    .stats{grid-template-columns:repeat(2,1fr)}
+    .cards{grid-template-columns:repeat(2,1fr)}
+    .chan-grid{grid-template-columns:repeat(3,1fr)}
+    .stack-groups{grid-template-columns:1fr}
+    .qs{grid-template-columns:1fr;gap:32px}
+    .nav-links{display:none}
+    .menu-btn{display:block}
+    .nav-links.open{
+      display:flex;position:absolute;top:68px;left:0;right:0;flex-direction:column;
+      background:rgba(9,13,26,.98);padding:16px;gap:4px;border-bottom:1px solid var(--line);
+    }
+    .nav-links.open a{width:100%}
+    .nav-links.open .nav-cta{margin:8px 0 0;text-align:center;justify-content:center}
+  }
+  @media(max-width:640px){
+    .hero{padding:64px 0 40px}
+    section{padding:64px 0}
+    .cards{grid-template-columns:1fr}
+    .hl-card{grid-template-columns:1fr;gap:16px}
+    .chan-grid{grid-template-columns:repeat(2,1fr)}
+    .stats{grid-template-columns:1fr 1fr}
+    .cta{padding:44px 22px}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="#top" aria-label="AIWorker">
+      <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <rect width="64" height="64" rx="15" fill="#0e1424" stroke="rgba(94,234,212,.35)"/>
+        <path d="M18 45L32 17l14 28H18z" fill="url(#g1)"/>
+        <circle cx="32" cy="46" r="4" fill="#7c8cff"/>
+        <defs><linearGradient id="g1" x1="18" y1="17" x2="46" y2="45" gradientUnits="userSpaceOnUse">
+          <stop stop-color="#5eead4"/><stop offset="1" stop-color="#7c8cff"/>
+        </linearGradient></defs>
+      </svg>
+      <b>AIWorker</b>
+    </a>
+    <button class="menu-btn" id="menuBtn" aria-label="菜单">☰</button>
+    <nav class="nav-links" id="navLinks">
+      <a href="#highlights">三大亮点</a>
+      <a href="#capabilities">核心能力</a>
+      <a href="#architecture">系统架构</a>
+      <a href="#channels">渠道接入</a>
+      <a href="#stack">技术栈</a>
+      <a href="#start" class="nav-cta">快速开始</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <!-- Hero -->
+  <section class="hero">
+    <div class="orb a"></div><div class="orb b"></div><div class="orb c"></div>
+    <div class="wrap">
+      <div class="hero-grid">
+        <div>
+          <span class="badge"><span class="dot"></span>开源 · AI Agent 平台 · v2.1</span>
+          <h1>打造属于你的<br /><span class="grad">AI 数字员工</span></h1>
+          <p class="lead">
+            AIWorker 是一个以 Spring Boot 3 与 Spring AI 为核心构建的智能体平台。
+            它将推理、规划、工具调用、子代理协作与企业级审批安全融为一体，
+            让 AI 不只回答问题，而是真正地完成任务。
+          </p>
+          <div class="hero-actions">
+            <a class="btn primary" href="#start">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+              开始使用
+            </a>
+            <a class="btn ghost" href="#architecture">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+              了解架构
+            </a>
+          </div>
+        </div>
+
+        <div class="terminal" aria-hidden="true">
+          <div class="term-bar"><i></i><i></i><i></i><span>aiworker · agent-runtime</span></div>
+          <div class="term-body">
+            <div><span class="c-dim">$</span> <span class="c-cmd">aiworker agent run</span> --goal <span class="c-str">"分析本周销售数据并生成周报"</span></div>
+            <div><span class="c-dim">[plan]</span> 拆解为 <span class="c-key">4</span> 个步骤</div>
+            <div><span class="c-dim">[tool]</span> datasource.query <span class="c-ok">✓</span></div>
+            <div><span class="c-dim">[tool]</span> code.execute <span class="c-ok">✓</span></div>
+            <div><span class="c-dim">[guard]</span> 高风险操作 → <span class="c-key">等待人工审批</span></div>
+            <div><span class="c-ok">[done]</span> 已生成 <span class="c-str">weekly-report.docx</span></div>
+            <div><span class="c-dim">$</span> <span class="cursor"></span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="stats reveal">
+        <div class="stat"><div class="num">ReAct</div><div class="lbl">推理-行动循环引擎</div></div>
+        <div class="stat"><div class="num">Plan</div><div class="lbl">任务规划与分步执行</div></div>
+        <div class="stat"><div class="num">5+</div><div class="lbl">企业协作渠道接入</div></div>
+        <div class="stat"><div class="num">Java 21</div><div class="lbl">现代化运行时</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Highlights -->
+  <section id="highlights">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="eyebrow">Highlights</span>
+        <h2>三个让 AIWorker 与众不同的能力</h2>
+        <p>数字员工极速上工、流程化执行体系、多智能体团队协作——从单点智能走向组织级生产力。</p>
+      </div>
+
+      <div class="hl-list">
+        <!-- 1 数字员工接入飞书 -->
+        <article class="hl-card reveal">
+          <div class="hl-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></svg>
+          </div>
+          <div>
+            <h3>数字员工，简单配置即可入驻飞书</h3>
+            <div class="sub">Digital Worker × Feishu · Zero-Code Onboarding</div>
+            <p>创建一个智能体，填入飞书应用凭证，你的「AI 数字员工」就正式上岗：群里 @ 它即答，私聊它干活，无需写一行代码。</p>
+            <ul class="hl-points">
+              <li><b>填凭证即接入</b> — 只需飞书应用 App ID / Secret 与回调地址，机器人即刻出现在群聊与私聊中</li>
+              <li><b>飞书原生体验</b> — 支持群内 @ 召唤、会话上下文记忆、文档/图片/文件收发</li>
+              <li><b>团队身份打通</b> — 飞书 SSO 登录，成员无需再注册账号，权限随组织自动继承</li>
+              <li><b>同一套通道抽象</b> — 钉钉、Slack、Discord、网页端同样简单，一次配置多端上岗</li>
+            </ul>
+          </div>
+        </article>
+
+        <!-- 2 Workflow + SOP/OKR -->
+        <article class="hl-card reveal">
+          <div class="hl-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M7.5 6h9M6 8.2 10.5 16M18 8.2 13.5 16"/></svg>
+          </div>
+          <div>
+            <h3>Workflow + SOP / OKR 的流程化执行体系</h3>
+            <div class="sub">Workflow Engine · SOP Router · Goal Alignment</div>
+            <p>把团队的最佳实践变成可复用的执行资产：工作流编排任务流转，SOP 沉淀标准动作，OKR 对齐目标与进度——智能体按章办事，结果稳定可复制。</p>
+            <ul class="hl-points">
+              <li><b>工作流引擎</b> — 可视化编排任务节点，支持人工审批卡点、暂停与恢复，长流程不失控</li>
+              <li><b>SOP 生成与路由</b> — 从历史任务自动沉淀 SOP，智能体按分支规则路由执行，动作有据可依</li>
+              <li><b>OKR 目标对齐</b> — 目标拆解为智能体可执行的关键结果，进度实时汇总、偏差及时暴露</li>
+              <li><b>任务看板闭环</b> — 计划、执行、验收全链路可视，团队协作像看板一样清晰</li>
+            </ul>
+          </div>
+        </article>
+
+        <!-- 3 Agent Team -->
+        <article class="hl-card reveal">
+          <div class="hl-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9.5" cy="7" r="3.5"/><path d="M22 21v-2a4 4 0 0 0-3-3.85"/><path d="M16 3.6a4 4 0 0 1 0 6.8"/></svg>
+          </div>
+          <div>
+            <h3>Agent Team：一群智能体像团队一样干活</h3>
+            <div class="sub">Multi-Agent Team · Dispatch · Collaborate</div>
+            <p>不是单个 AI，而是一个可组建的智能体团队：主管派发任务、成员并行执行、结果自动汇总，复杂工作被拆成协作网络。</p>
+            <ul class="hl-points">
+              <li><b>智能体组队</b> — 按技能自由组建团队，每个成员绑定专属工具、知识与职责</li>
+              <li><b>任务派发与协同</b> — 主管智能体自动拆解并派发子任务，成员并行推进、互不干扰</li>
+              <li><b>独立沙箱执行</b> — 子任务在独立沙箱运行，上下文隔离、用量独立统计，安全可控</li>
+              <li><b>汇报与广播</b> — 执行结果自动汇报汇总，重要进展可广播到团队渠道</li>
+            </ul>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- Capabilities -->
+  <section id="capabilities">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="eyebrow">Capabilities</span>
+        <h2>不止于聊天，而是一个完整的智能体系统</h2>
+        <p>从单步对话到复杂任务编排，AIWorker 提供了一整套生产级的 Agent 能力模块。</p>
+      </div>
+
+      <div class="cards">
+        <article class="card reveal">
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a5 5 0 0 0-5 5 4 4 0 0 0-1 7.87V19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-3.13A4 4 0 0 0 17 8a5 5 0 0 0-5-5z"/><path d="M9 22v-4M15 22v-4"/></svg></div>
+          <h3>ReAct 推理引擎</h3>
+          <p>基于状态图的「思考—行动—观察」循环，模型可自主调用工具、读取结果并迭代推理，直到目标达成。</p>
+          <span class="tag">StateGraph · ReasoningNode</span>
+        </article>
+
+        <article class="card reveal">
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg></div>
+          <h3>计划-执行范式</h3>
+          <p>面对复杂目标时先拆解计划，再逐步执行与追踪进度，任务可中断、可暂停、可复盘，过程透明可控。</p>
+          <span class="tag">PlanExecute · StepTracker</span>
+        </article>
+
+        <article class="card reveal">
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/><path d="M10 6.5h4a3 3 0 0 1 3 3v4"/><path d="M6.5 10v4a3 3 0 0 0 3 3h4"/></svg></div>
+          <h3>子代理协作</h3>
+          <p>主代理可将任务委托给子代理并行处理，独立沙箱、独立上下文、独立用量统计，最后统一汇总结果。</p>
+          <span class="tag">Subagent · Sandbox</span>
+        </article>
+
+        <article class="card reveal">
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg></div>
+          <h3>工具审批与安全护栏</h3>
+          <p>高危工具调用自动进入人工审批流，支持自动授权规则、安全下限与完整审计日志，让自动化放心落地。</p>
+          <span class="tag">Approval · Audit · Guard</span>
+        </article>
+
+        <article class="card reveal">
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/><circle cx="19" cy="17" r="2.4"/></svg></div>
+          <h3>技能与插件生态</h3>
+          <p>可复用的技能包、标准化的插件接口，涵盖记忆、搜索、渠道等扩展点，按需装配到每个智能体。</p>
+          <span class="tag">Plugin API · Skills</span>
+        </article>
+
+        <article class="card reveal">
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></svg></div>
+          <h3>多渠道接入</h3>
+          <p>钉钉、飞书、Slack、Discord 与网页对话统一接入，同一个智能体在团队日常使用的工具里随时待命。</p>
+          <span class="tag">Channel · Webhook</span>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- Architecture -->
+  <section id="architecture">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="eyebrow">Architecture</span>
+        <h2>清晰分层的智能体架构</h2>
+        <p>从接入层到模型层，每一层都可独立演进、独立扩展，兼顾灵活性与可维护性。</p>
+      </div>
+
+      <div class="arch reveal">
+        <svg viewBox="0 0 1060 470" role="img" aria-label="AIWorker 架构图">
+          <defs>
+            <linearGradient id="box" x1="0" y1="0" x2="0" y2="1">
+              <stop stop-color="rgba(255,255,255,.075)"/><stop offset="1" stop-color="rgba(255,255,255,.02)"/>
+            </linearGradient>
+            <linearGradient id="acc" x1="0" y1="0" x2="1" y2="0">
+              <stop stop-color="#5eead4"/><stop offset="1" stop-color="#7c8cff"/>
+            </linearGradient>
+            <marker id="arw" markerWidth="10" markerHeight="10" refX="7" refY="3.2" orient="auto">
+              <path d="M0,0 L7,3.2 L0,6.4" fill="none" stroke="rgba(140,160,255,.6)" stroke-width="1.4"/>
+            </marker>
+          </defs>
+
+          <!-- layer labels -->
+          <g font-family="ui-monospace,Consolas,monospace" font-size="11" fill="#6d79a0">
+            <text x="18" y="52">接入层</text>
+            <text x="18" y="140">编排层</text>
+            <text x="18" y="244">能力层</text>
+            <text x="18" y="352">基础设施</text>
+          </g>
+
+          <!-- rows backgrounds -->
+          <g>
+            <rect x="80" y="26" width="960" height="56" rx="12" fill="rgba(94,234,212,.045)" stroke="rgba(94,234,212,.16)"/>
+            <rect x="80" y="112" width="960" height="76" rx="12" fill="rgba(124,140,255,.06)" stroke="rgba(124,140,255,.18)"/>
+            <rect x="80" y="216" width="960" height="64" rx="12" fill="rgba(167,139,250,.05)" stroke="rgba(167,139,250,.16)"/>
+            <rect x="80" y="320" width="960" height="56" rx="12" fill="rgba(255,255,255,.03)" stroke="rgba(140,160,255,.14)"/>
+          </g>
+
+          <!-- access -->
+          <g font-size="12.5" fill="#dbe2ff" text-anchor="middle" font-family="Inter,sans-serif">
+            <g>
+              <rect x="100" y="38" width="108" height="32" rx="8" fill="url(#box)" stroke="rgba(140,160,255,.22)"/><text x="154" y="59">Web 控制台</text>
+              <rect x="222" y="38" width="108" height="32" rx="8" fill="url(#box)" stroke="rgba(140,160,255,.22)"/><text x="276" y="59">桌面客户端</text>
+              <rect x="344" y="38" width="108" height="32" rx="8" fill="url(#box)" stroke="rgba(140,160,255,.22)"/><text x="398" y="59">钉钉 / 飞书</text>
+              <rect x="466" y="38" width="108" height="32" rx="8" fill="url(#box)" stroke="rgba(140,160,255,.22)"/><text x="520" y="59">Slack / Discord</text>
+              <rect x="588" y="38" width="108" height="32" rx="8" fill="url(#box)" stroke="rgba(140,160,255,.22)"/><text x="642" y="59">开放 API</text>
+              <rect x="710" y="38" width="108" height="32" rx="8" fill="url(#box)" stroke="rgba(140,160,255,.22)"/><text x="764" y="59">Webhook</text>
+              <rect x="832" y="38" width="108" height="32" rx="8" fill="url(#box)" stroke="rgba(140,160,255,.22)"/><text x="886" y="59">定时任务</text>
+            </g>
+          </g>
+
+          <!-- orchestration -->
+          <g font-size="12.5" fill="#dbe2ff" text-anchor="middle" font-family="Inter,sans-serif">
+            <rect x="100" y="128" width="150" height="44" rx="9" fill="url(#box)" stroke="rgba(94,234,212,.38)"/><text x="175" y="155">ReAct 智能体</text>
+            <rect x="266" y="128" width="150" height="44" rx="9" fill="url(#box)" stroke="rgba(124,140,255,.42)"/><text x="341" y="155">计划-执行</text>
+            <rect x="432" y="128" width="150" height="44" rx="9" fill="url(#box)" stroke="rgba(167,139,250,.42)"/><text x="507" y="155">子代理委派</text>
+            <rect x="598" y="128" width="150" height="44" rx="9" fill="url(#box)" stroke="rgba(251,191,36,.36)"/><text x="673" y="155">审批与授权</text>
+            <rect x="764" y="128" width="150" height="44" rx="9" fill="url(#box)" stroke="rgba(140,160,255,.26)"/><text x="839" y="155">上下文预算</text>
+          </g>
+
+          <!-- capability -->
+          <g font-size="12.5" fill="#dbe2ff" text-anchor="middle" font-family="Inter,sans-serif">
+            <rect x="100" y="232" width="118" height="32" rx="8" fill="url(#box)" stroke="rgba(140,160,255,.22)"/><text x="159" y="253">工具集</text>
+            <rect x="230" y="232" width="118" height="32" rx="8" fill="url(#box)" stroke="rgba(140,160,255,.22)"/><text x="289" y="253">技能包</text>
+            <rect x="360" y="232" width="118" height="32" rx="8" fill="url(#box)" stroke="rgba(140,160,255,.22)"/><text x="419" y="253">文档解析</text>
+            <rect x="490" y="232" width="118" height="32" rx="8" fill="url(#box)" stroke="rgba(140,160,255,.22)"/><text x="549" y="253">浏览器自动化</text>
+            <rect x="620" y="232" width="118" height="32" rx="8" fill="url(#box)" stroke="rgba(140,160,255,.22)"/><text x="679" y="253">记忆插件</text>
+            <rect x="750" y="232" width="118" height="32" rx="8" fill="url(#box)" stroke="rgba(140,160,255,.22)"/><text x="809" y="253">搜索插件</text>
+            <rect x="880" y="232" width="118" height="32" rx="8" fill="url(#box)" stroke="rgba(140,160,255,.22)"/><text x="939" y="253">数据源</text>
+          </g>
+
+          <!-- infra -->
+          <g font-size="12.5" fill="#c9d2f2" text-anchor="middle" font-family="Inter,sans-serif">
+            <rect x="100" y="332" width="150" height="32" rx="8" fill="url(#box)" stroke="rgba(140,160,255,.18)"/><text x="175" y="353">Spring Boot 3</text>
+            <rect x="266" y="332" width="150" height="32" rx="8" fill="url(#box)" stroke="rgba(140,160,255,.18)"/><text x="341" y="353">Spring AI</text>
+            <rect x="432" y="332" width="150" height="32" rx="8" fill="url(#box)" stroke="rgba(140,160,255,.18)"/><text x="507" y="353">多模型供应商</text>
+            <rect x="598" y="332" width="150" height="32" rx="8" fill="url(#box)" stroke="rgba(140,160,255,.18)"/><text x="673" y="353">H2 / MyBatis</text>
+            <rect x="764" y="332" width="150" height="32" rx="8" fill="url(#box)" stroke="rgba(140,160,255,.18)"/><text x="839" y="353">SSO / PAT</text>
+          </g>
+
+          <!-- arrows -->
+          <g stroke="rgba(140,160,255,.5)" stroke-width="1.4" fill="none">
+            <path d="M540 82 L540 112" marker-end="url(#arw)"/>
+            <path d="M540 188 L540 216" marker-end="url(#arw)"/>
+            <path d="M540 280 L540 320" marker-end="url(#arw)"/>
+          </g>
+          <g stroke="rgba(94,234,212,.45)" stroke-width="1.4" fill="none" stroke-dasharray="5 5">
+            <path d="M60 150 L60 250 Q60 262 72 262 L96 262" marker-end="url(#arw)"/>
+          </g>
+        </svg>
+        <div class="arch-legend">
+          <span><i style="background:#5eead4"></i>接入与交互</span>
+          <span><i style="background:#7c8cff"></i>智能体编排</span>
+          <span><i style="background:#a78bfa"></i>能力与工具</span>
+          <span><i style="background:#8fa0d6"></i>基础设施</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Channels -->
+  <section id="channels">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="eyebrow">Channels</span>
+        <h2>在你熟悉的工具里，随时召唤智能体</h2>
+        <p>一次配置，多端可用。AIWorker 内置统一的消息通道抽象，让智能体无缝融入团队工作流。</p>
+      </div>
+      <div class="chan-grid">
+        <div class="chan reveal"><div class="glyph">钉钉</div><div class="nm">DingTalk</div></div>
+        <div class="chan reveal"><div class="glyph">飞书</div><div class="nm">Feishu / Lark</div></div>
+        <div class="chan reveal"><div class="glyph">Slack</div><div class="nm">Slack</div></div>
+        <div class="chan reveal"><div class="glyph">Discord</div><div class="nm">Discord</div></div>
+        <div class="chan reveal"><div class="glyph">WebChat</div><div class="nm">网页对话</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Tech stack -->
+  <section id="stack">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="eyebrow">Tech Stack</span>
+        <h2>现代、稳健、可扩展的技术选型</h2>
+        <p>企业级 Java 生态与前沿 Agent 框架的结合，既有生产可靠性，也有快速迭代的灵活性。</p>
+      </div>
+      <div class="stack-groups">
+        <div class="stack-group reveal">
+          <h4>后端与智能体</h4>
+          <div class="chips">
+            <span class="chip">Java 21</span>
+            <span class="chip">Spring Boot 3.5</span>
+            <span class="chip">Spring AI</span>
+            <span class="chip">Spring AI Alibaba</span>
+            <span class="chip">MyBatis-Plus</span>
+            <span class="chip">H2</span>
+            <span class="chip">JWT</span>
+            <span class="chip">SSO</span>
+          </div>
+        </div>
+        <div class="stack-group reveal">
+          <h4>前端与桌面</h4>
+          <div class="chips">
+            <span class="chip">Vue 3</span>
+            <span class="chip">Vite 7</span>
+            <span class="chip">TypeScript</span>
+            <span class="chip">Element Plus</span>
+            <span class="chip">Vue Flow</span>
+            <span class="chip">ECharts</span>
+            <span class="chip">Electron</span>
+            <span class="chip">Monaco</span>
+          </div>
+        </div>
+        <div class="stack-group reveal">
+          <h4>工具与集成</h4>
+          <div class="chips">
+            <span class="chip">Playwright</span>
+            <span class="chip">Apache POI</span>
+            <span class="chip">Apache Tika</span>
+            <span class="chip">PDFBox</span>
+            <span class="chip">DingTalk SDK</span>
+            <span class="chip">Lark SDK</span>
+            <span class="chip">JDA</span>
+            <span class="chip">Slack SDK</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Quick start -->
+  <section id="start">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="eyebrow">Quick Start</span>
+        <h2>三步开启你的 AI 数字员工</h2>
+        <p>桌面端内置 Java 运行时，双击即用；服务端也可独立部署，接入你现有的工作流。</p>
+      </div>
+      <div class="qs">
+        <ul class="steps reveal">
+          <li>
+            <span class="n">1</span>
+            <div><h5>安装客户端</h5><p>下载桌面安装包，自动集成 JRE 21 与后端服务，无需额外配置运行环境。</p></div>
+          </li>
+          <li>
+            <span class="n">2</span>
+            <div><h5>配置模型</h5><p>在「设置 → 模型 → 添加供应商」中填入 DashScope、OpenAI、DeepSeek、Kimi 或 Ollama 的 Key。</p></div>
+          </li>
+          <li>
+            <span class="n">3</span>
+            <div><h5>创建智能体</h5><p>选择模板，绑定工具、技能与知识库，即可在对话、渠道与定时任务中投入使用。</p></div>
+          </li>
+        </ul>
+
+        <div class="code-card reveal" aria-label="服务端启动命令">
+          <div class="term-bar"><i></i><i></i><i></i><span>server · bash</span></div>
+          <pre><span class="ln">1</span><span class="cm"># 克隆仓库并进入后端模块</span>
+<span class="ln">2</span><span class="fn">git</span> clone &lt;repository&gt; &amp;&amp; <span class="fn">cd</span> AIWorker
+<span class="ln">3</span>
+<span class="ln">4</span><span class="cm"># 构建全部模块（含前端资源）</span>
+<span class="ln">5</span><span class="fn">mvn</span> clean package -DskipTests
+<span class="ln">6</span>
+<span class="ln">7</span><span class="cm"># 启动服务端（默认 18088 端口）</span>
+<span class="ln">8</span><span class="fn">java</span> -jar aiworker-server/target/*.jar
+<span class="ln">9</span>
+<span class="ln">10</span><span class="cm"># 打开浏览器访问控制台</span>
+<span class="ln">11</span><span class="st">http://localhost:18088</span></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA -->
+  <section>
+    <div class="wrap">
+      <div class="cta reveal">
+        <h2>让 AI 从「会聊天」到「能干活」</h2>
+        <p>无论是个人助理、团队协作还是自动化流程，AIWorker 都为你提供坚实的地基。</p>
+        <div class="cta-actions">
+          <a class="btn primary" href="#top">↑ 回到顶部</a>
+          <a class="btn ghost" href="#capabilities">再次了解核心能力</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <p>© 2026 AIWorker · 开源 AI Agent 平台 · 使用 Spring Boot 与 Spring AI 构建</p>
+    <div class="foot-links">
+      <a href="#capabilities">核心能力</a>
+      <a href="#architecture">系统架构</a>
+      <a href="#channels">渠道接入</a>
+      <a href="#stack">技术栈</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+  // 移动端菜单
+  const menuBtn = document.getElementById('menuBtn');
+  const navLinks = document.getElementById('navLinks');
+  menuBtn?.addEventListener('click', () => navLinks.classList.toggle('open'));
+  navLinks?.querySelectorAll('a').forEach(a =>
+    a.addEventListener('click', () => navLinks.classList.remove('open'))
+  );
+
+  // 滚动渐入
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach((e, i) => {
+      if (e.isIntersecting) {
+        const el = e.target;
+        setTimeout(() => el.classList.add('in'), (i % 6) * 60);
+        io.unobserve(el);
+      }
+    });
+  }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+  document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+
+  // 终端打字效果（仅装饰）
+  const cursor = document.querySelector('.cursor');
+  if (cursor) {
+    setInterval(() => cursor.style.opacity = cursor.style.opacity === '0' ? '1' : '0', 550);
+  }
+</script>
+</body>
+</html>

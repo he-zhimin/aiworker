@@ -93,6 +93,11 @@ function mergeContentParts(localParts: any[], fetchedParts: any[]): any[] {
   return merged.sort((a, b) => (order[a.type] ?? 99) - (order[b.type] ?? 99))
 }
 
+/** 委派段：tool_call 且 toolName 带 "→" 前缀（前端实时流构造，非后端原生工具）。 */
+function isDelegationSegment(seg: any): boolean {
+  return seg?.type === 'tool_call' && String(seg?.toolName || '').startsWith('→')
+}
+
 /** 审批的已决状态（前端通过 SSE 实时更新，比后端持久化更新） */
 const RESOLVED_APPROVAL = new Set(['expired', 'approved', 'denied'])
 
@@ -106,7 +111,11 @@ function mergeMetadata(localMetaRaw: any, fetchedMetaRaw: any): Record<string, a
   if (localSegs.length > fetchedSegs.length) {
     merged.segments = localSegs
   } else if (fetchedSegs.length > 0) {
-    merged.segments = fetchedSegs
+    // 委派段（toolName 以 → 开头）只在实时流里构造；快照缺少它时保留本地版本，
+    // 否则轮次结束后的 DB 刷新会把任务监视器的子 Agent 树清空。
+    const localHasDelegation = localSegs.some(isDelegationSegment)
+    const fetchedHasDelegation = fetchedSegs.some(isDelegationSegment)
+    merged.segments = localHasDelegation && !fetchedHasDelegation ? localSegs : fetchedSegs
   }
 
   const localToolCalls = Array.isArray(localMeta.toolCalls) ? localMeta.toolCalls : []
@@ -279,13 +288,58 @@ export function reconcileMessages(local: Message[], fetched: Message[]): Message
  * - 不传 limit：R.ok(List<MessageVO>) → res.data 是数组
  * - 传 limit：R.ok({messages, hasMore}) → res.data 是对象
  */
-export function extractMessages(res: any): { messages: any[], hasMore: boolean } {
+export function extractMessages(res: any): { messages: any[], hasMore: boolean, nextCursor: string | null } {
   const data = res?.data
   if (Array.isArray(data)) {
-    return { messages: data, hasMore: false }
+    return { messages: data, hasMore: false, nextCursor: null }
   }
   if (data && Array.isArray(data.messages)) {
-    return { messages: data.messages, hasMore: !!data.hasMore }
+    return {
+      messages: data.messages,
+      hasMore: !!data.hasMore,
+      nextCursor: data.nextCursor != null ? String(data.nextCursor) : null,
+    }
   }
-  return { messages: [], hasMore: false }
+  return { messages: [], hasMore: false, nextCursor: null }
+}
+
+function isNumericId(id: any): boolean {
+  const s = String(id ?? '')
+  return /^\d+$/.test(s)
+}
+
+/** 雪花 id 超出 Number 精度，按"长度 + 字典序"比较数字字符串。 */
+function compareNumericId(a: string, b: string): number {
+  if (a.length !== b.length) return a.length - b.length
+  return a < b ? -1 : a > b ? 1 : 0
+}
+
+/**
+ * 用"最新一页"增量刷新本地消息，保留已上拉加载的更早历史。
+ *
+ * reconcileMessages 的尾部保留策略只认 createTime >= 最新一条 fetched，
+ * 若把整段本地历史喂给它，旧页会被当成 lagging snapshot 丢掉。
+ * 这里按 id 切分：比 fetched 最旧一条更早的本地消息原样保留在前，
+ * 重叠部分交给 reconcileMessages 逐条合并。
+ */
+export function mergeRecentPage(local: Message[], fetched: Message[]): Message[] {
+  if (!fetched.length) return local
+  if (!local.length) return fetched
+
+  let oldestFetched = ''
+  for (const m of fetched) {
+    const s = String(m.id ?? '')
+    if (!isNumericId(s)) continue
+    if (!oldestFetched || compareNumericId(s, oldestFetched) < 0) oldestFetched = s
+  }
+  if (!oldestFetched) return reconcileMessages(local, fetched)
+
+  const older: Message[] = []
+  const overlap: Message[] = []
+  for (const m of local) {
+    const s = String(m.id ?? '')
+    if (isNumericId(s) && compareNumericId(s, oldestFetched) < 0) older.push(m)
+    else overlap.push(m)
+  }
+  return [...older, ...reconcileMessages(overlap, fetched)]
 }

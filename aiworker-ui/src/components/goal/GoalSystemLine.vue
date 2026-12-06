@@ -32,21 +32,21 @@ defineProps<{
   margin: 12px auto;
   padding: 10px 16px;
   font-size: 13px;
-  color: var(--mc-text-secondary, #665245);
-  border-top: 1px solid var(--mc-border-light, #ebe3db);
-  border-bottom: 1px solid var(--mc-border-light, #ebe3db);
+  color: var(--mc-text-secondary);
+  border-top: 1px solid var(--mc-border-light);
+  border-bottom: 1px solid var(--mc-border-light);
   line-height: 1.5;
 }
 .sl-title {
   font-weight: 600;
-  color: var(--mc-text-primary, #1d1612);
+  color: var(--mc-text-primary);
   margin-bottom: 2px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 .sl-icon { font-size: 14px; }
-.sl-detail { font-size: 12px; color: var(--mc-text-tertiary, #9b7d6c); }
-.system-line.is-completed .sl-title { color: #2f8a6d; }
-.system-line.is-exhausted .sl-title { color: #c5663d; }
+.sl-detail { font-size: 12px; color: var(--mc-text-tertiary); }
+.system-line.is-completed .sl-title { color: var(--goal-system-line-system-line-is-completed-text); }
+.system-line.is-exhausted .sl-title { color: var(--goal-system-line-system-line-is-exhausted-text); }
 </style>

@@ -14,7 +14,7 @@ import java.util.Map;
  */
 public sealed interface AiworkerHookEvent
         permits AgentEvent, ToolEvent, SessionEvent, ChannelEvent,
-                MemoryEvent, WikiEvent, CronEvent {
+                MemoryEvent, WikiEvent, CronEvent, WorkflowGateEvent {
 
     /** 事件类型，形如 domain:action；订阅方据此匹配。 */
     String type();

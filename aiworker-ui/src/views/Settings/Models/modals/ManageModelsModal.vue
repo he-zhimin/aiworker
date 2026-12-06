@@ -20,7 +20,7 @@
                live API and needs the key). -->
           <button
             v-if="provider.supportModelDiscovery"
-            class="btn-primary discover-btn"
+            class="mc-btn mc-btn--primary discover-btn"
             :class="{ 'is-discovering': discovering }"
             :disabled="discovering || !provider.configured"
             :title="!provider.configured ? t('settings.model.discovery.configureFirst') : ''"
@@ -32,7 +32,7 @@
             </svg>
             {{ discovering ? t('settings.model.discovery.discovering') : t('settings.model.discovery.discover') }}
           </button>
-          <button class="modal-close" @click="$emit('close')">×</button>
+          <button class="modal-close" :aria-label="t('common.close')" @click="$emit('close')">×</button>
         </div>
       </div>
       <div class="modal-body">
@@ -68,7 +68,7 @@
             </div>
             <div class="discover-actions">
               <button
-                class="btn-primary"
+                class="mc-btn mc-btn--primary"
                 :disabled="selectedNewModelIds.length === 0 || applyingModels"
                 @click="$emit('applyModels')"
               >
@@ -121,9 +121,9 @@
                   :placeholder="t('settings.model.contextWindow.placeholder')"
                   @keyup.enter="saveWindow(model)"
                 />
-                <button class="card-btn test-btn" type="button" @click="saveWindow(model)">{{ t('common.save') }}</button>
-                <button class="card-btn test-btn" type="button" @click="clearWindow(model)">{{ t('common.clear') }}</button>
-                <button class="card-btn test-btn" type="button" @click="cancelEditWindow">{{ t('common.cancel') }}</button>
+                <button class="mc-btn mc-btn--secondary model-window-btn" type="button" @click="saveWindow(model)">{{ t('common.save') }}</button>
+                <button class="mc-btn mc-btn--secondary model-window-btn" type="button" @click="clearWindow(model)">{{ t('common.clear') }}</button>
+                <button class="mc-btn mc-btn--secondary model-window-btn" type="button" @click="cancelEditWindow">{{ t('common.cancel') }}</button>
                 <div class="model-window-hint">{{ t('settings.model.contextWindow.hint') }}</div>
               </div>
               <div v-if="modelTestResults[model.id]" class="model-test-result" :class="modelTestResults[model.id].success ? 'success' : 'error'">
@@ -140,21 +140,21 @@
                 {{ isExtraModel(model.id) ? t('settings.model.custom') : t('settings.model.builtin') }}
               </span>
               <button
-                class="card-btn test-btn"
+                class="mc-btn mc-btn--secondary model-list-btn"
                 :disabled="testingModelId === model.id"
                 @click="$emit('testModel', model)"
               >
                 {{ testingModelId === model.id ? t('settings.model.discovery.testingModel') : t('settings.model.discovery.testModel') }}
               </button>
               <button
-                class="card-btn"
+                class="mc-btn mc-btn--secondary model-list-btn"
                 :disabled="isActiveModel(model)"
                 @click="$emit('setActive', model)"
               >
                 {{ isActiveModel(model) ? t('settings.model.active') : t('settings.model.setActive') }}
               </button>
               <button
-                class="card-btn danger"
+                class="mc-btn mc-btn--danger model-list-btn"
                 @click="$emit('removeModel', model)"
               >
                 {{ t('common.delete') }}
@@ -176,7 +176,7 @@
             </div>
           </div>
           <div class="modal-footer compact">
-            <button class="btn-primary" @click="$emit('addModel')">{{ t('settings.model.addModel') }}</button>
+            <button class="mc-btn mc-btn--primary" @click="$emit('addModel')">{{ t('settings.model.addModel') }}</button>
           </div>
         </div>
       </div>
@@ -295,12 +295,13 @@ function windowSourceLabel(source?: string) {
 </script>
 
 <style scoped>
-.modal-overlay { position: fixed; inset: 0; background: rgba(124, 63, 30, 0.45); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 1000; }
-.modal { width: min(760px, 100%); max-height: calc(100vh - 40px); background: var(--mc-bg-elevated); border: 1px solid var(--mc-border); border-radius: 18px; overflow: hidden; display: flex; flex-direction: column; }
+.modal-overlay { position: fixed; inset: 0; background: var(--manage-models-modal-modal-overlay-bg); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 1000; }
+.modal { width: min(760px, 100%); max-height: calc(100vh - 40px); background: var(--mc-card-bg); border: 1px solid var(--mc-border); border-radius: var(--mc-radius-xl); box-shadow: var(--mc-shadow-strong); overflow: hidden; display: flex; flex-direction: column; }
 .modal-wide { width: min(860px, 100%); }
 .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 18px 20px; border-bottom: 1px solid var(--mc-border-light); }
 .modal-header h2 { color: var(--mc-text-primary); margin: 0; font-size: 18px; display: flex; align-items: center; }
-.modal-header-actions { display: flex; align-items: center; gap: 10px; }
+.modal-header-actions { display: flex; align-items: center; gap: 8px; }
+/* 扁平图标底座：细边框 + 浅底，去掉渐变和投影。 */
 .modal-provider-icon-shell {
   width: 38px;
   height: 38px;
@@ -309,12 +310,9 @@ function windowSourceLabel(source?: string) {
   justify-content: center;
   margin-right: 8px;
   padding: 7px;
-  border-radius: 12px;
-  border: 1px solid rgba(123, 88, 67, 0.18);
-  background: linear-gradient(180deg, #ffffff, #f5ede6);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.92),
-    0 6px 16px rgba(25, 14, 8, 0.14);
+  border-radius: var(--mc-radius-md);
+  border: 1px solid var(--mc-border);
+  background: var(--mc-bg-muted);
   flex-shrink: 0;
 }
 
@@ -323,42 +321,27 @@ function windowSourceLabel(source?: string) {
   height: 100%;
   object-fit: contain;
   vertical-align: middle;
-  filter: drop-shadow(0 1px 1px rgba(44, 24, 10, 0.12));
 }
-
-:global(html.dark) .modal-provider-icon-shell {
-  border-color: rgba(255, 248, 241, 0.28);
-  background: linear-gradient(180deg, #fffdfb, #f3e8dc);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.96),
-    0 8px 22px rgba(0, 0, 0, 0.26);
-}
-
-:global(html.dark) .modal-provider-icon {
-  filter: drop-shadow(0 1px 1px rgba(44, 24, 10, 0.18));
-}
-.modal-close { background: none; border: none; font-size: 24px; line-height: 1; cursor: pointer; color: var(--mc-text-secondary); }
+.modal-close { background: none; border: none; font-size: 24px; line-height: 1; cursor: pointer; color: var(--mc-text-secondary); border-radius: var(--mc-radius-sm); }
 .modal-close:hover { color: var(--mc-text-primary); }
+.modal-close:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 .modal-body { padding: 20px; overflow-y: auto; flex: 1; min-height: 0; }
 .modal-footer.compact { padding: 12px 0 0; border: none; display: flex; justify-content: flex-end; }
 
-.btn-primary, .card-btn { border: none; border-radius: 10px; padding: 9px 14px; font-size: 14px; cursor: pointer; transition: all 0.15s; }
-.btn-primary { background: var(--mc-primary); color: white; }
-.btn-primary:hover { background: var(--mc-primary-hover); }
-.card-btn { background: var(--mc-primary-bg); color: var(--mc-primary); }
-.card-btn:hover { background: rgba(217, 119, 87, 0.18); }
-.card-btn.danger { background: var(--mc-danger-bg); color: var(--mc-danger); }
-.test-btn { font-size: 12px; padding: 4px 10px; }
+.model-window-btn,
+.model-list-btn {
+  min-height: 30px;
+  padding: 0 12px;
+  font-size: 12px;
+}
 
-.discover-btn { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 6px 12px; }
+.discover-btn { flex-shrink: 0; }
 .discover-btn svg { flex-shrink: 0; }
 /* Spin only while actually discovering — not when disabled for a missing key. */
 .discover-btn.is-discovering svg { animation: spin 1s linear infinite; }
-/* Disabled-for-missing-key state reads as inactive (the discovering state keeps full opacity + spinner). */
-.discover-btn:disabled:not(.is-discovering) { opacity: 0.5; cursor: not-allowed; }
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
-.discover-panel { margin-bottom: 16px; padding: 14px; border: 1px solid var(--mc-primary-bg); border-radius: 12px; background: var(--mc-primary-bg); }
+.discover-panel { margin-bottom: 16px; padding: 14px; border: 1px solid var(--mc-border); border-radius: var(--mc-radius-lg); background: var(--mc-bg-muted); }
 .discover-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .discover-header h3 { margin: 0; font-size: 14px; color: var(--mc-text-primary); }
 .discover-count { font-size: 12px; color: var(--mc-text-secondary); }
@@ -366,20 +349,20 @@ function windowSourceLabel(source?: string) {
 .discover-list { display: grid; gap: 6px; }
 .discover-select-all { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--mc-text-secondary); padding: 4px 0; cursor: pointer; }
 .discover-item { display: flex; align-items: center; }
-.discover-checkbox { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; width: 100%; padding: 6px 8px; border-radius: 8px; transition: background 0.15s; }
+.discover-checkbox { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; width: 100%; padding: 6px 8px; border-radius: var(--mc-radius-sm); transition: background 0.15s; }
 .discover-checkbox:hover { background: var(--mc-bg-sunken); }
 .discover-model-name { font-weight: 500; color: var(--mc-text-primary); }
 .discover-model-id { color: var(--mc-text-tertiary); margin-left: auto; font-size: 12px; }
-.probe-badge { font-size: 10px; padding: 1px 6px; border-radius: 4px; font-weight: 600; margin-left: 6px; }
-.probe-ok { background: rgba(34, 197, 94, 0.12); color: rgb(21, 128, 61); }
-.discover-unavailable { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: rgba(234, 179, 8, 0.08); border: 1px solid rgba(234, 179, 8, 0.3); }
-.discover-unavailable-title { font-size: 12px; font-weight: 600; color: rgb(161, 98, 7); margin-bottom: 6px; }
+.probe-badge { font-size: 10px; padding: 1px 6px; border-radius: var(--mc-radius-sm); font-weight: 600; margin-left: 6px; }
+.probe-ok { background: var(--mc-success-bg); color: var(--mc-success); }
+.discover-unavailable { margin-top: 12px; padding: 10px 12px; border-radius: var(--mc-radius-sm); background: var(--mc-warning-bg); border: 1px solid var(--mc-warning); }
+.discover-unavailable-title { font-size: 12px; font-weight: 600; color: var(--mc-warning); margin-bottom: 6px; }
 .discover-unavailable-item { display: flex; justify-content: space-between; align-items: center; padding: 3px 0; font-size: 12px; }
 .discover-unavailable-reason { color: var(--mc-text-tertiary); margin-left: 10px; max-width: 60%; text-align: right; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 .discover-actions { display: flex; justify-content: flex-end; margin-top: 8px; }
 
 .model-list { display: grid; gap: 12px; }
-.model-list-item { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--mc-border); border-radius: 12px; }
+.model-list-item { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--mc-border); border-radius: var(--mc-radius-lg); }
 .model-list-name { font-weight: 600; color: var(--mc-text-primary); }
 .model-list-id { font-size: 12px; color: var(--mc-text-secondary); }
 .model-list-actions { display: flex; align-items: center; gap: 8px; }
@@ -397,14 +380,15 @@ function windowSourceLabel(source?: string) {
 .model-add-box { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--mc-border-light); }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .form-label { display: block; font-size: 13px; color: var(--mc-text-secondary); margin-bottom: 6px; }
-.form-input { width: 100%; border: 1px solid var(--mc-border); border-radius: 10px; padding: 10px 12px; font-size: 14px; background: var(--mc-bg-sunken); color: var(--mc-text-primary); }
-.form-input:focus { outline: none; border-color: var(--mc-primary); box-shadow: 0 0 0 2px rgba(217, 119, 87, 0.1); }
+.form-input { width: 100%; border: 1px solid var(--mc-border); border-radius: var(--mc-radius-md); padding: 10px 12px; font-size: 14px; background: var(--mc-card-bg); color: var(--mc-text-primary); }
+.form-input:focus { border-color: var(--mc-primary); }
+.form-input:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 
-.provider-badge { display: inline-flex; align-items: center; border-radius: 999px; padding: 3px 9px; font-size: 12px; font-weight: 600; }
-.provider-badge.builtin { background: var(--mc-primary-bg); color: var(--mc-primary); }
-.provider-badge.custom { background: var(--mc-primary-bg); color: var(--mc-primary-hover); }
+.provider-badge { display: inline-flex; align-items: center; border-radius: var(--mc-radius-full); padding: 3px 9px; font-size: 12px; font-weight: 600; }
+.provider-badge.builtin { background: var(--mc-bg-muted); color: var(--mc-text-secondary); }
+.provider-badge.custom { background: var(--mc-primary-bg); color: var(--mc-primary); }
 
 .model-test-result { margin-top: 4px; font-size: 11px; }
-.model-test-result.success { color: var(--mc-primary); }
+.model-test-result.success { color: var(--mc-success); }
 .model-test-result.error { color: var(--mc-danger); }
 </style>

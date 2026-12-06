@@ -29,6 +29,6 @@ withDefaults(defineProps<{
 .mc-empty--lg { justify-content: center; height: 100%; padding: 0; }
 .mc-empty__icon { margin-bottom: 10px; opacity: 0.7; }
 .mc-empty--lg .mc-empty__icon { margin-bottom: 14px; opacity: 0.6; }
-.mc-empty__text { margin: 0; font-size: 13px; }
-.mc-empty--lg .mc-empty__text { font-size: 14px; max-width: 260px; line-height: 1.5; }
+.mc-empty__text { margin: 0; font-size: 13px; color: var(--mc-text-secondary); line-height: 1.6; }
+.mc-empty--lg .mc-empty__text { font-size: 13px; max-width: var(--mc-content-reading-width, 560px); line-height: 1.6; }
 </style>

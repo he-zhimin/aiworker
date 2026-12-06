@@ -1,10 +1,17 @@
 package com.aiworker.tool.builtin;
 
+import org.springframework.core.io.ClassPathResource;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -28,24 +35,60 @@ final class ComplianceScanner {
     }
 
     /** Category name → matching pattern. Ordered by severity for stable output. */
-    private static final Map<String, Pattern> RULES = new LinkedHashMap<>();
+    private static final Map<String, Pattern> RULES = loadRules();
 
     /** Categories that a publish path should hard-block on. */
-    private static final List<String> HIGH_RISK = List.of("广告法极限词", "微信诱导", "承诺收益/效果");
+    private static final List<String> HIGH_RISK = loadHighRisk();
 
-    static {
-        RULES.put("广告法极限词", Pattern.compile(
-                "最佳|最好|最优|最强|最高级|最便宜|最先进|最顶级|第一品牌|全国第一|全球第一"
-                + "|唯一|独家|首个|首选|冠军|领导品牌|国家级|世界级|国际级|顶级|极致"
-                + "|100%|百分百|绝对|彻底根治|永久|包治|一劳永逸"));
-        RULES.put("微信诱导", Pattern.compile(
-                "集赞|助力|砍一刀|分享到朋友圈|分享后解锁|分享解锁|分享可见|转发抽奖|转发领取"
-                + "|不转不是|关注才能看|关注才可见|关注领取|关注解锁|扫码加个人微信|加我微信领"));
-        RULES.put("承诺收益/效果", Pattern.compile(
-                "保本|稳赚|稳赚不赔|保收益|保底收益|包赚|躺赚|一夜暴富"
-                + "|包过|保过|保分|名校保录|包录取|包就业|包瘦身"));
-        RULES.put("医疗功效", Pattern.compile(
-                "治愈|根治|抗癌|防癌|包瘦|排毒|壮阳|丰胸|生发防脱|药到病除|无副作用"));
+    private static Properties loadProperties() {
+        Properties props = new Properties();
+        ClassPathResource resource = new ClassPathResource("compliance-rules.properties");
+        try (InputStream in = resource.getInputStream();
+             InputStreamReader reader = new InputStreamReader(in, StandardCharsets.UTF_8)) {
+            props.load(reader);
+        } catch (IOException e) {
+            throw new IllegalStateException("Missing required compliance config: compliance-rules.properties", e);
+        }
+        return props;
+    }
+
+    private static String prop(Properties props, String key) {
+        String override = System.getProperty("aiworker.compliance." + key);
+        if (override != null && !override.isBlank()) return override;
+        String value = props.getProperty(key);
+        if (value == null || value.isBlank()) {
+            throw new IllegalStateException("Missing compliance rule key: " + key);
+        }
+        return value.trim();
+    }
+
+    private static Map<String, Pattern> loadRules() {
+        Properties props = loadProperties();
+        Map<String, Pattern> rules = new LinkedHashMap<>();
+        for (int i = 1; ; i++) {
+            String prefix = "category." + i + ".";
+            String name = props.getProperty(prefix + "name");
+            if (name == null || name.isBlank()) break;
+            rules.put(name.trim(), Pattern.compile(prop(props, prefix + "pattern")));
+        }
+        if (rules.isEmpty()) {
+            throw new IllegalStateException("No compliance rules configured");
+        }
+        return rules;
+    }
+
+    private static List<String> loadHighRisk() {
+        Properties props = loadProperties();
+        List<String> highRisk = new ArrayList<>();
+        for (int i = 1; ; i++) {
+            String prefix = "category." + i + ".";
+            String name = props.getProperty(prefix + "name");
+            if (name == null || name.isBlank()) break;
+            if (Boolean.parseBoolean(prop(props, prefix + "high-risk"))) {
+                highRisk.add(name.trim());
+            }
+        }
+        return List.copyOf(highRisk);
     }
 
     /** One category's hits. */

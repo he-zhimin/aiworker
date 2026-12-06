@@ -141,8 +141,15 @@ public class McpServerService {
     }
 
     public McpServerEntity create(McpServerEntity entity) {
+        if (McpServerEntity.isManaged(entity)) {
+            throw new aiworkerException("err.mcp.datasource_managed",
+                    "数据源 MCP 由数据源自动创建，不能手动新增");
+        }
         validateServer(entity);
         entity.setBuiltin(false);
+        entity.setServerType(McpServerEntity.SERVER_TYPE_EXTERNAL);
+        entity.setDatasourceId(null);
+        entity.setExclusiveBinding(false);
         if (entity.getEnabled() == null) {
             entity.setEnabled(true);
         }
@@ -170,6 +177,10 @@ public class McpServerService {
 
     public McpServerEntity update(Long id, McpServerEntity updates) {
         McpServerEntity existing = getById(id);
+        if (McpServerEntity.isManaged(existing)) {
+            throw new aiworkerException("err.mcp.datasource_readonly",
+                    "数据源 MCP 由数据源自动管理，请前往数据源页面修改");
+        }
 
         // Merge fields (only update non-null fields)
         if (updates.getName() != null) existing.setName(updates.getName());
@@ -214,6 +225,10 @@ public class McpServerService {
 
     public void delete(Long id) {
         McpServerEntity entity = getById(id);
+        if (McpServerEntity.isManaged(entity)) {
+            throw new aiworkerException("err.mcp.datasource_readonly",
+                    "数据源 MCP 由数据源自动管理，请删除对应数据源");
+        }
         if (Boolean.TRUE.equals(entity.getBuiltin())) {
             throw new aiworkerException("err.mcp.builtin_readonly", "内置 MCP server 不可删除");
         }
@@ -230,6 +245,10 @@ public class McpServerService {
 
     public McpServerEntity toggle(Long id, boolean enabled) {
         McpServerEntity entity = getById(id);
+        if (McpServerEntity.isManaged(entity)) {
+            throw new aiworkerException("err.mcp.datasource_readonly",
+                    "数据源 MCP 的启停由数据源本身控制，请前往数据源页面操作");
+        }
         entity.setEnabled(enabled);
         mcpServerMapper.updateById(entity);
 
@@ -270,6 +289,13 @@ public class McpServerService {
 
     public ConnectionResult testConnectionById(Long id) {
         McpServerEntity entity = getById(id);
+        if (McpServerEntity.isManaged(entity)) {
+            // 数据源 MCP 由进程内回调实现，无需网络连接
+            List<String> toolNames = com.aiworker.datasource.mcp.DatasourceMcpTools.specs(entity.getName()).stream()
+                    .map(spec -> com.aiworker.tool.mcp.runtime.McpToolNameResolver.prefixedName(id, spec.name()))
+                    .toList();
+            return ConnectionResult.success(toolNames.size(), 0L, toolNames);
+        }
         return testConnection(entity);
     }
 
@@ -288,7 +314,10 @@ public class McpServerService {
      * "no tools".
      */
     public List<com.aiworker.tool.mcp.model.McpToolDescriptor> listToolsByServer(Long id) {
-        getById(id); // throws if the server is gone — preserves 404 semantics
+        McpServerEntity entity = getById(id);
+        if (McpServerEntity.isManaged(entity)) {
+            return parseCachedDescriptors(entity);
+        }
         return mcpClientManager.getServerTools(id).stream()
                 .map(t -> new com.aiworker.tool.mcp.model.McpToolDescriptor(
                         t.name(),
@@ -298,13 +327,40 @@ public class McpServerService {
     }
 
     /**
+     * 数据源 MCP 行不经过客户端连接，工具清单直接来自同步时写入的缓存。
+     */
+    private List<com.aiworker.tool.mcp.model.McpToolDescriptor> parseCachedDescriptors(McpServerEntity entity) {
+        String cacheJson = entity.getToolsCacheJson();
+        if (cacheJson == null || cacheJson.isBlank()) {
+            return List.of();
+        }
+        try {
+            List<com.aiworker.tool.mcp.model.McpToolDescriptor> descriptors = new ArrayList<>();
+            cn.hutool.json.JSONArray rows = JSONUtil.parseArray(cacheJson);
+            for (Object row : rows) {
+                cn.hutool.json.JSONObject obj = (cn.hutool.json.JSONObject) row;
+                String name = obj.getStr("name");
+                if (name == null || name.isBlank()) continue;
+                descriptors.add(new com.aiworker.tool.mcp.model.McpToolDescriptor(
+                        name, obj.getStr("description"), obj.get("inputSchema")));
+            }
+            return descriptors;
+        } catch (Exception e) {
+            log.warn("Failed to parse tools cache for datasource MCP '{}': {}", entity.getName(), e.getMessage());
+            return List.of();
+        }
+    }
+
+    /**
      * 刷新所有启用的 MCP server
      */
     public void refreshAll() {
         log.info("Refreshing all enabled MCP servers");
         mcpClientManager.closeAll();
 
-        List<McpServerEntity> enabled = listEnabled();
+        List<McpServerEntity> enabled = listEnabled().stream()
+                .filter(server -> !McpServerEntity.isManaged(server))
+                .toList();
         for (McpServerEntity server : enabled) {
             try {
                 ConnectionResult result = mcpClientManager.connect(server);
@@ -329,7 +385,10 @@ public class McpServerService {
      * 启动时初始化所有 enabled server（容错）
      */
     public void initEnabledServers() {
-        List<McpServerEntity> enabled = listEnabled();
+        // 数据源 MCP 为进程内回调（transport=internal），不走客户端连接
+        List<McpServerEntity> enabled = listEnabled().stream()
+                .filter(server -> !McpServerEntity.isManaged(server))
+                .toList();
         if (enabled.isEmpty()) {
             log.info("No enabled MCP servers to initialize");
             return;
@@ -381,6 +440,9 @@ public class McpServerService {
         copy.setLastConnectedTime(entity.getLastConnectedTime());
         copy.setToolCount(entity.getToolCount());
         copy.setBuiltin(entity.getBuiltin());
+        copy.setServerType(entity.getServerType());
+        copy.setDatasourceId(entity.getDatasourceId());
+        copy.setExclusiveBinding(entity.getExclusiveBinding());
         // Disclosure tier is not sensitive and the UI relies on it to render the
         // per-server core/extension pill — dropping it made the field always null.
         copy.setDisclosureTier(entity.getDisclosureTier());

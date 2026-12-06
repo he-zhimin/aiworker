@@ -14,6 +14,7 @@ import com.aiworker.wiki.repository.WikiTransformationRunMapper;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * CRUD + lookups for wiki transformation templates and their execution
@@ -102,7 +103,7 @@ public class WikiTransformationService {
         if (input.getPromptTemplate() == null || input.getPromptTemplate().isBlank()) {
             throw new IllegalArgumentException("promptTemplate is required");
         }
-        Long workspaceId = input.getWorkspaceId() == null ? 1L : input.getWorkspaceId();
+        Long workspaceId = WorkspaceDefaults.orDefault(input.getWorkspaceId());
 
         // Enforce uniqueness on (kbId, name) — including the NULL-kbId case
         // where MySQL would otherwise allow duplicates.

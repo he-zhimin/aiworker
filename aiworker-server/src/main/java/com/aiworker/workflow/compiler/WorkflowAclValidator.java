@@ -32,6 +32,8 @@ public class WorkflowAclValidator {
         for (int i = 0; i < graph.steps().size(); i++) {
             WorkflowStep s = graph.steps().get(i);
             checkAgent(i, s, ctx, port, errors);
+            checkTeam(i, s, ctx, port, errors);
+            checkSop(i, s, ctx, port, errors);
             checkChannels(i, s, ctx, port, errors);
             checkEmployee(i, s, ctx, port, errors);
         }
@@ -41,6 +43,10 @@ public class WorkflowAclValidator {
     private static void checkAgent(int i, WorkflowStep s, PublishContext ctx,
                                    WorkflowAclPort port, List<CompileError> errors) {
         if (s.mode() instanceof StepMode.AwaitApproval
+                || s.mode() instanceof StepMode.Approval
+                || s.mode() instanceof StepMode.Team
+                || s.mode() instanceof StepMode.Script
+                || s.mode() instanceof StepMode.Sop
                 || s.mode() instanceof StepMode.Collect
                 || s.mode() instanceof StepMode.DispatchChannel
                 || s.mode() instanceof StepMode.WriteMemory) {
@@ -59,6 +65,24 @@ public class WorkflowAclValidator {
             errors.add(CompileError.stepField(i, "agentName",
                     "acl.agent_not_resolvable",
                     "agent '" + s.agentName() + "' does not resolve to an enabled agent in this workspace"));
+        }
+    }
+
+    private static void checkTeam(int i, WorkflowStep s, PublishContext ctx,
+                                  WorkflowAclPort port, List<CompileError> errors) {
+        if (!(s.mode() instanceof StepMode.Team team) || team.teamId() == null || team.teamId() <= 0) return;
+        if (!port.teamInWorkspace(ctx.workspaceId(), team.teamId())) {
+            errors.add(CompileError.stepField(i, "mode.teamId", "acl.team_not_resolvable",
+                    "teamId " + team.teamId() + " does not resolve to an active team in this workspace"));
+        }
+    }
+
+    private static void checkSop(int i, WorkflowStep s, PublishContext ctx,
+                                 WorkflowAclPort port, List<CompileError> errors) {
+        if (!(s.mode() instanceof StepMode.Sop sop) || sop.sopCode() == null || sop.sopCode().isBlank()) return;
+        if (!port.sopInWorkspace(ctx.workspaceId(), sop.sopCode())) {
+            errors.add(CompileError.stepField(i, "mode.sopCode", "acl.sop_not_resolvable",
+                    "SOP '" + sop.sopCode() + "' does not resolve to a published SOP in this workspace"));
         }
     }
 

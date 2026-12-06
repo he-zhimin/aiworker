@@ -39,7 +39,7 @@ const paletteClass = computed(() => {
 .mcp-icon {
   width: 38px;
   height: 38px;
-  border-radius: 9px;
+  border-radius: var(--mc-radius-md);
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
@@ -75,8 +75,8 @@ const paletteClass = computed(() => {
   color: var(--mc-primary);
 }
 .mcp-icon--installed-err {
-  background: rgba(239, 68, 68, 0.12);
-  color: var(--mc-danger, #ef4444);
+  background: var(--mcp-server-icon-mcp-icon-installed-err-bg);
+  color: var(--mc-danger);
 }
 .mcp-icon--installed {
   background: var(--mc-bg-sunken);
@@ -90,7 +90,7 @@ const paletteClass = computed(() => {
   color: var(--mc-text-primary);
 }
 :global(html.dark) .mcp-icon--brand {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--mcp-server-icon-mcp-icon-brand-bg);
   color: var(--mc-text-primary);
 }
 </style>

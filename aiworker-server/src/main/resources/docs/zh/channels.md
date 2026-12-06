@@ -342,7 +342,7 @@ Agent 生成的文件 URL 会被还原成飞书**原生附件**直接发出。�
 
 #### @机器人 过滤
 
-群聊里默认有人发言机器人就响应。把 `require_mention` 设为 `true`（默认 `false`）后，只有 @机器人 才触发——判定走飞书 SDK 的 mentions 字段。机器人自身的 open_id 在启动时预取，并带 60 秒负缓存（取不到时门"放行"，不会因为一次失败把整个群锁死）。
+群聊里**默认只有 @机器人 才唤醒**（`require_mention` 默认 `true`，私聊不受影响）——判定走飞书 SDK 的 mentions 字段。机器人自身的 open_id 在启动时预取，并带 60 秒负缓存（取不到时门"放行"，不会因为一次失败把整个群锁死）。想恢复"群里任何人发言都响应"，把 `require_mention` 显式设为 `false`。
 
 ```bash
 curl -X POST http://localhost:18088/api/v1/channels \
@@ -361,7 +361,7 @@ curl -X POST http://localhost:18088/api/v1/channels \
       "stream_progress": true,
       "media_download_enabled": true,
       "enable_done_reaction": true,
-      "require_mention": false
+      "require_mention": true
     },
     "enabled": true
   }'
@@ -665,7 +665,7 @@ IM 渠道（企业微信、微信、钉钉）都支持语音输入。语音识�
 
 | 命令 | 干什么 |
 |------|--------|
-| `/new` | 开一个新会话（当前上下文归档） |
+| `/new` | 开一个新会话——真正切换 conversationId（追加 `~N` 代际后缀），旧对话完整保留在 Web 历史中 |
 | `/clear` | 清空当前会话上下文（保留会话本身；1.8 时代的 clear 命令并入本框架） |
 | `/status` | 查看当前会话状态——绑定的员工、模型、是否有任务在跑 |
 | `/stop` | 停止正在执行的任务——在入队口拦截，可抢在长任务中途生效 |
@@ -673,6 +673,8 @@ IM 渠道（企业微信、微信、钉钉）都支持语音输入。语音识�
 | `/help` | 列出全部可用命令与说明 |
 
 每条命令都带中英文别名（如 `清空` / `新会话` / `状态`），大小写不敏感。匹配规则有两层：**裸别名只做整条消息精确匹配**（"帮助我写周报"是正常提问，不会触发 `/help`）；**斜杠形式按首词匹配、参数透传**（所以 `/model qwen-max` 能带参数）。正文里夹着 `/stop` 字样的普通消息不会误触发。命令确认消息走渠道的正常渲染发送链路，所以已经贴出的"思考中"占位气泡会被正确消掉，不会留下一个永远转圈的气泡。
+
+`/new` 与 `/clear` 的区别：`/clear` 原地清空当前会话的消息；`/new` 则切换到一段全新的会话——上一段对话原样留在 Web 历史里可随时回看，长期记忆（`PROFILE.md` / `MEMORY.md`）不随切换丢失。此外，同一会话**空闲超过 12 小时**后的下一条消息也会自动开启新会话，避免几天后回来又把旧上下文整段带进新一轮对话。阈值由 `aiworker.channel.auto-new-session-idle-hours` 控制（环境变量 `AIWORKER_CHANNEL_AUTO_NEW_SESSION_IDLE_HOURS`），设为 `0` 关闭自动轮转（`/new` 仍可用）。
 
 ---
 

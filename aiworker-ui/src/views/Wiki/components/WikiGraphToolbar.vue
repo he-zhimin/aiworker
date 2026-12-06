@@ -117,7 +117,7 @@ const emit = defineEmits<{
   font-size: 11px;
   color: var(--mc-text-tertiary);
 }
-.stat-warn { color: var(--mc-danger, #f56c6c); }
+.stat-warn { color: var(--mc-danger); }
 
 .graph-controls { display: flex; align-items: center; gap: 8px; }
 
@@ -126,7 +126,7 @@ const emit = defineEmits<{
   padding: 3px 10px; font-size: 11px; border: none; cursor: pointer;
   background: var(--mc-bg-elevated); color: var(--mc-text-secondary);
 }
-.mode-btn--active { background: var(--mc-primary, #5b8ff9); color: #fff; }
+.mode-btn--active { background: var(--mc-primary); color: var(--wiki-graph-toolbar-mode-btn-active-text); }
 .filter-label { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--mc-text-secondary); cursor: pointer; }
 
 .type-select {

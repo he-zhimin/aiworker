@@ -173,6 +173,10 @@ public class ApprovalWorkflowService implements ApplicationRunner {
                 snapshot.setMaxSeverity(entity.getMaxSeverity());
                 snapshot.setSummary(entity.getSummary());
                 snapshot.setChatOrigin(entity.getChatOrigin());
+                snapshot.setUserMessageId(entity.getUserMessageId());
+                snapshot.setRunId(entity.getRunId());
+                snapshot.setTraceId(entity.getTraceId());
+                snapshot.setToolCallId(entity.getToolCallId());
 
                 approvalService.registerRecovered(snapshot);
                 recovered++;
@@ -231,6 +235,16 @@ public class ApprovalWorkflowService implements ApplicationRunner {
                                 String toolName, String toolArguments, String reason,
                                 String toolCallPayload, String siblingToolCalls, String agentId,
                                 GuardEvaluation evaluation) {
+        return createPending(conversationId, userId, toolName, toolArguments, reason,
+                toolCallPayload, siblingToolCalls, agentId, evaluation,
+                ChatOriginHolder.get(), null, null);
+    }
+
+    public String createPending(String conversationId, String userId,
+                                String toolName, String toolArguments, String reason,
+                                String toolCallPayload, String siblingToolCalls, String agentId,
+                                GuardEvaluation evaluation, ChatOrigin origin,
+                                String traceId, String toolCallId) {
         // 1. 内存层
         String pendingId = approvalService.createPending(
                 conversationId, userId, toolName, toolArguments, reason,
@@ -242,7 +256,7 @@ public class ApprovalWorkflowService implements ApplicationRunner {
         // it is non-null for IM / web triggered tool calls. Snapshot is
         // serialized once here and persisted on the DB row so cross-restart
         // replays keep the channel binding.
-        String chatOriginJson = serializeChatOrigin(ChatOriginHolder.get());
+        String chatOriginJson = serializeChatOrigin(origin);
 
         // 2. 增强内存记录
         approvalService.getPending(pendingId).ifPresent(pending -> {
@@ -252,11 +266,17 @@ public class ApprovalWorkflowService implements ApplicationRunner {
                 pending.setSummary(evaluation.summary());
             }
             pending.setChatOrigin(chatOriginJson);
+            pending.setUserMessageId(origin != null ? origin.userMessageId() : null);
+            pending.setRunId(origin != null ? origin.runId() : null);
+            pending.setTraceId(traceId);
+            pending.setToolCallId(toolCallId);
         });
 
         // 3. DB 层
         persistToDb(pendingId, conversationId, userId, toolName, toolArguments,
-                toolCallPayload, siblingToolCalls, agentId, evaluation, chatOriginJson);
+                toolCallPayload, siblingToolCalls, agentId, evaluation, chatOriginJson,
+                origin != null ? origin.userMessageId() : null,
+                origin != null ? origin.runId() : null, traceId, toolCallId);
 
         return pendingId;
     }
@@ -759,7 +779,8 @@ public class ApprovalWorkflowService implements ApplicationRunner {
                     snapshot.getFindingsJson(),
                     decisionSource,
                     note,
-                    snapshot.getResourceType());
+                    snapshot.getResourceType(), snapshot.getUserMessageId(), snapshot.getRunId(),
+                    snapshot.getTraceId(), snapshot.getToolCallId());
             afterCommit(() -> {
                 try {
                     events.publishEvent(resolutionEvent);
@@ -826,7 +847,8 @@ public class ApprovalWorkflowService implements ApplicationRunner {
     private void persistToDb(String pendingId, String conversationId, String userId,
                              String toolName, String toolArguments,
                              String toolCallPayload, String siblingToolCalls, String agentId,
-                             GuardEvaluation evaluation, String chatOriginJson) {
+                             GuardEvaluation evaluation, String chatOriginJson,
+                             Long userMessageId, String runId, String traceId, String toolCallId) {
         try {
             ToolApprovalEntity entity = new ToolApprovalEntity();
             entity.setPendingId(pendingId);
@@ -843,6 +865,10 @@ public class ApprovalWorkflowService implements ApplicationRunner {
             // RFC-063r §2.12: persist Memento snapshot. Null when the entry
             // path didn't supply an origin — replay falls back to ChatOrigin.EMPTY.
             entity.setChatOrigin(chatOriginJson);
+            entity.setUserMessageId(userMessageId);
+            entity.setRunId(runId);
+            entity.setTraceId(traceId);
+            entity.setToolCallId(toolCallId);
 
             if (evaluation != null) {
                 entity.setFindingsJson(serializeFindings(evaluation.findings()));

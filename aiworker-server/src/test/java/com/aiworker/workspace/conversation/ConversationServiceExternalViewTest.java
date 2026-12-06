@@ -2,6 +2,7 @@ package com.aiworker.workspace.conversation;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.core.type.TypeReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -20,6 +21,9 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -55,7 +59,7 @@ class ConversationServiceExternalViewTest {
 
     @Test
     @DisplayName("external view nulls part.path and omits path from rendered text")
-    void externalViewStripsPath() {
+    void externalViewStripsPath() throws Exception {
         when(messageMapper.selectList(any(LambdaQueryWrapper.class)))
                 .thenReturn(List.of(fileMessage()));
 
@@ -68,11 +72,12 @@ class ConversationServiceExternalViewTest {
         assertThat(vo.getContent()).doesNotContain("路径");
         // filename still surfaced so the visitor can recognize the attachment
         assertThat(vo.getContent()).contains("doc.pdf");
+        verify(objectMapper, times(1)).readValue(anyString(), any(TypeReference.class));
     }
 
     @Test
     @DisplayName("internal view keeps the path for the agent's file tools")
-    void internalViewKeepsPath() {
+    void internalViewKeepsPath() throws Exception {
         when(messageMapper.selectList(any(LambdaQueryWrapper.class)))
                 .thenReturn(List.of(fileMessage()));
 
@@ -80,6 +85,7 @@ class ConversationServiceExternalViewTest {
 
         assertThat(views.get(0).getContentParts().get(0).getPath()).isEqualTo(SECRET_PATH);
         assertThat(views.get(0).getContent()).contains(SECRET_PATH);
+        verify(objectMapper, times(1)).readValue(anyString(), any(TypeReference.class));
     }
 
     @Test

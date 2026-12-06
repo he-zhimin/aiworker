@@ -22,7 +22,7 @@
               <div class="account-avatar-buttons">
                 <button
                   type="button"
-                  class="account-action"
+                  class="mc-btn mc-btn--secondary account-action"
                   :disabled="avatarUploading"
                   @click="pickAvatar"
                 >
@@ -31,7 +31,7 @@
                 <button
                   v-if="userProfile.avatar"
                   type="button"
-                  class="account-action account-action--danger"
+                  class="mc-btn mc-btn--danger account-action account-action--danger"
                   @click="removeAvatar"
                 >
                   {{ t('account.avatarRemove') }}
@@ -67,7 +67,7 @@
         <!-- 安全 -->
         <section class="mc-surface-card account-card">
           <h2 class="account-card__title">{{ t('account.security') }}</h2>
-          <button type="button" class="account-action" @click="showChangePassword = true">
+          <button type="button" class="mc-btn mc-btn--secondary account-action" @click="showChangePassword = true">
             <el-icon :size="16"><Lock /></el-icon>
             <span>{{ t('auth.changePassword') }}</span>
           </button>
@@ -76,7 +76,7 @@
         <!-- 登录状态 -->
         <section class="mc-surface-card account-card">
           <h2 class="account-card__title">{{ t('account.session') }}</h2>
-          <button type="button" class="account-action account-action--danger" @click="logout">
+          <button type="button" class="mc-btn mc-btn--danger account-action account-action--danger" @click="logout">
             <el-icon :size="16"><SwitchButton /></el-icon>
             <span>{{ t('nav.logout') }}</span>
           </button>
@@ -185,8 +185,8 @@ async function removeAvatar() {
   justify-content: center;
   border-radius: 50%;
   overflow: hidden;
-  background: linear-gradient(135deg, var(--mc-primary), var(--mc-primary-hover, #2563eb));
-  color: #fff;
+  background: var(--mc-primary);
+  color: var(--account-account-avatar-preview-text);
   font-size: 26px;
   font-weight: 600;
 }
@@ -218,9 +218,8 @@ async function removeAvatar() {
   color: var(--mc-text-tertiary);
 }
 
-.account-action:disabled {
-  opacity: 0.6;
-  cursor: default;
+.account-action {
+  align-self: flex-start;
 }
 
 .visually-hidden {
@@ -256,29 +255,6 @@ async function removeAvatar() {
 }
 
 .account-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 14px;
-  border: 1px solid var(--mc-border);
-  border-radius: 8px;
-  background: var(--mc-bg-elevated);
-  color: var(--mc-text-primary);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
-}
-
-.account-action:hover {
-  border-color: var(--mc-primary);
-  color: var(--mc-primary);
-  background: var(--mc-primary-bg);
-}
-
-.account-action--danger:hover {
-  border-color: var(--mc-danger);
-  color: var(--mc-danger);
-  background: var(--mc-danger-bg);
+  align-self: flex-start;
 }
 </style>

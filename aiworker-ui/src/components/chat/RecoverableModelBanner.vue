@@ -36,8 +36,8 @@ defineEmits<{
   gap: 10px;
   margin: 8px 16px 0;
   padding: 8px 12px;
-  border: 1px solid rgba(245, 158, 11, 0.35);
-  background: rgba(245, 158, 11, 0.10);
+  border: 1px solid var(--recoverable-model-banner-recoverable-banner-border);
+  background: var(--recoverable-model-banner-recoverable-banner-bg);
   border-radius: 10px;
   color: var(--mc-text-primary);
   font-size: 13px;
@@ -69,10 +69,10 @@ defineEmits<{
   transition: background 0.12s, color 0.12s;
 }
 .recoverable-banner__dismiss:hover {
-  background: rgba(0, 0, 0, 0.06);
+  background: var(--recoverable-model-banner-recoverable-banner-dismiss-hover-bg);
   color: var(--mc-text-primary);
 }
 .dark .recoverable-banner__dismiss:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--recoverable-model-banner-dark-recoverable-banner-dismiss-hover-bg);
 }
 </style>

@@ -77,4 +77,25 @@ public class ChannelMessage {
 
     /** 原始 payload（用于调试） */
     private Object rawPayload;
+
+    /**
+     * 被引用消息的平台 ID（用户「引用/回复」了某条消息）。
+     * <p>Router 用它把「引用 + @」的消息接回被引用消息所属的会话。
+     */
+    private String replyToMessageId;
+
+    /**
+     * 话题群的话题 ID（飞书 topic 群）。
+     * <p>用于把同一群的不同话题隔离成独立会话；普通群为 {@code null}。
+     */
+    private String threadId;
+
+    /**
+     * 平台是否报告本条消息 @ 了机器人。
+     * <p>
+     * 三态：{@code true}/{@code false} 为适配器已判定的结论；{@code null}
+     * 表示该渠道无法可靠判断（共享闸门据此 fail-open）。飞书在入站时即写入，
+     * 供 {@code AbstractChannelAdapter.shouldProcess} 做第二道闸。
+     */
+    private Boolean botMentioned;
 }

@@ -75,8 +75,19 @@ public record ChatOrigin(
          * forwarding uses this to tell "aiworker authenticated this user" apart
          * from "this is an external/anonymous identifier" (RFC: identity typing).
          */
-        @Nullable Long requesterUserId
+        @Nullable Long requesterUserId,
+        @Nullable Long userMessageId,
+        @Nullable String runId
 ) {
+
+    public ChatOrigin(Long agentId, String conversationId, String requesterId, Long workspaceId,
+                      String workspaceBasePath, Long channelId, ChannelTarget channelTarget,
+                      boolean cronOrigin, String senderName, String channelType, String chatId,
+                      String baseUrl, Long requesterUserId) {
+        this(agentId, conversationId, requesterId, workspaceId, workspaceBasePath, channelId,
+                channelTarget, cronOrigin, senderName, channelType, chatId, baseUrl,
+                requesterUserId, null, null);
+    }
 
     /** Key used when this origin is wrapped into a Spring AI {@link ToolContext}. */
     public static final String CTX_KEY = "aiworker.chatOrigin";
@@ -134,34 +145,34 @@ public record ChatOrigin(
     public ChatOrigin withAgent(@Nullable Long newAgentId) {
         return new ChatOrigin(newAgentId, conversationId, requesterId,
                 workspaceId, workspaceBasePath, channelId, channelTarget, cronOrigin,
-                senderName, channelType, chatId, baseUrl, requesterUserId);
+                senderName, channelType, chatId, baseUrl, requesterUserId, userMessageId, runId);
     }
 
     public ChatOrigin withWorkspace(@Nullable Long newWorkspaceId,
                                     @Nullable String newWorkspaceBasePath) {
         return new ChatOrigin(agentId, conversationId, requesterId,
                 newWorkspaceId, newWorkspaceBasePath, channelId, channelTarget, cronOrigin,
-                senderName, channelType, chatId, baseUrl, requesterUserId);
+                senderName, channelType, chatId, baseUrl, requesterUserId, userMessageId, runId);
     }
 
     /** Carry the immutable numeric id of the authenticated aiworker user (RFC: identity typing). */
     public ChatOrigin withRequesterUserId(@Nullable Long newRequesterUserId) {
         return new ChatOrigin(agentId, conversationId, requesterId,
                 workspaceId, workspaceBasePath, channelId, channelTarget, cronOrigin,
-                senderName, channelType, chatId, baseUrl, newRequesterUserId);
+                senderName, channelType, chatId, baseUrl, newRequesterUserId, userMessageId, runId);
     }
 
     public ChatOrigin withConversationId(@Nullable String newConversationId) {
         return new ChatOrigin(agentId, newConversationId, requesterId,
                 workspaceId, workspaceBasePath, channelId, channelTarget, cronOrigin,
-                senderName, channelType, chatId, baseUrl, requesterUserId);
+                senderName, channelType, chatId, baseUrl, requesterUserId, userMessageId, runId);
     }
 
     /** Carry a request-derived public base URL (see {@link #baseUrl()}). */
     public ChatOrigin withBaseUrl(@Nullable String newBaseUrl) {
         return new ChatOrigin(agentId, conversationId, requesterId,
                 workspaceId, workspaceBasePath, channelId, channelTarget, cronOrigin,
-                senderName, channelType, chatId, newBaseUrl, requesterUserId);
+                senderName, channelType, chatId, newBaseUrl, requesterUserId, userMessageId, runId);
     }
 
     /**
@@ -175,7 +186,19 @@ public record ChatOrigin(
                                   @Nullable String newChatId) {
         return new ChatOrigin(agentId, conversationId, requesterId,
                 workspaceId, workspaceBasePath, channelId, channelTarget, cronOrigin,
-                newSenderName, newChannelType, newChatId, baseUrl, requesterUserId);
+                newSenderName, newChannelType, newChatId, baseUrl, requesterUserId, userMessageId, runId);
+    }
+
+    public ChatOrigin withUserMessageId(@Nullable Long newUserMessageId) {
+        return new ChatOrigin(agentId, conversationId, requesterId,
+                workspaceId, workspaceBasePath, channelId, channelTarget, cronOrigin,
+                senderName, channelType, chatId, baseUrl, requesterUserId, newUserMessageId, runId);
+    }
+
+    public ChatOrigin withRunId(@Nullable String newRunId) {
+        return new ChatOrigin(agentId, conversationId, requesterId,
+                workspaceId, workspaceBasePath, channelId, channelTarget, cronOrigin,
+                senderName, channelType, chatId, baseUrl, requesterUserId, userMessageId, newRunId);
     }
 
     // ---------------- Spring AI ToolContext interop ----------------

@@ -20,6 +20,7 @@ import com.aiworker.workflow.repository.WorkflowRunPauseMapper;
 import com.aiworker.workflow.runtime.StubAgentInvoker;
 import com.aiworker.workflow.runtime.StubAgentInvokerConfig;
 import com.aiworker.workflow.runtime.WorkflowRunRequest;
+import com.aiworker.workflow.runtime.WorkflowRunResult;
 import com.aiworker.workflow.runtime.WorkflowRunner;
 import com.aiworker.workflow.service.WorkflowService;
 
@@ -50,6 +51,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
         "spring.datasource.url=jdbc:h2:mem:workflow_resume_${random.uuid};MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE;DB_CLOSE_DELAY=-1",
         "spring.ai.dashscope.api-key=test-key",
         "spring.main.web-application-type=none",
+        "aiworker.workflow.dag-runtime.enabled=true",
         "aiworker.workflow.trigger.async-dispatch=false"
 })
 @Import({StubAgentInvokerConfig.class, WorkflowControllerTest.PermissiveAclConfig.class})
@@ -143,6 +145,49 @@ class WorkflowResumeControllerTest {
                 ws);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+    }
+
+    @Test
+    @DisplayName("DAG resume preserves cross-workspace 404 and advances the locked snapshot")
+    void dagResumeEnforcesWorkspaceAndContinues() {
+        long ws = 1600L;
+        long runId = pauseDagAndCaptureRunId(ws);
+        WorkflowRunPauseEntity pause = pauseMapper.selectOne(new LambdaQueryWrapper<WorkflowRunPauseEntity>()
+                .eq(WorkflowRunPauseEntity::getRunId, runId).last("LIMIT 1"));
+        assertNotNull(pause);
+
+        ResponseEntity<?> denied = controller.resume(runId,
+                new WorkflowResumeController.ResumeRequest(pause.getPauseToken(), "approved", null), ws + 1);
+        assertEquals(HttpStatus.NOT_FOUND, denied.getStatusCode());
+        assertEquals("paused", runMapper.selectById(runId).getState());
+
+        ResponseEntity<?> response = controller.resume(runId,
+                new WorkflowResumeController.ResumeRequest(pause.getPauseToken(), "approved", null), ws);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals("succeeded", runMapper.selectById(runId).getState());
+        assertEquals(1, stubInvoker.invocationCount("dag-tail"));
+    }
+
+    private long pauseDagAndCaptureRunId(long workspaceId) {
+        stubInvoker.reset();
+        stubInvoker.respond("dag-tail", "done");
+        var wf = new com.aiworker.workflow.model.WorkflowEntity();
+        wf.setWorkspaceId(workspaceId);
+        wf.setName("dag-resume-fixture-" + workspaceId + "-" + System.nanoTime());
+        wf.setEnabled(true);
+        wf = workflowService.create(wf);
+        String graphJson = """
+                {"schemaVersion":"2.0","steps":[
+                  {"name":"approve","mode":{"type":"approval","approvalKind":"manager","approverChannels":["web"]}},
+                  {"name":"tail","mode":{"type":"agent"},"agentName":"dag-tail"}],
+                 "edges":[{"from":"approve","to":"tail","kind":"success"}]}
+                """;
+        workflowService.saveDraft(wf.getId(), workspaceId, graphJson, 1L);
+        WorkflowService.PublishOutcome pub = workflowService.publish(wf.getId(), workspaceId, 1L, "fixture v2");
+        WorkflowRunResult result = runner.run(parser.parse(graphJson),
+                new WorkflowRunRequest(wf.getId(), pub.revision().getId(), workspaceId, "manual", Map.of()));
+        assertEquals("paused", result.state());
+        return result.runId();
     }
 
     /**

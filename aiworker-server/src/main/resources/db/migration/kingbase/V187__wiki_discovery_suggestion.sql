@@ -1,0 +1,28 @@
+-- ============================================================================
+-- V187 · 文档发现建议队列（Kingbase / PostgreSQL）
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS aiworker_wiki_discovery_suggestion (
+    id                 BIGINT        NOT NULL,
+    workspace_id       BIGINT        NOT NULL DEFAULT 1,
+    kb_id              BIGINT        NOT NULL,
+    raw_id             BIGINT,
+    suggestion_type    VARCHAR(16)   NOT NULL,
+    title              VARCHAR(256)  NOT NULL,
+    status             VARCHAR(16)   NOT NULL DEFAULT 'pending',
+    payload_json       TEXT,
+    source_refs_json   TEXT,
+    reason             TEXT,
+    create_time        TIMESTAMP     DEFAULT CURRENT_TIMESTAMP,
+    update_time        TIMESTAMP     DEFAULT CURRENT_TIMESTAMP,
+    deleted            INT           NOT NULL DEFAULT 0,
+    PRIMARY KEY (id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_wiki_discovery_kb
+    ON aiworker_wiki_discovery_suggestion(kb_id, status, deleted);
+CREATE INDEX IF NOT EXISTS idx_wiki_discovery_ws
+    ON aiworker_wiki_discovery_suggestion(workspace_id, status);
+
+-- 回滚：
+-- DROP TABLE IF EXISTS aiworker_wiki_discovery_suggestion;

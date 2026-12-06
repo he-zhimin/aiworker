@@ -19,6 +19,7 @@ import com.aiworker.skill.runtime.SkillCatalogSorter;
 import com.aiworker.skill.secret.SkillSecretService;
 import com.aiworker.skill.workspace.SkillWorkspaceManager;
 import com.aiworker.skill.workspace.SkillWorkspaceProperties;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -71,11 +72,9 @@ public class SkillService {
 
     // ==================== CRUD ====================
 
-    /** Default workspace id used when no {@code X-Workspace-Id} is supplied. */
-    public static final long DEFAULT_WORKSPACE_ID = 1L;
-
+    /** Normalises a possibly-absent workspace header to the configured fallback. */
     static long normalizeWorkspaceId(Long workspaceId) {
-        return workspaceId != null ? workspaceId : DEFAULT_WORKSPACE_ID;
+        return WorkspaceDefaults.orDefault(workspaceId);
     }
 
     /**
@@ -356,7 +355,7 @@ public class SkillService {
         // the column DEFAULT, so the value is always populated on the
         // returned entity.
         if (skill.getWorkspaceId() == null) {
-            skill.setWorkspaceId(DEFAULT_WORKSPACE_ID);
+            skill.setWorkspaceId(WorkspaceDefaults.id());
         }
         // 前端只识别 builtin/mcp/dynamic，用户新建默认为 dynamic
         if (skill.getSkillType() == null || skill.getSkillType().isBlank()) {

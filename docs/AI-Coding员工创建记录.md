@@ -30,9 +30,9 @@
 - 首次 `mvn spring-boot:run` 失败,报错:
   `RunMojo has been compiled by a more recent version... class file version 61.0, this version only recognizes up to 52.0`
 - **根因**:Maven 默认使用 Java 8(`java -version` 为 1.8.0_77),而 spring-boot-maven-plugin 3.5.16 需 Java 17+。
-- **解决**:用 JDK 21 启动(本机位于 `D:\Users\084539\.jdks\ms-21.0.12`):
+- **解决**:用 JDK 21 启动(指向本机 JDK 21 安装目录):
   ```bash
-  export JAVA_HOME="D:/Users/084539/.jdks/ms-21.0.12"
+  export JAVA_HOME="<jdk-home>"
   export PATH="$JAVA_HOME/bin:$PATH"
   mvn -pl aiworker-server -am spring-boot:run
   ```

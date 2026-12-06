@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import com.aiworker.skill.model.SkillEntity;
 import com.aiworker.skill.service.SkillFileService;
 import com.aiworker.skill.service.SkillService;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 import com.aiworker.skill.workspace.bundle.ClasspathBundleSource;
 import com.aiworker.skill.workspace.bundle.MaterializeOptions;
 import com.aiworker.skill.workspace.bundle.SkillBundleFiles;
@@ -63,9 +64,6 @@ public class BundledSkillSyncer {
     private static final Pattern VERSION_PATTERN =
             Pattern.compile("^version:\\s*[\"']?([^\"'\\s]+)[\"']?", Pattern.MULTILINE);
 
-    /** Builtin/bundled skills are global and materialized under the default workspace. */
-    private static final Long BUILTIN_WORKSPACE_ID = 1L;
-
     private final SkillWorkspaceProperties properties;
     private final SkillWorkspaceManager workspaceManager;
     private final SkillBundleMaterializer bundleMaterializer;
@@ -113,7 +111,7 @@ public class BundledSkillSyncer {
     private boolean syncOne(ResourcePatternResolver resolver, String bundledPath,
                              String skillName, Resource manifest) {
         // Builtin/bundled skills are global and seeded into workspace 1.
-        Path targetDir = workspaceManager.resolveConventionPath(skillName, BUILTIN_WORKSPACE_ID);
+        Path targetDir = workspaceManager.resolveConventionPath(skillName, WorkspaceDefaults.id());
         boolean firstInstall = !Files.exists(targetDir);
 
         SkillBundleSource source = new ClasspathBundleSource(resolver,
@@ -137,7 +135,7 @@ public class BundledSkillSyncer {
                         skillName, missing);
             }
             // Archive (never overwrite in place) so local edits stay recoverable.
-            workspaceManager.archiveWorkspace(skillName, BUILTIN_WORKSPACE_ID);
+            workspaceManager.archiveWorkspace(skillName, WorkspaceDefaults.id());
         }
 
         copyBundle(source, targetDir);

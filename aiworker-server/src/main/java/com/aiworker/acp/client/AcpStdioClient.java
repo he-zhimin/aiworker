@@ -1,5 +1,6 @@
 package com.aiworker.acp.client;
 
+import com.aiworker.common.process.ProcessPathHelper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -65,6 +66,9 @@ public class AcpStdioClient implements AutoCloseable {
     private final Map<Long, CompletableFuture<JsonNode>> pending = new ConcurrentHashMap<>();
     private volatile boolean closed = false;
 
+    /** Last few stderr lines, included in timeout / exit errors for diagnosis. */
+    private final java.util.Deque<String> stderrTail;
+
     /**
      * RFC-090 Phase 7b — invoked when the agent sends a JSON-RPC
      * notification (no id). Notification objects passed in have shape
@@ -87,9 +91,10 @@ public class AcpStdioClient implements AutoCloseable {
      */
     private volatile Function<JsonNode, JsonNode> requestHandler = msg -> null;
 
-    private AcpStdioClient(ObjectMapper mapper, Process process) {
+    private AcpStdioClient(ObjectMapper mapper, Process process, java.util.Deque<String> stderrTail) {
         this.mapper = mapper;
         this.process = process;
+        this.stderrTail = stderrTail;
         this.stdin = new OutputStreamWriter(process.getOutputStream(), StandardCharsets.UTF_8);
         this.stdout = new BufferedReader(
                 new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8));
@@ -113,8 +118,7 @@ public class AcpStdioClient implements AutoCloseable {
             throw new IllegalArgumentException("ACP command is required");
         }
         ProcessBuilder pb = new ProcessBuilder();
-        Map<String, String> env = pb.environment();
-        if (envOverrides != null) env.putAll(envOverrides);
+        Map<String, String> env = prepareEnvironment(pb.environment(), envOverrides);
         // Desktop apps / IDE-launched JVMs often don't inherit the user's
         // shell PATH, so `npx` (the default command for codex / claude-code)
         // is unreachable. Enrich PATH with common Node.js install dirs the
@@ -130,48 +134,46 @@ public class AcpStdioClient implements AutoCloseable {
         pb.redirectErrorStream(false);
         Process proc = pb.start();
         // Drain stderr in the background — many CLIs print diagnostics
-        // there (e.g. Zed agents print version on startup).
-        Thread errDrain = new Thread(() -> drainStream(proc.getErrorStream()), "acp-stdio-stderr");
+        // there (e.g. Zed agents print version on startup). Keep the last
+        // few lines so a handshake/prompt timeout can say *why* the CLI
+        // never answered (auth prompt, install banner, crash on start).
+        java.util.Deque<String> stderrTail = new java.util.concurrent.ConcurrentLinkedDeque<>();
+        Thread errDrain = new Thread(() -> drainStream(proc.getErrorStream(), stderrTail), "acp-stdio-stderr");
         errDrain.setDaemon(true);
         errDrain.start();
-        return new AcpStdioClient(mapper, proc);
+        return new AcpStdioClient(mapper, proc, stderrTail);
     }
 
-    /** Common Node.js installation directories, mirroring the MCP transport. */
-    private static final String[] NODE_PATH_CANDIDATES = {
-        "/usr/local/bin",
-        "/opt/homebrew/bin",
-        System.getProperty("user.home") + "/.nvm/current/bin",
-        "/usr/bin",
-        // nvm-windows symlink (the active nodejs dir) and its install root.
-        System.getenv("NVM_SYMLINK"),
-        System.getenv("NVM_HOME"),
-        System.getenv("APPDATA") != null ? System.getenv("APPDATA") + "\\npm" : "",
-        "C:\\Program Files\\nodejs",
-        System.getProperty("user.home") + "/.local/share/pnpm",
-        System.getProperty("user.home") + "/Library/pnpm",
-        System.getProperty("user.home") + "/.volta/bin",
-        System.getProperty("user.home") + "/.fnm/current/bin",
-    };
+    /**
+     * Build the child environment: strip inherited credential variables, drop
+     * host-injected preload hooks, then apply explicit overrides.
+     *
+     * <p>Secret stripping runs before overrides so a caller can deliberately
+     * pass a scoped credential through {@code overrides} without it being
+     * scrubbed — explicit intent beats the blanket filter.
+     *
+     * <p>{@code NODE_OPTIONS} is always removed: IDE/agent hosts (e.g.
+     * CodeBuddy) may inject {@code --require=<shim>} that rewrites
+     * {@code fs.promises.rm} into {@code trash()}, which fails on network
+     * drives and kills npx before it can speak ACP.
+     */
+    public static Map<String, String> prepareEnvironment(Map<String, String> inherited,
+                                                         Map<String, String> overrides) {
+        Map<String, String> env = inherited == null ? new java.util.HashMap<>() : inherited;
+        com.aiworker.common.security.SecretEnvFilter.stripSensitive(env);
+        if (overrides != null) {
+            env.putAll(overrides);
+        }
+        env.remove("NODE_OPTIONS");
+        return env;
+    }
 
     /**
      * Append common Node.js install dirs to the subprocess PATH so a
-     * desktop/IDE-launched JVM can still reach {@code npx}. Windows uses
-     * the {@code Path} key; POSIX uses {@code PATH}.
+     * desktop/IDE-launched JVM can still reach {@code npx}.
      */
     private static void enrichPath(Map<String, String> env) {
-        String current = env.getOrDefault("PATH", env.getOrDefault("Path", ""));
-        StringBuilder enriched = new StringBuilder(current);
-        for (String candidate : NODE_PATH_CANDIDATES) {
-            if (candidate == null || candidate.isEmpty()) continue;
-            if (current.contains(candidate)) continue;
-            if (java.nio.file.Files.isDirectory(java.nio.file.Path.of(candidate))) {
-                enriched.append(File.pathSeparator).append(candidate);
-            }
-        }
-        String finalPath = enriched.toString();
-        env.put("PATH", finalPath);
-        env.put("Path", finalPath);
+        ProcessPathHelper.enrichPath(env);
     }
 
     /**
@@ -226,12 +228,16 @@ public class AcpStdioClient implements AutoCloseable {
         return null;
     }
 
-    private static void drainStream(java.io.InputStream in) {
+    private static void drainStream(java.io.InputStream in, java.util.Deque<String> tail) {
         try (BufferedReader br = new BufferedReader(
                 new InputStreamReader(in, StandardCharsets.UTF_8))) {
             String line;
             while ((line = br.readLine()) != null) {
                 if (log.isDebugEnabled()) log.debug("[acp-stderr] {}", line);
+                tail.addLast(line);
+                while (tail.size() > 50) {
+                    tail.pollFirst();
+                }
             }
         } catch (IOException ignore) {
             // Process exited; nothing to do.
@@ -315,8 +321,19 @@ public class AcpStdioClient implements AutoCloseable {
             throw new IOException("ACP request failed: " + (cause != null ? cause.getMessage() : "unknown"));
         } catch (java.util.concurrent.TimeoutException e) {
             pending.remove(id);
-            throw new IOException("ACP request timed out after " + timeoutMillis + "ms");
+            throw new IOException("ACP request timed out after " + timeoutMillis + "ms"
+                    + stderrSuffix());
         }
+    }
+
+    /** Last stderr lines, formatted for an error message (empty when none). */
+    private String stderrSuffix() {
+        if (stderrTail == null || stderrTail.isEmpty()) {
+            return "";
+        }
+        java.util.List<String> lines = new java.util.ArrayList<>(stderrTail);
+        int from = Math.max(0, lines.size() - 5);
+        return "; stderr tail: " + String.join(" | ", lines.subList(from, lines.size()));
     }
 
     /**
@@ -369,7 +386,7 @@ public class AcpStdioClient implements AutoCloseable {
             // If the process exited mid-await, fail every pending future.
             for (Map.Entry<Long, CompletableFuture<JsonNode>> entry : pending.entrySet()) {
                 entry.getValue().completeExceptionally(
-                        new IOException("ACP process exited before responding"));
+                        new IOException("ACP process exited before responding" + stderrSuffix()));
             }
             pending.clear();
         }
@@ -470,6 +487,20 @@ public class AcpStdioClient implements AutoCloseable {
         try {
             stdin.close();
         } catch (IOException ignore) {
+            /* best effort */
+        }
+        // On Windows the command may be launched through cmd.exe → npx → node;
+        // destroying only the direct child leaves node running and holding
+        // locks. Best-effort kill the whole tree before the direct child.
+        try {
+            process.descendants().forEach(handle -> {
+                try {
+                    handle.destroy();
+                } catch (Exception ignore) {
+                    /* best effort */
+                }
+            });
+        } catch (Exception ignore) {
             /* best effort */
         }
         try {

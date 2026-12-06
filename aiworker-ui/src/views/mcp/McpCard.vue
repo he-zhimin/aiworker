@@ -24,6 +24,7 @@
           </svg>
           {{ transportLabel }}
         </span>
+        <span v-if="isDatasource" class="mcp-datasource-pill">{{ t('mcp.card.datasourceBadge') }}</span>
       </div>
       <div class="mcp-card-desc" :class="{ 'mcp-card-desc--error': hasError }">
         {{ descriptionText }}
@@ -47,7 +48,7 @@
          hovering / opening the form, and the disabled state stays
          legible while the card is idle. -->
     <label
-      v-if="!isCatalog"
+      v-if="!isCatalog && !isDatasource"
       class="mcp-card-toggle"
       :class="{ 'mcp-card-toggle--on': server!.enabled }"
       :title="server!.enabled ? t('mcp.toggle.disable') : t('mcp.toggle.enable')"
@@ -87,7 +88,7 @@
           </svg>
         </button>
       </template>
-      <template v-else>
+      <template v-else-if="!isDatasource">
         <button
           class="mcp-card-action"
           :title="t('mcp.actions.test')"
@@ -146,6 +147,12 @@ const emit = defineEmits<{
 const { t } = useI18n()
 
 const isCatalog = computed(() => !!props.catalogEntry)
+// Datasource MCP rows are created/owned by the datasource page; this card is
+// read-only for them (no edit/test/toggle).
+const isDatasource = computed(() =>
+  !isCatalog.value
+  && (props.server?.serverType === 'datasource' || props.server?.transport === 'internal'),
+)
 // Whole-server disclosure tier; defaults to core (matches the DB default) so
 // MCP tools stay directly callable until an admin moves the server to extension.
 const tier = computed<'core' | 'extension'>(() =>
@@ -170,6 +177,7 @@ const iconVariant = computed<'installed-ok' | 'installed-err' | 'installed' | 'b
 
 const transportLabel = computed(() => {
   const tp = isCatalog.value ? props.catalogEntry!.config.transport : props.server!.transport
+  if (tp === 'internal') return t('mcp.transport.internal')
   if (tp === 'stdio') return 'STDIO'
   if (tp === 'sse') return 'SSE'
   return 'HTTP'
@@ -227,7 +235,7 @@ function formatRelative(iso: string): string {
 
 function onPrimaryAction() {
   if (isCatalog.value) emit('add', props.catalogEntry!)
-  else emit('edit', props.server!)
+  else if (!isDatasource.value) emit('edit', props.server!)
 }
 </script>
 
@@ -238,21 +246,21 @@ function onPrimaryAction() {
   align-items: center;
   gap: 12px;
   padding: 14px;
-  background: var(--mc-bg-elevated);
-  border: 1px solid var(--mc-border-light);
-  border-radius: 12px;
+  background: var(--mc-card-bg);
+  border: 1px solid var(--mc-border);
+  border-radius: var(--mc-radius-lg);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
   outline: none;
 }
 .mcp-card:hover {
   border-color: var(--mc-border-strong);
   box-shadow: var(--mc-shadow-soft);
-  transform: translateY(-1px);
 }
 .mcp-card:focus-visible {
   border-color: var(--mc-primary);
-  box-shadow: 0 0 0 3px var(--mc-primary-bg);
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 2px;
 }
 
 /* Icon container is owned by McpServerIcon.vue. */
@@ -297,17 +305,17 @@ function onPrimaryAction() {
   flex-shrink: 0;
 }
 .mcp-status-dot--ok {
-  background: #34d399;
-  box-shadow: 0 0 4px rgba(52, 211, 153, 0.45);
+  background: var(--mcp-card-mcp-status-dot-ok-bg);
+  box-shadow: 0 0 4px var(--mcp-card-mcp-status-dot-ok-shadow);
 }
 .mcp-status-dot--err {
-  background: var(--mc-danger, #ef4444);
-  box-shadow: 0 0 4px rgba(239, 68, 68, 0.4);
+  background: var(--mc-danger);
+  box-shadow: 0 0 4px var(--mcp-card-mcp-status-dot-err-shadow);
 }
 .mcp-status-dot--off { background: var(--mc-text-tertiary); opacity: 0.4; }
 .mcp-status-dot--connecting {
-  background: #f59e0b;
-  box-shadow: 0 0 4px rgba(245, 158, 11, 0.5);
+  background: var(--mcp-card-mcp-status-dot-connecting-bg);
+  box-shadow: 0 0 4px var(--mcp-card-mcp-status-dot-connecting-shadow);
   animation: mcp-dot-pulse 1s ease-in-out infinite;
 }
 @keyframes mcp-dot-pulse {
@@ -322,11 +330,23 @@ function onPrimaryAction() {
   padding: 1px 6px;
   background: var(--mc-bg-sunken);
   color: var(--mc-text-tertiary);
-  border-radius: 4px;
+  border-radius: var(--mc-radius-sm);
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.mcp-datasource-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  background: var(--mc-primary-bg);
+  color: var(--mc-primary);
+  border-radius: var(--mc-radius-sm);
+  font-size: 10px;
+  font-weight: 600;
   flex-shrink: 0;
 }
 
@@ -338,7 +358,7 @@ function onPrimaryAction() {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.mcp-card-desc--error { color: var(--mc-danger, #ef4444); }
+.mcp-card-desc--error { color: var(--mc-danger); }
 
 .mcp-card-meta {
   margin-top: 4px;
@@ -352,15 +372,16 @@ function onPrimaryAction() {
   border: 1px solid var(--mc-border);
   background: var(--mc-bg-sunken);
   color: var(--mc-text-tertiary);
-  border-radius: 999px;
+  border-radius: var(--mc-radius-full);
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.03em;
   text-transform: uppercase;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
 }
 .mcp-tier-pill:hover { border-color: var(--mc-primary); color: var(--mc-primary); }
+.mcp-tier-pill:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 .mcp-tier-pill--ext { background: var(--mc-primary-bg); color: var(--mc-primary); border-color: transparent; }
 
 /* Always-visible enable toggle on installed cards. Sits to the right
@@ -386,7 +407,7 @@ function onPrimaryAction() {
   position: absolute;
   inset: 0;
   background: var(--mc-border);
-  border-radius: 999px;
+  border-radius: var(--mc-radius-full);
   transition: background 0.18s;
 }
 .mcp-card-toggle-track::before {
@@ -396,13 +417,14 @@ function onPrimaryAction() {
   height: 12px;
   left: 3px;
   top: 3px;
-  background: var(--mc-bg-elevated);
-  border-radius: 50%;
+  background: var(--mc-card-bg);
+  border-radius: var(--mc-radius-full);
   transition: transform 0.18s;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 1px 2px var(--mcp-card-mcp-card-toggle-track-before-shadow);
 }
 .mcp-card-toggle--on .mcp-card-toggle-track { background: var(--mc-primary); }
 .mcp-card-toggle--on .mcp-card-toggle-track::before { transform: translateX(14px); }
+.mcp-card-toggle:focus-within .mcp-card-toggle-track { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 
 .mcp-card-actions {
   display: flex;
@@ -421,21 +443,22 @@ function onPrimaryAction() {
 .mcp-card:focus-within .mcp-card-actions { opacity: 1; }
 
 .mcp-card-action {
-  width: 28px;
-  height: 28px;
+  width: var(--mc-icon-button-size);
+  height: var(--mc-icon-button-size);
   border: none;
   background: transparent;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: var(--mc-text-tertiary);
-  border-radius: 7px;
+  border-radius: var(--mc-radius-sm);
   cursor: pointer;
 }
 .mcp-card-action:hover {
   background: var(--mc-bg-sunken);
   color: var(--mc-text-primary);
 }
+.mcp-card-action:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 .mcp-card-action:disabled { cursor: not-allowed; opacity: 0.4; }
 
 @keyframes spin { to { transform: rotate(360deg); } }

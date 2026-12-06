@@ -26,8 +26,32 @@ public class McpServerEntity {
     /** 描述 */
     private String description;
 
-    /** 传输协议：stdio / streamable_http / sse */
+    public static final String SERVER_TYPE_EXTERNAL = "external";
+    public static final String SERVER_TYPE_DATASOURCE = "datasource";
+    /** In-process server, no transport/socket; tools are built from local beans. */
+    public static final String TRANSPORT_INTERNAL = "internal";
+
+    /** 传输协议：stdio / streamable_http / sse / internal */
     private String transport;
+
+    /**
+     * Server origin: {@code external} (admin-configured) or {@code datasource}
+     * (auto-managed one-row-per-datasource MCP server). Datasource rows are
+     * read-only through the MCP admin API and enabled/disabled by the
+     * datasource itself.
+     */
+    private String serverType;
+
+    /** Owning {@code aiworker_datasource.id}; null for external servers. */
+    private Long datasourceId;
+
+    /**
+     * When true the server's tools are excluded from every agent's global
+     * default tool set and only become callable after the agent explicitly
+     * binds them. Datasource servers set this so per-employee datasource
+     * isolation cannot be bypassed by an unrestricted agent.
+     */
+    private Boolean exclusiveBinding;
 
     /** 远端 URL（http/sse 类型使用） */
     private String url;
@@ -102,4 +126,17 @@ public class McpServerEntity {
     private LocalDateTime updateTime;
 
     private Integer deleted;
+
+    public static boolean isDatasourceServer(McpServerEntity server) {
+        return server != null && SERVER_TYPE_DATASOURCE.equals(server.getServerType());
+    }
+
+    public static boolean isInternalTransport(McpServerEntity server) {
+        return server != null && TRANSPORT_INTERNAL.equals(server.getTransport());
+    }
+
+    /** Auto-managed rows are read-only through the MCP admin API. */
+    public static boolean isManaged(McpServerEntity server) {
+        return isDatasourceServer(server) || isInternalTransport(server);
+    }
 }

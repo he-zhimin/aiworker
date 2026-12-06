@@ -24,6 +24,7 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Built-in tool: assemble a Xiaohongshu (小红书) image-text note into an
@@ -331,7 +332,7 @@ public class XhsPackageTool {
 
     private static Long workspaceFromContext(@Nullable ToolContext ctx) {
         ChatOrigin origin = ChatOrigin.from(ctx);
-        return origin != null && origin.workspaceId() != null ? origin.workspaceId() : 1L;
+        return WorkspaceDefaults.orDefault(origin != null ? origin.workspaceId() : null);
     }
 
     /** Last path segment of a reference, minus any {@code ?query} / {@code #fragment}. */

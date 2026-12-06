@@ -1,7 +1,7 @@
 # AI Coding 全链路研发平台 · 落地实施文档
 
 > 日期: 2026-08-27　性质: 可执行实施文档（配合《差距分析与实施计划》使用）
-> 试点域: **SRM**（仓库 `D:\repos\srm`，三仓 dev 分支，GitLab `10.1.3.232`）
+> 试点域: **Demo**（仓库 `/path/to/repo`，三仓 指定分支，GitLab 地址见业务域项目档案）
 > **执行方式**：按里程碑顺序执行，每个 Work Package（WP）有独立验收门（Gate）。**任一 WP 验收失败 → 回退到上一 WP 再评估，不得带病进下一阶段。**
 > **代码基线**：`aiworker-server`（Spring Boot 3.5 / Java 21）、前端 `aiworker-ui`（Vue 3）。包根 `com.aiworker`。
 > **TDD 铁律**：所有 Java 组件随测随写；`mvn -pl aiworker-server test` 最小复跑，绿了再 commit。
@@ -17,7 +17,7 @@
 5. **本机后端启停**：
    ```bash
    # 启动（JDK21 已就绪）
-   "D:\Software Install Package\Java\jdk-21\bin\java.exe" -jar aiworker-server/target/aiworker-server-2.1.0-SNAPSHOT.jar --spring.profiles.active=dev
+   "<jdk-home>\bin\java.exe" -jar aiworker-server/target/aiworker-server-2.1.0-SNAPSHOT.jar --spring.profiles.active=dev
    # 重新打包（必须带 clean，否则 target 里的旧 class 会让增量编译跳过、编译报错）
    mvn -q -DskipTests -pl aiworker-server -am clean package
    ```
@@ -30,17 +30,17 @@
 | 蓝图阶段 | 支撑工作流（Work Stream） | 完成定义（DoD） |
 |---|---|---|
 | P1 需求提交 | WS5 摄取 | 支持文字/附件/截图入需求实体，初始态【待AI梳理】 |
-| P2 梳理 | WS3 员工+KB | SRM-需求梳理员工可从 SRM 代码 KB+需求 KB 检索并产出结构化需求页面 |
+| P2 梳理 | WS3 员工+KB | Demo-需求梳理员工可从 Demo 代码 KB+需求 KB 检索并产出结构化需求页面 |
 | P3 产品审 | WS3 状态机+审批 | 产品审通过/驳回/修改，状态正确流转 |
-| P4 方案 | WS3 | SRM-方案设计员工产出方案页面 |
+| P4 方案 | WS3 | Demo-方案设计员工产出方案页面 |
 | P5 联合评审 | **WS2 会签** | 产品+技术双票、全票通过才放行 |
-| P6 编码 | **WS1 编码能力** + WS4 | 编码员工在 `req-<id>` 分支真实改 SRM 代码并出 PR |
+| P6 编码 | **WS1 编码能力** + WS4 | 编码员工在 `req-<id>` 分支真实改 Demo 代码并出 PR |
 | P7 双层评审 | WS4 | AI 评审报告 + 研发放行；驳回则 AI 更新同一分支 |
 | P8 测试发布 | WS4 | 编译/静态/单测报告入 PR，人工 merge + 交接单，归档 |
 | 跨切面 | WS0 环境 / WS3 调度 / WS5 看板 / WS6 多域 | 成本可查、审计可追溯、流程可开关 |
 
 研究结论（写死到文档，避免实现期反复）：
-- **质量门重定义**：`单元测试全覆盖` → `编译自检 + 静态扫描 + 核心逻辑增量单测 + 人工 merge`（对 SRM Java8/MEIQI/达梦栈的唯一可行形态）。
+- **质量门重定义**：`单元测试全覆盖` → `编译自检 + 静态扫描 + 核心逻辑增量单测 + 人工 merge`（对 Demo Java8/MEIQI/达梦栈的唯一可行形态）。
 - **Git 形态**：平台补 `git_ops` 工具（branch/status/diff/commit/push/createPr/rebase/detectConflicts），实际改码提交交给 ACP 员工（Claude Code 原生 git）。
 - **发布边界**：到 PR + 人工 merge + 交接单为止，生产保持人工。
 
@@ -51,15 +51,15 @@
 ### 2.1 运行时环境（AIWorker 服务器/本机）
 | 项 | 要求 | 验证命令 |
 |---|---|---|
-| JDK 21（运行) | ✅ 已就绪 | `"D:\Software Install Package\Java\jdk-21\bin\java.exe" -version` |
-| JDK 8 + Maven（编译 SRM） | 安装，本机建议 `D:\Software Install Package\Java\jdk-8u...\` + maven 3.6.x | `JDK8_HOME/java -version; mvn -v` |
-| meicloud nexus 可达 | `~/.m2/settings.xml` 配好私仓（SRM 代码依赖 mideacloud-parent 与 sdk-std JAR） | 在 `D:\repos\srm\sdk-project-impl-extend` 下 `mvn -o -q compile -pl sdk-project-base-impl`（首次需联网拉依赖） |
+| JDK 21（运行) | ✅ 已就绪 | `"<jdk-home>\bin\java.exe" -version` |
+| JDK 8 + Maven（编译 Demo） | 安装，本机建议 `<jdk8-home>\` + maven 3.6.x | `JDK8_HOME/java -version; mvn -v` |
+| Maven 私仓 可达 | `~/.m2/settings.xml` 配好私仓（Demo 代码依赖 <parent-pom> 与 <标准件> JAR） | 在 `/path/to/repo\<backend-repo>` 下 `mvn -o -q compile -pl backend-base-impl`（首次需联网拉依赖） |
 | ACP claude-code 端点 enabled | 数据库 `aiworker_acp_endpoint.enabled=1`（id 9100002），环境修复已完成 | 控制台 Test → OK |
-| GitLab token | 环境变量 `AIWORKER_GITLAB_TOKEN`（SRM 项目 maintainer 级 PAT） | `curl -H "PRIVATE-TOKEN:$AIWORKER_GITLAB_TOKEN" "$GITLAB_URL/api/v4/user"` |
+| GitLab token | 环境变量 `AIWORKER_GITLAB_TOKEN`（Demo 项目 maintainer 级 PAT） | `curl -H "PRIVATE-TOKEN:$AIWORKER_GITLAB_TOKEN" "$GITLAB_URL/api/v4/user"` |
 
-### 2.2 SRM 工作区现状核对
-- `D:\repos\srm` 三仓都在 **dev** 分支；平台内 SRM 工作区 basePath=`D:\repos\srm`。
-- `aiworker_business_domain` 中 SRM 行：`code_kb_id`/`requirement_kb_id` 已指向 SRM-代码资产/需求 KB；`git_repo_url` 需补成 `http://10.1.3.232/srm/srm2.0/sdk-project-impl-extend.git`（编码主仓）。
+### 2.2 Demo 工作区现状核对
+- `/path/to/repo` 三仓都在 **dev** 分支；平台内 Demo 工作区 basePath=`/path/to/repo`。
+- `aiworker_business_domain` 中 Demo 行：`code_kb_id`/`requirement_kb_id` 已指向 Demo-代码资产/需求 KB；`git_repo_url` 需补成 `http://gitlab.example.com/demo/demo2.0/<backend-repo>.git`（编码主仓）。
 - **核对命令**（本机）：
   ```bash
   curl -s http://localhost:18088/api/v1/business-domains -H "Authorization: Bearer $TOKEN"
@@ -112,7 +112,7 @@
 6. `com.aiworker.acp.client.AcpSessionRegistry` — ACP 会话复用
 7. `com.aiworker.workflow.runtime.mode.GroupApprovalStepAdapter` + parser/validator 支持 + `GroupApprovalVoteController`
 8. `com.aiworker.audit.support` — resourceType 常量扩展
-9. resources/domain-templates/{srm,tms,wms}/ — 4×4 提示词模板
+9. resources/domain-templates/{demo,other}/ — 4×4 提示词模板
 10. `com.aiworker.domain.provision` 增强（记忆文档 seed + business_domain_id + git 配置）
 
 ---
@@ -130,16 +130,16 @@
 - [ ] 验证：`cd aiworker-server && mvn -q test -Dtest=BusinessDomainServiceTest` → BUILD SUCCESS。
 
 ### WP0.2 打样需求（今晚可做，全计划的"钥匙"）
-- [ ] **0.2.1** 在 `D:\repos\srm` 用存量需求打样：`sdk-project-impl-extend/req/20260331_月台新增字段.md`（月台新增字段）。
-- [ ] **0.2.2** 用流式接口让 SRM-AI编码员工（agentId 见 §5.2「SRM-员工台账」）执行：读需求→读存量代码（`D:\repos\srm`）→在 `req-20260827-dock` 分支新增/改字段并本地 `git commit`（**不 push**）：
+- [ ] **0.2.1** 在 `/path/to/repo` 用存量需求打样：`<backend-repo>/req/<示例需求>.md`（示例需求）。
+- [ ] **0.2.2** 用流式接口让 Demo-AI编码员工（agentId 见 §5.2「Demo-员工台账」）执行：读需求→读存量代码（`/path/to/repo`）→在 `req-20260827-dock` 分支新增/改字段并本地 `git commit`（**不 push**）：
   ```bash
-  curl -N -s "http://localhost:18088/api/v1/agents/{SRM编码agentId}/chat/stream?message=<编码指令>&conversationId=req-20260827-dock" \
+  curl -N -s "http://localhost:18088/api/v1/agents/{Demo编码agentId}/chat/stream?message=<编码指令>&conversationId=req-20260827-dock" \
     -H "Authorization: Bearer $TOKEN" -H "X-Workspace-Id: 1"
   ```
   编码指令模板（put into a utf-8 file 再 `--data-binary`，避免 Win Bash 中文乱码）：
   ```text
-  需求：sdk-project-impl-extend/req/20260331_月台新增字段.md。
-  第一步读取该需求与 sdk-project-entity 中月台相关实体；第二步按 SRM Ext 扩展风格（Ext* 类/BaseResult/BaseEntity/MyBatis-Plus 注解）实现后端字段扩展，含必要注释；
+  需求：<backend-repo>/req/<示例需求>.md。
+  第一步读取该需求与 backend-entity 中月台相关实体；第二步按 Demo Ext 扩展风格（Ext* 类/BaseResult/BaseEntity/MyBatis-Plus 注解）实现后端字段扩展，含必要注释；
   第三步在 req-20260827-dock 分支提交（仅本地 commit，不 push）。
   输出：改动文件清单 + 关键 diff 摘要。
   ```
@@ -147,8 +147,8 @@
 - [ ] **Gate 0**：若 ②>4min 或 ③触发，则 **M1 编码能力为最高优先**；若②<4min 且 diff 可用，仍按序做 M1 但可放慢。
 
 ### WP0.3 快照编译环境
-- [ ] **0.3.1** 安装 JDK8 + Maven 3.6；配置 `~/.m2/settings.xml`（mirror 指向 meicloud nexus）。
-- [ ] **0.3.2** 验证 `sdk-project-base-impl` 可编译：`cd D:\repos\srm\sdk-project-impl-extend && mvn -q compile -pl sdk-project-base-impl` → BUILD SUCCESS。
+- [ ] **0.3.1** 安装 JDK8 + Maven 3.6；配置 `~/.m2/settings.xml`（mirror 指向 Maven 私仓）。
+- [ ] **0.3.2** 验证 `backend-base-impl` 可编译：`cd /path/to/repo\<backend-repo> && mvn -q compile -pl backend-base-impl` → BUILD SUCCESS。
 - [ ] **0.3.3** 配置 `application.yml`（或 application-dev）：
   ```yaml
   aiworker:
@@ -158,30 +158,28 @@
           default-timeout-seconds: 300
           per-tool:
             acp_claude-code_prompt: 1800    # 编码员工的 ACP 工具给 30 分钟
-  ai-coding:
-    srm:
-      gitlab-url: http://10.1.3.232
-      build:
-        mvn-home: <Maven3.6-HOME>
-        jdk8-home: <JDK8-HOME>
-        repo-dir: D:/repos/srm
   ```
-  （新配置类 `AicodingProperties`，`@ConfigurationProperties(prefix="ai-coding")`，M1 创建，0.3.3 只留 placeholder。）
+  > 注：原先设想的 `ai-coding.scenario.*` 全局配置已在后续版本移除，仓库/构建链/PR 平台改为「业务域 → 代码项目档案」配置，
+  > 见 `docs/deploy/scenario-config.md` 与 `POST /api/v1/business-domains/provision`。
 
 ---
 
 ## 5. 里程碑 M1 —— 编码能力（ACP 会话复用 + 流式 + Git/PR）
 
-> 目标：编码员工能对 SRM 真实仓库完成"改码 → 提交 → 出 PR"，时长可达 30 分钟级，且过程可流式查看、可取消。这是全闭环的地基。
+> 目标：编码员工能对 Demo 真实仓库完成"改码 → 提交 → 出 PR"，时长可达 30 分钟级，且过程可流式查看、可取消。这是全闭环的地基。
 
 ### WP1.1 配置类与骨架
+
+> 历史记录：下方 `AicodingProperties.Legacy` 草案已被「业务域代码项目档案」取代（`aiworker_code_project` + `CodeProjectService`），
+> 现网实现不含全局 `ai-coding.scenario` 配置；阅读本节的配置代码时以 `docs/deploy/scenario-config.md` 为准。
+
 - [ ] **1.1.1 新建** `aiworker-server/.../config/AicodingProperties.java`
   ```java
   @ConfigurationProperties(prefix = "ai-coding")
   @Component
   public record AicodingProperties(
-      Srm srm) {
-    public record Srm(String gitlabUrl, String baseBranch,
+      Legacy demo) {
+    public record Legacy(String gitlabUrl, String baseBranch,
                       Mvn mvn, String repoDir,
                       String projectId,       // GitLab project numeric id
                       long buildToolTimeoutSecs) {
@@ -239,7 +237,7 @@
         return buf.toString().trim();
     } finally { handle.inFlight().set(false); sessionRegistry.markIdle(handle.key()); }
     ```
-  - `promptOnSession` 的 timeout：由 `AicodingProperties.srm().buildToolTimeoutSecs()`… 不对，用新配置 `ai-coding.acp-delegation-timeout-secs`（默认 1800）。加进 `AicodingProperties`。
+  - `session/prompt` 的 timeout：由 `ai-coding.acp-delegation.prompt-timeout-secs`（默认 600）控制；每次 prompt 独立进程，超时后进程被关闭，不会污染后续调用。
   - **取消**：`AcpStdioClient` 增加
     ```java
     private final ConcurrentHashMap<Long, CompletableFuture<JsonNode>> inFlight = new ConcurrentHashMap<>();
@@ -273,14 +271,14 @@
     | `createPr` | `sourceBranch,title,description` | GitLab REST（见下） |
     | `rebase` | `fromBranch` | 将当前分支 rebase 到 fromBranch，返回冲突文件列表 |
     | `detectConflicts` | `fromBranch` | `git merge --no-commit --no-ff fromBranch` 探测，完事回滚 |
-  - 仓库定位：`AicodingProperties.srm().repoDir()`（`D:/repos/srm/sdk-project-impl-extend`）。
-  - **createPr 实现**（GitLab REST，`http://10.1.3.232`）：
+  - 仓库定位：`CodeProjectService.resolveForAgent(agentId, slug)`（`local_path`，如 `/path/to/repo/<backend-repo>`）。
+  - **createPr 实现**（`PullRequestProviderFactory` 按项目档案 `provider` 选择 gitlab/github/gitea）：
     ```java
-    var token = System.getenv("AIWORKER_GITLAB_TOKEN");
+    var token = System.getenv("AIWORKER_PR_TOKEN");
     var body = Map.of("source_branch", sourceBranch, "target_branch", baseBranch,
                       "title", title, "description", description, "remove_source_branch", true);
-    // PATCH 或 POST /api/v4/projects/{projectId}/merge_requests
-    // projectId 取自 AicodingProperties.srm().projectId()
+    // POST {provider_api_base}/api/v4/projects/{provider_project_ref}/merge_requests
+    // provider_api_base / provider_project_ref 均来自业务域代码项目档案
     // 返回 {iid, web_url, state}
     ```
   - 凭据注入：Git 推拉用 http token 包在 URL（或 `git -c http.extraheader=PRIVATE-TOKEN:...`），**日志不得打印 token**（`GitTool` 全部日志用 `***` 掩码）。
@@ -457,7 +455,7 @@ CREATE INDEX idx_art_req ON aiworker_requirement_artifact (requirement_id);
 ### WP3.4 provision 增强 + 员工台账
 - [ ] **3.4.1 `BusinessDomainService.provision` 增强**（保持幂等）：
   1. 4 agent 创建后，`agentService.update`补 `businessDomainId = domain.id`（用 `AgentEntity.setBusinessDomainId`，V182 加列）；
-  2. 按 `resources/domain-templates/srm/*.md` 写 4×4 记忆文档（见 §10 模板），scope=TEAM，`PUT .../workspace/prompt-files`（`WorkspaceFileController:114`）启用；
+  2. 按 `resources/domain-templates/demo/*.md` 写 4×4 记忆文档（见 §10 模板），scope=TEAM，`PUT .../workspace/prompt-files`（`WorkspaceFileController:114`）启用；
   3. 若 codeDir 非空 → `updateWatcherEnabled(codeKbId, true)`；
   4. 写 `aiworker_business_domain.settings_json`（V185）承载 `{gitProjectId, qualityGate:{mvn:true, sonar:false}, stages:{requirement:true,review:true,coding:true,test:true}}`。
 - [ ] **3.4.2 `V182__agent_business_domain.sql`**：
@@ -466,7 +464,7 @@ CREATE INDEX idx_art_req ON aiworker_requirement_artifact (requirement_id);
   CREATE INDEX idx_agent_bizdomain ON aiworker_agent (business_domain_id);
   ```
   `AgentEntity` 加字段 `businessDomainId`。
-- [ ] **3.4.3 存量 SRM 域补数据**（一次性 SQL/接口）：更新 SRM 行的 `git_repo_url`、`git_project_id`、`settings_json`（按 §2.2）。
+- [ ] **3.4.3 存量 Demo 域补数据**（一次性 SQL/接口）：更新 Demo 行的 `git_repo_url`、`git_project_id`、`settings_json`（按 §2.2）。
 
 ### WP3.5 成本归集与看板
 - [ ] **3.5.1 `V185__requirement_cost.sql`**：
@@ -506,15 +504,15 @@ CREATE INDEX idx_art_req ON aiworker_requirement_artifact (requirement_id);
   - 进程执行用现成 `ShellExecutor`（找 CLI 执行封装，避免手动 ProcessBuilder 权限风控；若无可复用，用 `ProcessBuilder` + 沙箱同 `ShellExecuteTool` 的校验）。
 - [ ] **4.1.2 workflow 集成**：编码 PR 提交流程后、进入 `dev_review` 前，自动插入一步 `build_check`；失败 → 自动唤起编码员工修订（通过 workflow `conditional` + agent 重试回合，上限 2 次）→ 仍失败挂 `failed_pending`。
 - [ ] **4.1.3 报告归档**：编译结果写 `aiworker_requirement_artifact(stage='build_report')`，并附在 PR description 尾部。
-  - 工具绑定：给 SRM-AI编码员工绑定 `build_check`（`PUT /api/v1/agents/{id}/tools` body `["git_ops","build_check"]`），否则 workflow 的 code 步骤无法调用。
+  - 工具绑定：给 Demo-AI编码员工绑定 `build_check`（`PUT /api/v1/agents/{id}/tools` body `["git_ops","build_check"]`），否则 workflow 的 code 步骤无法调用。
 
 ### WP4.2 静态扫描
-- [ ] **4.2.1 MVP 轻量规则**（不依赖 Sonar 也可上）：`StaticScanTool` 对 PR diff 做正则规则集（硬编码密码/`select *`/`BaseResult` 用法/`@Resource` vs @Autowired/`public static final` 常量风格），输出 `[{rule,file,line,suggestion}]`；规则集放 `resources/ai-coding/rules/{srm-java,vue}.yaml`，可配。
+- [ ] **4.2.1 MVP 轻量规则**（不依赖 Sonar 也可上）：`StaticScanTool` 对 PR diff 做正则规则集（硬编码密码/`select *`/`BaseResult` 用法/`@Resource` vs @Autowired/`public static final` 常量风格），输出 `[{rule,file,line,suggestion}]`；规则集放 `resources/ai-coding/rules/{demo-java,vue}.yaml`，可配。
 - [ ] **4.2.2（可选，接入企业 SonarQube 时）**：`StaticScanTool` action=sonar：`mvn sonar:sonar -Dsonar.projectKey=... -Dsonar.host.url=... -Dsonar.token=${SONAR_TOKEN}`，输出 Quality Gate 状态。
-- [ ] 验证：跑一轮对 `D:\repos\srm` 的 diff 扫描，能命中 2 条已知规则并写入 artifact。
+- [ ] 验证：跑一轮对 `/path/to/repo` 的 diff 扫描，能命中 2 条已知规则并写入 artifact。
 
 ### WP4.3 增量单测范本
-- [ ] **4.3.1** 在 SRM 选 1 个无 DB 依赖的纯逻辑类（如金额/状态机相关 util），按项目惯例补 5-10 条 JUnit 测试，跑 `mvn test -pl <module>` 绿 → 作为模板沉淀到 `docs/AI-Coding-单测范本.md`。
+- [ ] **4.3.1** 在 Demo 选 1 个无 DB 依赖的纯逻辑类（如金额/状态机相关 util），按项目惯例补 5-10 条 JUnit 测试，跑 `mvn test -pl <module>` 绿 → 作为模板沉淀到 `docs/AI-Coding-单测范本.md`。
 - [ ] 明确不追覆盖率，"配套单测"= 编码员工对**新增纯逻辑方法**补测（写入编码员工 AGENTS 模板 §10）。
 
 ### WP4.4 发布交接单
@@ -535,29 +533,29 @@ CREATE INDEX idx_art_req ON aiworker_requirement_artifact (requirement_id);
 
 ## 10. 里程碑 M6 —— 多域复制 + 运营
 
-- [ ] 对 TMS/WMS 各执行一次 provision（SRM 已验证的模板）→ 改 `resources/domain-templates/{tms,wms}/` 域记忆文档（业务域知识）→ 配 `gitRepoUrl/projectId`。
+- [ ] 对 其他业务域 各执行一次 provision（Demo 已验证的模板）→ 改 `resources/domain-templates/{other}/` 域记忆文档（业务域知识）→ 配 `gitRepoUrl/projectId`。
 - [ ] 运营手册要点（附录 C）：模型配额告警（token/天）、ACP 最长编码 30min、会话泄漏巡检（`AcpSessionRegistry` 指标）、需求关闭后会话清理。
 
 ---
 
-## 11. 智能体模板资产（resources/domain-templates/srm/）
+## 11. 智能体模板资产（resources/domain-templates/demo/）
 
 > provision 时写入 4 员工 × 4 文件。**核心资产，写死进版本库。** 以下给全 **需求梳理** 与 **AI 编码** 两份，方案/评审给出硬性要点（实现者按同一格式扩写）。
 
 ### 11.1 systemPrompt（四员工通用前缀）
 ```
-你是 SRM 域的{{角色}}。目标：{{目标}}。背景：{{背景}}。
+你是 Demo 域的{{角色}}。目标：{{目标}}。背景：{{背景}}。
 规则：① 输出使用中文；② 所有结论必须注明依据（文件:行号 / wiki 页 [[slug]]）；
-③ 严禁编造不存在的类、接口、URL；④ 存货代码只改 Ext* / Pj* 薄层，标准代码（sdk-std-*）不可见、不可改。
+③ 严禁编造不存在的类、接口、URL；④ 存货代码只改 Ext* / Pj* 薄层，标准代码（<标准件>）不可见、不可改。
 ```
 （由 `BusinessDomainService.provision` 生成 `name+"-"+角色` 的 systemPrompt 现改为拼接此模板 + 各角色 AGENTS 里的细则。）
 
-### 11.2 SRM-需求梳理员工
+### 11.2 Demo-需求梳理员工
 `AGENTS.md`
 ```markdown
 # 工作准则
 1. 接到原始需求先执行【资产检索】：wiki_search_pages(code KB)、wiki_semantic_search(需求 KB)，
-   再 read_file 直接读 D:\repos\srm 相关源码（优先前端 ui/src/modules + 后端 sdk-project-*-impl）。
+   再 read_file 直接读 /path/to/repo 相关源码（优先前端 ui/src/modules + 后端 backend-*-impl）。
 2. 产出结构化需求文档并 wiki_create_page 落到 <域>-需求 KB，slug 命名 `req-<需求编号>-<领域>`：
    - 功能描述（含业务边界、异常场景、交互规则）
    - 入参 / 出参（字段级）
@@ -567,20 +565,20 @@ CREATE INDEX idx_art_req ON aiworker_requirement_artifact (requirement_id);
 4. 完成前自检：是否覆盖 8 状态流转？是否给出存量代码坐标？无依据字段不得出现。
 ```
 `SOUL.md`：`诚实优先 · 存量复用优先于新造 · 业务严谨（金额/状态/权限三个放大器优先核对）· 每个结论可回源。`
-`PROFILE.md`：SRM 需求梳理专家。熟悉 `D:\repos\srm` 三仓结构与 SRM 六大业务域（供应商/寻源/合同/对账/绩效/质量）。
+`PROFILE.md`：Demo 需求梳理专家。熟悉 `/path/to/repo` 三仓结构与 Demo 六大业务域（供应商/寻源/合同/对账/绩效/质量）。
 `MEMORY.md`：存量资产索引 + 已沉淀需求清单（含对账业务流 8 状态、月台字段需求等）。
 
-### 11.3 SRM-AI编码员工
+### 11.3 Demo-AI编码员工
 `AGENTS.md`
 ```markdown
 # 工作准则
 1. 编码三步：① 读需求文档（requirement payload）与已确认技术方案；② 读存量代码（先 grep 相关
    Controller/Service/Entity，再 read_file 精读；前端 ui/src/modules/{buyer|supplier} 与后端
-   sdk-project-<域>-impl 的 Ext* 类）；③ 再写代码。
-2. 实现约束（SRM）：Java8/SpringCloud；实体 @TableName/@TableId/@TableField + BaseEntity；
+   backend-<域>-impl 的 Ext* 类）；③ 再写代码。
+2. 实现约束（Demo）：Java8/SpringCloud；实体 @TableName/@TableId/@TableField + BaseEntity；
    接口用 BaseResult 包装（ext 端点）；跨服务 Feign 走 cloud-biz-feign-pj；SQL 变更放
-   cloud-srm-project-extend/sql/sit/<业务>/；前端 Vue2.7 + 现有 $api.xxx(前端 service/modules)。
-3. 只改 Ext* / Pj*；标准代码(sdk-std-*)只读引用，不得修改。
+   <backend-repo>/sql/sit/<业务>/；前端 Vue2.7 + 现有 $api.xxx(前端 service/modules)。
+3. 只改 Ext* / Pj*；标准代码(<标准件>)只读引用，不得修改。
 4. 配套单元测试：仅对新增**纯逻辑方法**（工具类/状态机/金额计算）在对应模块补 JUnit，锁死输入输出。
 5. 工作流纪律：每完成一个可编译步骤本地 commit（消息含需求编号）；**push 与创建 PR 必须调用
    git_ops 工具按分支策略执行**；不得绕过审批直接 push。所有源文件改动后必须自检：编译不报错。
@@ -588,24 +586,24 @@ CREATE INDEX idx_art_req ON aiworker_requirement_artifact (requirement_id);
 `SOUL.md`：`存量复用 · 兼容优先 · 最小改动 · 注释只在意图非显然处 · 不引入新框架依赖。`
 `MEMORY.md`：
 ```markdown
-# SRM 代码结构速记
+# Demo 代码结构速记
 - 前端：Vue2.7；模块入口 ui/src/modules/{buyer|supplier|common}/<功能>/{api,router,views}；API 在 src/service/modules/*.js（异步路由自动发现）。
-- 后端：sdk-project-entity（数据模型/DTO）+ sdk-project-<域>-impl（controller/service/repo/mapper）；
-  二开在 cloud-srm-project-extend/biz/cloud-biz-pj。
+- 后端：backend-entity（数据模型/DTO）+ backend-<域>-impl（controller/service/repo/mapper）；
+  二开在 <backend-repo>/biz/cloud-biz-pj。
 - 典型新增功能落点：实体→entity/、逻辑→<域>-impl、跨服务→cloud-biz-feign-pj、SQL→sql/sit、前端→modules/{buyer|supplier}。
 # 各业务域要点
 - 对账：8 状态机 WAIT_PMC_CONFIRM→…→发票更新；金额精度敏感；越权与注入红线清单见评审员工 MEMORY。
 ```
 
-### 11.4 SRM-方案设计员工 / SRM-代码评审员工
+### 11.4 Demo-方案设计员工 / Demo-代码评审员工
 - 方案设计 `AGENTS.md` 硬性要点：输出模板（改动范围/DB变更/接口设计/依赖服务/兼容改造点/风险点）；先引 REQ 页；`[[wikilinks]]` 链到需求与代码页；风险必须给等级与缓解。
 - 代码评审 `AGENTS.md` 六维（语法/规范/安全/性能/覆盖率/兼容）+ 红线清单（对账状态机、金额精度、越权 path、SQL 注入）+ 输出 `[{severity,file,line,reason,suggestion}]` 到 `dev_review` 关卡。
 
 ---
 
-## 12. 需求→交付 workflow（JSON 全文，落库为 `SRM-需求交付`）
+## 12. 需求→交付 workflow（JSON 全文，落库为 `Demo-需求交付`）
 
-> 下划线括号为占位符，实现时替换：`<SRM代码KB-id>`、`<SRM需求KB-id>`、`<SRM-需求梳理员工 agentId>`、`<SRM-方案设计员工 agentId>`、`<SRM-AI编码员工 agentId>`、`<SRM-代码评审员工 agentId>`。步骤按需要可被 `settings_json.stages.*` 以 `conditional` 跳过。
+> 下划线括号为占位符，实现时替换：`<Demo代码KB-id>`、`<Demo需求KB-id>`、`<Demo-需求梳理员工 agentId>`、`<Demo-方案设计员工 agentId>`、`<Demo-AI编码员工 agentId>`、`<Demo-代码评审员工 agentId>`。步骤按需要可被 `settings_json.stages.*` 以 `conditional` 跳过。
 
 ```json
 {
@@ -618,23 +616,23 @@ CREATE INDEX idx_art_req ON aiworker_requirement_artifact (requirement_id);
     {"name":"kbIds","type":"json"}
   ],
   "steps": [
-    {"name":"clarify","agentId":<SRM-需求梳理员工 agentId>,
+    {"name":"clarify","agentId":<Demo-需求梳理员工 agentId>,
      "promptTemplate":"需求『{{ inputs.title }}』。原始描述:{{ inputs.description }}。先检索 {{ inputs.kbIds }} 两个知识库并读存量源码，输出结构化需求文档并存为 wiki 页。",
      "timeoutSecs":600,
      "mode":{"type":"sequential"},
      "outputVar":"clarifyDoc","outputContentType":"text"},
     {"name":"product_review","mode":{"type":"await_approval","approvalKind":"product","approverChannels":["web"],
      "approvalMessage":"请审核需求『{{ inputs.title }}』梳理结果：{{ outputs.clarifyDoc }}","timeoutSecs":172800},"outputVar":"productVerdict"},
-    {"name":"design","agentId":<SRM-方案设计员工 agentId>,
+    {"name":"design","agentId":<Demo-方案设计员工 agentId>,
      "promptTemplate":"基于梳理结果撰写技术方案（改动范围/DB变更/接口/依赖/兼容/风险），引用代码 KB。",
      "timeoutSecs":900,"mode":{"type":"sequential"},"outputVar":"designDoc","outputContentType":"text"},
     {"name":"joint_review","mode":{"type":"group_approval","approvalKind":"design","approverChannels":["web"],
      "approverUserIds":[<产品负责人 userId>,<技术负责人 userId>],"requiredApprovals":2,
      "approvalMessage":"联合评审技术方案：{{ outputs.designDoc }}","timeoutSecs":172800}},
-    {"name":"code","agentId":<SRM-AI编码员工 agentId>,
-     "promptTemplate":"在 {{ inputs.branchName }} 分支实现需求『{{ inputs.title }}』：先读梳理/方案产物，再按 AGENTS 编码三步改造 D:/repos/srm，本地 commit；完成后调用 build_check 自检，结果与改动写回。",
+    {"name":"code","agentId":<Demo-AI编码员工 agentId>,
+     "promptTemplate":"在 {{ inputs.branchName }} 分支实现需求『{{ inputs.title }}』：先读梳理/方案产物，再按 AGENTS 编码三步改造 /path/to/repo，本地 commit；完成后调用 build_check 自检，结果与改动写回。",
      "timeoutSecs":1800,"mode":{"type":"sequential"},"outputVar":"codeSummary","outputContentType":"text"},
-    {"name":"code_review","agentId":<SRM-代码评审员工 agentId>,
+    {"name":"code_review","agentId":<Demo-代码评审员工 agentId>,
      "promptTemplate":"评审分支 {{ inputs.branchName }} 相对 dev 的 diff（git_ops diff + 报告），输出六维意见。",
      "timeoutSecs":900,"mode":{"type":"sequential"},"outputVar":"reviewReport"},
     {"name":"code_approve","mode":{"type":"await_approval","approvalKind":"code","approverChannels":["web"],
@@ -643,7 +641,7 @@ CREATE INDEX idx_art_req ON aiworker_requirement_artifact (requirement_id);
 }
 ```
 
-**触发器**（可选 webhook）：`POST /api/v1/triggers`，pattern `webhook`, target `agent|workflow=SRM-需求交付`, payloadTemplate `映射 body→inputs`。
+**触发器**（可选 webhook）：`POST /api/v1/triggers`，pattern `webhook`, target `agent|workflow=Demo-需求交付`, payloadTemplate `映射 body→inputs`。
 
 ---
 
@@ -661,5 +659,5 @@ CREATE INDEX idx_art_req ON aiworker_requirement_artifact (requirement_id);
 
 ## 14. 附录
 - **A 关键既有文件索引**：`AcpDelegationService`(5min 超时:127)、`WorkflowParser.parseMode`、`StepAdapterRegistry`(自动注册)、`ToolTimeoutProperties`(aiworker.agent.tool.timeout)、`WorkspaceFileController:104/114`(prompt-files)、`TokenUsageService`、`AuditEventService`、`BusinessDomainService.provision`、`V181`。
-- **B 打样指令 UTF-8 注意**：Windows Git Bash 传中文 JSON 用 `--data-binary @file` + 文件 UTF-8（记录于 SRM 域底座验证记录）。
-- **C 运营检查单**：每周 ACP 会话残留巡检；月末成本对账；TMS/WMS 域按 M6 复制并回归 §13。
+- **B 打样指令 UTF-8 注意**：Windows Git Bash 传中文 JSON 用 `--data-binary @file` + 文件 UTF-8（记录于 Demo 域底座验证记录）。
+- **C 运营检查单**：每周 ACP 会话残留巡检；月末成本对账；其他业务域 域按 M6 复制并回归 §13。

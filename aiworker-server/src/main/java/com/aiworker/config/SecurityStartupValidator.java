@@ -1,5 +1,6 @@
 package com.aiworker.config;
 
+import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
@@ -17,9 +18,7 @@ import org.springframework.stereotype.Component;
 @Order(1)
 public class SecurityStartupValidator implements ApplicationRunner {
 
-    private static final String DEFAULT_JWT_SECRET = "aiworker-JWT-Secret-Key-2024-Please-Change-In-Production";
-
-    @Value("${aiworker.jwt.secret}")
+    @Value("${aiworker.jwt.secret:}")
     private String jwtSecret;
 
     @Value("${spring.h2.console.enabled:false}")
@@ -28,17 +27,17 @@ public class SecurityStartupValidator implements ApplicationRunner {
     @Value("${aiworker.cors.allowed-origins:*}")
     private String corsOrigins;
 
+    @PostConstruct
+    void requireJwtSecret() {
+        if (jwtSecret == null || jwtSecret.isBlank()) {
+            throw new IllegalStateException(
+                    "aiworker.jwt.secret must be provided via JWT_SECRET; no default is compiled into the application");
+        }
+    }
+
     @Override
     public void run(ApplicationArguments args) {
         boolean hasWarnings = false;
-
-        if (DEFAULT_JWT_SECRET.equals(jwtSecret)) {
-            log.warn("╔══════════════════════════════════════════════════════════════╗");
-            log.warn("║  SECURITY WARNING: Using default JWT secret!                ║");
-            log.warn("║  Set JWT_SECRET environment variable for production.        ║");
-            log.warn("╚══════════════════════════════════════════════════════════════╝");
-            hasWarnings = true;
-        }
 
         if (h2ConsoleEnabled) {
             log.warn("[Security] H2 Console is enabled at /h2-console. Set H2_CONSOLE_ENABLED=false in production.");

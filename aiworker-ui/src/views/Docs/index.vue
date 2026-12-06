@@ -21,8 +21,18 @@
     </aside>
 
     <main class="docs-content">
-      <div v-if="loading" class="docs-state">{{ t('common.loading') }}</div>
-      <div v-else-if="error" class="docs-state docs-state--error">{{ error }}</div>
+      <McStateView
+        v-if="loading"
+        state="loading"
+        :title="t('common.loading')"
+      />
+      <McStateView
+        v-else-if="error"
+        state="error"
+        :title="error"
+        :retry-text="t('common.retry', 'Retry')"
+        @retry="loadContent((route.params.slug as string) || activeSlug || docs[0]?.slug || '')"
+      />
       <article
         v-else
         ref="contentEl"
@@ -42,6 +52,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { docsApi, type DocMeta } from '@/api'
 import { useMarkdownRenderer } from '@/composables/useMarkdownRenderer'
+import McStateView from '@/components/common/McStateView.vue'
 
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -237,26 +248,32 @@ onMounted(async () => {
   color: var(--mc-text-primary);
 }
 
+.docs-nav__item:focus-visible {
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 2px;
+}
+
 .docs-nav__item--active,
 .docs-nav__item--active:hover {
   background: var(--mc-primary-bg);
   color: var(--mc-primary);
   font-weight: 600;
-  box-shadow: inset 0 0 0 1px rgba(51, 112, 255, 0.08);
 }
 
 .docs-content {
   flex: 1;
+  min-width: 0;
   overflow-y: auto;
-  padding: 36px 56px 80px;
+  padding: 36px 40px 80px;
 }
 
 .docs-article {
-  max-width: 784px;
+  max-width: var(--mc-content-reading-width);
   margin: 0 auto;
   font-size: 15px;
   line-height: 1.78;
   color: var(--mc-text-secondary);
+  overflow-x: auto;
 }
 
 /* —— 文档阅读排版：scoped :deep 仅作用于文档页，不影响聊天共用的 .markdown-body —— */
@@ -351,18 +368,15 @@ onMounted(async () => {
 }
 
 @media (max-width: 768px) {
+  .docs-page { flex-direction: column; }
+  .docs-sidebar {
+    width: 100%;
+    max-height: 40vh;
+    border-right: none;
+    border-bottom: 1px solid var(--mc-border-light);
+  }
   .docs-content {
     padding: 24px 20px 64px;
   }
-}
-
-.docs-state {
-  color: var(--mc-text-secondary);
-  padding: 40px;
-  text-align: center;
-}
-
-.docs-state--error {
-  color: var(--mc-danger);
 }
 </style>

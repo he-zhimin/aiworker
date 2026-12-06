@@ -17,6 +17,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.Spy;
 import com.aiworker.agent.AgentService;
 import com.aiworker.agent.AgentService.ChatResult;
+import com.aiworker.agent.delegation.DelegationBoundaryService;
 import com.aiworker.agent.delegation.SubagentRegistry;
 import com.aiworker.agent.model.AgentEntity;
 import com.aiworker.agent.repository.AgentMapper;
@@ -52,6 +53,7 @@ class DelegateEventSequenceTest {
     @Spy SubagentRegistry subagentRegistry = new SubagentRegistry();
     @Spy com.aiworker.agent.delegation.DelegatedUsageAccumulator delegatedUsageAccumulator =
             new com.aiworker.agent.delegation.DelegatedUsageAccumulator();
+    @Mock DelegationBoundaryService delegationBoundary;
 
     @InjectMocks DelegateAgentTool delegateAgentTool;
 
@@ -69,6 +71,19 @@ class DelegateEventSequenceTest {
         var field = DelegateAgentTool.class.getDeclaredField("objectMapper");
         field.setAccessible(true);
         field.set(delegateAgentTool, objectMapper);
+
+        // @Value fields are not injected into a @InjectMocks instance, so the
+        // parallel budget defaults to 0 and the wait races completion. Give
+        // it a real budget (matches DelegateAgentToolTest).
+        var timeoutField = DelegateAgentTool.class.getDeclaredField("parallelTimeoutSeconds");
+        timeoutField.setAccessible(true);
+        timeoutField.setInt(delegateAgentTool, 3);
+
+        lenient().when(delegationBoundary.evaluate(any(), any()))
+                .thenReturn(DelegationBoundaryService.Decision.allow(
+                        DelegationBoundaryService.Outcome.SAME_TEAM, "test"));
+        lenient().when(delegationBoundary.filterVisible(any(), any()))
+                .thenAnswer(inv -> inv.getArgument(1));
     }
 
     @AfterEach

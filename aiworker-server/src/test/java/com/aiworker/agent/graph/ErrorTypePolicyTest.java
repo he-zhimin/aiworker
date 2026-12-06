@@ -23,6 +23,7 @@ class ErrorTypePolicyTest {
             {ErrorType.RATE_LIMIT,           2,  true,  false, true },
             {ErrorType.OVERLOADED,           5,  true,  false, false},
             {ErrorType.SERVER_ERROR,         10, true,  false, true },
+            {ErrorType.CONNECT_ERROR,        10, true,  false, false},
             {ErrorType.PROMPT_TOO_LONG,      0,  false, false, false},
             {ErrorType.AUTH_ERROR,           0,  true,  true,  true },
             {ErrorType.CLIENT_ERROR,         0,  false, false, false},

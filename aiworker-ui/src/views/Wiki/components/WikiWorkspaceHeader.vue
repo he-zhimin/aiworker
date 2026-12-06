@@ -224,7 +224,7 @@ const iconStyle = computed(() => ({
 .reading-toggle-btn.active {
   color: var(--mc-primary);
   background: var(--mc-bg-elevated);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 1px 4px var(--wiki-workspace-header-reading-toggle-btn-active-shadow);
   font-weight: 600;
 }
 .mode-switch-btn {

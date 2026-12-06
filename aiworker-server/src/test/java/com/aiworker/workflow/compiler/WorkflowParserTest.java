@@ -113,4 +113,28 @@ class WorkflowParserTest {
         assertEquals(0, g.inputs().size());
         assertNull(g.steps().get(0).errorMode());
     }
+
+    @Test
+    void parsesRemoteModeInV2() {
+        String json = """
+                {"schemaVersion":"2.0","steps":[
+                  {"name":"build","mode":{"type":"remote","command":"make build","timeoutSecs":90}}
+                ]}
+                """;
+        WorkflowGraph graph = parser.parse(json);
+        StepMode mode = graph.steps().get(0).mode();
+        StepMode.Remote remote = assertInstanceOf(StepMode.Remote.class, mode);
+        assertEquals("make build", remote.command());
+        assertEquals(90, remote.timeoutSecs());
+        assertEquals(com.aiworker.workflow.compiler.ir.NodeKind.REMOTE, graph.steps().get(0).nodeKind());
+    }
+
+    @Test
+    void rejectsRemoteModeInV1() {
+        String json = """
+                {"steps":[{"name":"build","mode":{"type":"remote","command":"make build"}}]}
+                """;
+        WorkflowParseException e = assertThrows(WorkflowParseException.class, () -> parser.parse(json));
+        assertTrue(e.getMessage().contains("schemaVersion 2.0"));
+    }
 }

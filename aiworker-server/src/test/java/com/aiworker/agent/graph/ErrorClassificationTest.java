@@ -147,24 +147,59 @@ class ErrorClassificationTest {
     }
 
     @Test
-    @DisplayName("SocketException (peer reset mid-stream) → SERVER_ERROR")
-    void socketExceptionIsServerError() throws Exception {
-        assertEquals(NodeStreamingChatHelper.ErrorType.SERVER_ERROR,
+    @DisplayName("SocketException (peer reset before any byte) → CONNECT_ERROR")
+    void socketExceptionIsConnectError() throws Exception {
+        assertEquals(NodeStreamingChatHelper.ErrorType.CONNECT_ERROR,
                 classify(new java.net.SocketException("Connection reset by peer")));
     }
 
     @Test
-    @DisplayName("Reactor Netty 'Connection prematurely closed' → SERVER_ERROR")
-    void prematureCloseIsServerError() throws Exception {
-        assertEquals(NodeStreamingChatHelper.ErrorType.SERVER_ERROR,
+    @DisplayName("Reactor Netty 'Connection prematurely closed' → CONNECT_ERROR")
+    void prematureCloseIsConnectError() throws Exception {
+        assertEquals(NodeStreamingChatHelper.ErrorType.CONNECT_ERROR,
                 classify(new RuntimeException("Connection prematurely closed BEFORE response")));
     }
 
     @Test
-    @DisplayName("Broken pipe (server cut TCP write half) → SERVER_ERROR")
-    void brokenPipeIsServerError() throws Exception {
-        assertEquals(NodeStreamingChatHelper.ErrorType.SERVER_ERROR,
+    @DisplayName("Broken pipe (server cut TCP write half) → CONNECT_ERROR")
+    void brokenPipeIsConnectError() throws Exception {
+        assertEquals(NodeStreamingChatHelper.ErrorType.CONNECT_ERROR,
                 classify(new java.io.IOException("Broken pipe")));
+    }
+
+    // ===== Connect-phase failures → CONNECT_ERROR (fast retry) =====
+    //
+    // These arrive before the provider produced a single byte, so a fresh
+    // connection is cheap to try and the generic 3s/6s/12s backoff table
+    // would turn one blip into a 10–60s TTFT spike.
+
+    @Test
+    @DisplayName("JDK 'header parser received no bytes' → CONNECT_ERROR")
+    void headerParserNoBytesIsConnectError() throws Exception {
+        assertEquals(NodeStreamingChatHelper.ErrorType.CONNECT_ERROR,
+                classify(new RuntimeException(
+                        "WebClientRequestException: HTTP/1.1 header parser received no bytes")));
+    }
+
+    @Test
+    @DisplayName("'Connection refused' → CONNECT_ERROR")
+    void connectionRefusedIsConnectError() throws Exception {
+        assertEquals(NodeStreamingChatHelper.ErrorType.CONNECT_ERROR,
+                classify(new java.net.ConnectException("Connection refused: /127.0.0.1:1234")));
+    }
+
+    @Test
+    @DisplayName("'Failed to connect' → CONNECT_ERROR")
+    void failedToConnectIsConnectError() throws Exception {
+        assertEquals(NodeStreamingChatHelper.ErrorType.CONNECT_ERROR,
+                classify(new RuntimeException("Failed to connect to /127.0.0.1:1234")));
+    }
+
+    @Test
+    @DisplayName("TLS handshake failure stays SERVER_ERROR (not connect-phase)")
+    void tlsHandshakeStaysServerError() throws Exception {
+        assertEquals(NodeStreamingChatHelper.ErrorType.SERVER_ERROR,
+                classify(new javax.net.ssl.SSLHandshakeException("Remote host closed connection during handshake")));
     }
 
     @Test

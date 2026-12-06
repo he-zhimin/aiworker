@@ -21,18 +21,19 @@
         <button class="new-chat-btn" @click="emit('new-chat')" :title="`${t('chat.newChat')} (⌘N)`">
           <el-icon><Plus /></el-icon>
         </button>
+        <button
+          v-if="!isMobile"
+          class="panel-icon-btn conv-collapse-btn"
+          :aria-label="collapsed ? t('common.expandSidebar') : t('common.collapseSidebar')"
+          :aria-expanded="!collapsed"
+          :title="collapsed ? t('common.expandSidebar') : t('common.collapseSidebar')"
+          @click="emit('toggle-collapse')"
+        >
+          <svg v-if="!collapsed" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+          <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
       </div>
     </div>
-    <!-- Collapse toggle -->
-    <button
-      v-if="!isMobile"
-      class="conv-collapse-btn"
-      @click="emit('toggle-collapse')"
-      :title="collapsed ? t('common.expandSidebar') : t('common.collapseSidebar')"
-    >
-      <svg v-if="!collapsed" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
-      <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
-    </button>
 
     <div class="agent-selector">
       <AgentPickerDialog
@@ -603,8 +604,8 @@ function onMenuSelect(item: DropdownMenuItem) {
 .conversation-panel {
   width: 248px;
   min-width: 248px;
-  background: linear-gradient(180deg, var(--mc-panel-top), var(--mc-panel-bottom));
-  border-right: 1px solid var(--mc-border-light);
+  background: var(--mc-card-bg);
+  border-right: 1px solid var(--mc-border);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -618,11 +619,11 @@ function onMenuSelect(item: DropdownMenuItem) {
 
 .conversation-panel.conv-collapsed .panel-header {
   justify-content: center;
-  padding: 14px 8px 12px;
+  padding: 16px 8px;
 }
 
 .conversation-panel.conv-collapsed .agent-selector {
-  padding: 10px 6px 12px;
+  padding: 12px 6px;
 }
 
 .conversation-panel.conv-collapsed .conv-item {
@@ -634,78 +635,53 @@ function onMenuSelect(item: DropdownMenuItem) {
   margin: 0;
 }
 
-.conv-collapse-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 28px;
-  border: none;
-  border-bottom: 1px solid var(--mc-border-light);
-  background: transparent;
-  color: var(--mc-text-tertiary);
-  cursor: pointer;
-  transition: all 0.15s;
-  flex-shrink: 0;
-}
-
 .conv-collapse-btn:hover {
-  background: var(--mc-bg-muted);
   color: var(--mc-text-primary);
+  border-color: var(--mc-border-strong);
 }
 
 .panel-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 14px 12px;
-  border-bottom: 1px solid var(--mc-border-light);
-}
-
-.panel-header-copy {
-  min-width: 0;
-}
-
-.panel-kicker {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--mc-accent);
-  margin-bottom: 4px;
-}
-
-.panel-title {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--mc-text-primary);
-  margin: 0;
-  letter-spacing: -0.03em;
+  min-height: 64px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--mc-border);
 }
 
 .panel-header-actions {
   display: flex;
   align-items: center;
   gap: 6px;
+  margin-left: auto;
 }
 
 .panel-icon-btn {
   width: 28px;
   height: 28px;
+  padding: 0;
   border: 1px solid var(--mc-border);
   background: var(--mc-panel-raised);
-  border-radius: 10px;
+  border-radius: var(--mc-radius-sm);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--mc-text-secondary);
-  transition: all 0.15s;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
 }
 
 .panel-icon-btn:hover {
   color: var(--mc-text-primary);
-  border-color: var(--mc-text-tertiary);
+  border-color: var(--mc-border-strong);
+}
+
+.panel-icon-btn:focus-visible,
+.new-chat-btn:focus-visible,
+.conv-search-clear:focus-visible,
+.agent-scope-exit:focus-visible {
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 2px;
 }
 
 .panel-icon-btn.active {
@@ -717,15 +693,16 @@ function onMenuSelect(item: DropdownMenuItem) {
 .new-chat-btn {
   width: 28px;
   height: 28px;
+  padding: 0;
   border: 1px solid var(--mc-border);
-  background: var(--mc-panel-raised);
-  border-radius: 10px;
+  background: var(--mc-primary-bg);
+  border-radius: var(--mc-radius-sm);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--mc-text-primary);
-  transition: all 0.15s;
+  color: var(--mc-primary);
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
 }
 
 .new-chat-btn:hover {
@@ -797,21 +774,28 @@ function onMenuSelect(item: DropdownMenuItem) {
 
 .conv-search-input {
   width: 100%;
+  min-height: 32px;
+  box-sizing: border-box;
   font-size: 12px;
   color: var(--mc-text-primary);
   background: var(--mc-bg-elevated);
   border: 1px solid var(--mc-border);
-  border-radius: 8px;
-  padding: 6px 8px 6px 26px;
+  border-radius: var(--mc-radius-sm);
+  padding: 6px 28px 6px 28px;
   outline: none;
-  transition: border-color 0.15s;
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
 
 .conv-search-input::placeholder {
   color: var(--mc-text-tertiary);
 }
 
-.conv-search-input:focus {
+.conv-search-box:focus-within {
+  border-radius: var(--mc-radius-sm);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mc-primary) 14%, transparent);
+}
+
+.conv-search-box:focus-within .conv-search-input {
   border-color: var(--mc-primary);
 }
 
@@ -856,16 +840,15 @@ function onMenuSelect(item: DropdownMenuItem) {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 11px;
-  border-radius: 14px;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--mc-radius-lg);
   cursor: pointer;
-  transition: all 0.15s;
+  transition: background 0.15s, color 0.15s;
 }
 
 .conv-item:hover {
   background: var(--mc-bg-sunken);
-  transform: translateY(-1px);
 }
 
 .conv-item.active {
@@ -888,7 +871,7 @@ function onMenuSelect(item: DropdownMenuItem) {
   justify-content: center;
   border-radius: 50%;
   overflow: hidden;
-  background: #fff;
+  background: var(--conversation-sidebar-conv-avatar-bg);
 }
 
 /* 渠道标识缩成头像右下角的小徽标，保留来源辨识度。 */
@@ -900,7 +883,7 @@ function onMenuSelect(item: DropdownMenuItem) {
   height: 14px;
   padding: 1px;
   border-radius: 50%;
-  background: var(--mc-bg-primary, #fff);
+  background: var(--mc-bg-primary);
   box-shadow: 0 0 0 1px var(--mc-border-light);
   object-fit: contain;
 }
@@ -924,8 +907,8 @@ function onMenuSelect(item: DropdownMenuItem) {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #fbbf24;
-  box-shadow: 0 0 4px rgba(251, 191, 36, 0.6), 0 0 0 2px var(--mc-bg-primary, #fff);
+  background: var(--conversation-sidebar-conv-running-dot-bg);
+  box-shadow: 0 0 4px var(--conversation-sidebar-conv-running-dot-shadow), 0 0 0 2px var(--mc-bg-primary);
   animation: pulse-dot 1.2s infinite;
   pointer-events: none;
 }
@@ -948,7 +931,7 @@ function onMenuSelect(item: DropdownMenuItem) {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--mc-primary, #d97757);
+  background: var(--mc-primary);
   margin-left: 6px;
   flex-shrink: 0;
   vertical-align: middle;
@@ -962,20 +945,20 @@ function onMenuSelect(item: DropdownMenuItem) {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--mc-primary, #d97757);
+  background: var(--mc-primary);
   opacity: 0.7;
   margin-left: 6px;
   flex-shrink: 0;
   vertical-align: middle;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--mc-primary, #d97757) 18%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--mc-primary) 18%, transparent);
 }
 
 .conv-item.is-running {
-  background: color-mix(in srgb, #fbbf24 8%, transparent);
+  background: color-mix(in srgb, var(--conversation-sidebar-conv-item-is-running-bg) 8%, transparent);
 }
 
 .conv-item.is-running:hover {
-  background: color-mix(in srgb, #fbbf24 14%, var(--mc-bg-sunken));
+  background: color-mix(in srgb, var(--conversation-sidebar-conv-item-is-running-hover-bg) 14%, var(--mc-bg-sunken));
 }
 
 .conv-item.is-running.active {
@@ -990,9 +973,9 @@ function onMenuSelect(item: DropdownMenuItem) {
   flex-shrink: 0;
   font-size: 10px;
   font-weight: 500;
-  color: #b45309;
-  background: rgba(251, 191, 36, 0.15);
-  border: 1px solid rgba(251, 191, 36, 0.3);
+  color: var(--conversation-sidebar-conv-running-badge-text);
+  background: var(--conversation-sidebar-conv-running-badge-bg);
+  border: 1px solid var(--conversation-sidebar-conv-running-badge-border);
   padding: 1px 6px 1px 5px;
   border-radius: 10px;
   line-height: 1.3;
@@ -1003,7 +986,7 @@ function onMenuSelect(item: DropdownMenuItem) {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #f59e0b;
+  background: var(--conversation-sidebar-conv-running-badge-pulse-bg);
   animation: pulse-dot 1.2s infinite;
 }
 
@@ -1059,7 +1042,7 @@ function onMenuSelect(item: DropdownMenuItem) {
   border-radius: 6px;
   padding: 2px 6px;
   outline: none;
-  box-shadow: 0 0 0 2px rgba(51, 112, 255, 0.15);
+  box-shadow: 0 0 0 2px var(--conversation-sidebar-conv-title-input-shadow);
 }
 
 /* The kebab overlays the right edge of the row so it reserves no layout
@@ -1080,6 +1063,7 @@ function onMenuSelect(item: DropdownMenuItem) {
 }
 
 .conv-item:hover .conv-kebab-wrap,
+.conv-item:focus-within .conv-kebab-wrap,
 .conv-item.active .conv-kebab-wrap,
 .conv-item.menu-open .conv-kebab-wrap {
   opacity: 1;
@@ -1213,7 +1197,7 @@ function onMenuSelect(item: DropdownMenuItem) {
 
   .conversation-panel.mobile-open {
     transform: translateX(0);
-    box-shadow: 4px 0 16px rgba(0, 0, 0, 0.1);
+    box-shadow: 4px 0 16px var(--conversation-sidebar-conversation-panel-mobile-open-shadow);
   }
 }
 </style>

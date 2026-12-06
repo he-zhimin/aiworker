@@ -632,7 +632,7 @@ onBeforeUnmount(() => {
 }
 
 .filter-chip.is-active .filter-chip-count {
-  background: rgba(255, 255, 255, 0.16);
+  background: var(--live-panel-filter-chip-is-active-bg);
   color: var(--mc-bg-elevated);
 }
 
@@ -645,7 +645,7 @@ html.dark .filter-chip.is-active {
 }
 
 html.dark .filter-chip.is-active .filter-chip-count {
-  background: rgba(0, 0, 0, 0.22);
+  background: var(--live-panel-filter-chip-is-active-bg);
   color: var(--mc-bg);
 }
 
@@ -653,25 +653,25 @@ html.dark .filter-chip.is-active .filter-chip-count {
 .filter-chip.is-active.tone-warn {
   background: hsl(20, 75%, 48%);
   border-color: hsl(20, 75%, 48%);
-  color: #fff;
+  color: var(--live-panel-filter-chip-is-active-text);
 }
 
 html.dark .filter-chip.is-active.tone-warn {
   background: hsl(20, 70%, 52%);
   border-color: hsl(20, 70%, 52%);
-  color: #fff;
+  color: var(--live-panel-filter-chip-is-active-text);
 }
 
 .filter-chip.is-active.tone-good {
   background: hsl(155, 45%, 38%);
   border-color: hsl(155, 45%, 38%);
-  color: #fff;
+  color: var(--live-panel-filter-chip-is-active-text);
 }
 
 html.dark .filter-chip.is-active.tone-good {
   background: hsl(155, 45%, 46%);
   border-color: hsl(155, 45%, 46%);
-  color: #fff;
+  color: var(--live-panel-filter-chip-is-active-text);
 }
 
 /* ===== Header chips ===== */
@@ -682,7 +682,7 @@ html.dark .filter-chip.is-active.tone-good {
   padding: 7px 14px;
   border-radius: 999px;
   border: 1px solid var(--mc-border-light);
-  background: rgba(255, 255, 255, 0.6);
+  background: var(--live-panel-chip-btn-bg);
   color: var(--mc-text-secondary);
   font-size: 12.5px;
   font-weight: 500;
@@ -692,7 +692,7 @@ html.dark .filter-chip.is-active.tone-good {
 }
 
 html.dark .chip-btn {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--live-panel-chip-btn-bg);
 }
 
 .chip-btn:hover {
@@ -749,8 +749,8 @@ html.dark .chip-btn {
 
 .agent-card:hover {
   transform: translateY(-3px);
-  box-shadow: 0 16px 48px -16px rgba(0, 0, 0, 0.16),
-              0 4px 12px -4px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 16px 48px -16px var(--live-panel-agent-card-hover-shadow),
+              0 4px 12px -4px var(--live-panel-agent-card-hover-shadow-2);
 }
 
 .agent-card.is-stuck {
@@ -883,13 +883,13 @@ html.dark .agent-avatar-wrap.ring-thinking::before {
   font-size: 19px;
   letter-spacing: -0.02em;
   flex-shrink: 0;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5),
-              0 1px 2px rgba(0, 0, 0, 0.04);
+  box-shadow: inset 0 0 0 1px var(--live-panel-agent-avatar-shadow),
+              0 1px 2px var(--live-panel-agent-avatar-shadow-2);
   overflow: hidden;
 }
 
 html.dark .agent-avatar {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px var(--live-panel-agent-avatar-shadow);
 }
 
 .agent-avatar :deep(.skill-icon) {
@@ -1005,9 +1005,9 @@ html.dark .agent-card.is-stuck .agent-saying {
 }
 
 html.dark .tool-chip {
-  background: rgba(92, 166, 157, 0.14);
+  background: var(--live-panel-tool-chip-bg);
   color: hsl(170, 35%, 70%);
-  border-color: rgba(92, 166, 157, 0.18);
+  border-color: var(--live-panel-tool-chip-border);
 }
 
 .agent-card.is-stuck .tool-chip {
@@ -1107,7 +1107,7 @@ html.dark .agent-card.is-stuck .tool-chip {
   letter-spacing: -0.02em;
   border: 2px solid var(--mc-bg-elevated);
   margin-left: -7px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 1px 2px var(--live-panel-subagent-chip-shadow);
   overflow: hidden;
   cursor: default;
 }
@@ -1145,11 +1145,11 @@ html.dark .agent-card.is-stuck .tool-chip {
 
 html.dark .subagent-chip {
   border-color: var(--mc-bg-elevated);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 1px 2px var(--live-panel-subagent-chip-shadow);
 }
 
 html.dark .subagent-overflow {
-  background: rgba(255, 255, 255, 0.06) !important;
+  background: var(--live-panel-subagent-overflow-bg) !important;
 }
 
 .card-action {

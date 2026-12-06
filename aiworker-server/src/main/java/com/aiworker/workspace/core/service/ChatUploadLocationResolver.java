@@ -280,6 +280,18 @@ public class ChatUploadLocationResolver {
             .expireAfterWrite(Duration.ofMinutes(5))
             .build();
 
+    /**
+     * Drops cached conversation rows after their workspace/agent ownership
+     * changes (e.g. an agent is rebound to another workspace). Otherwise upload
+     * writes could keep using the old workspace root for up to five minutes.
+     */
+    public void invalidateConversations(java.util.Collection<String> conversationIds) {
+        if (conversationIds == null) return;
+        for (String id : conversationIds) {
+            if (id != null) conversationCache.invalidate(id);
+        }
+    }
+
     // ==================== write path: single root ====================
 
     /**

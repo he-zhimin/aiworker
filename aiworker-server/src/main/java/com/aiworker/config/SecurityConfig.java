@@ -95,6 +95,10 @@ public class SecurityConfig {
                     // KB Open API: authenticated by KbOpenApiAuthFilter (API key),
                     // not JWT — must be permitAll so the filter is the sole gatekeeper (R1).
                     "/api/v1/open/kb/**",
+                    // Remote runner protocol: authenticated by the one-time
+                    // runner token (X-Runner-Token) inside the controller, so
+                    // the path must fall through the JWT chain.
+                    "/api/v1/runners/protocol/**",
                     "/api/v1/talk/ws",
                     // Desktop local-tool tunnel — the handshake interceptor
                     // authenticates the ?token= query param itself, so the

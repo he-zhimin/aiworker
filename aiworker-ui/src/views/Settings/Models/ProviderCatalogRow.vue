@@ -12,7 +12,7 @@
     </div>
     <button
       v-if="!provider.enabled"
-      class="catalog-row__cta"
+      class="mc-btn mc-btn--primary catalog-row__cta"
       :disabled="busy"
       @click="$emit('enable', provider)"
     >
@@ -55,38 +55,26 @@ const busy = computed(() => props.togglingId === props.provider.id)
   cursor: default;
 }
 .catalog-row + .catalog-row {
-  border-top: 1px solid rgba(123, 88, 67, 0.08);
+  border-top: 1px solid var(--mc-border-light);
 }
 .catalog-row:hover {
-  background: rgba(255, 255, 255, 0.5);
-}
-:global(html.dark .catalog-row + .catalog-row) {
-  /* Slightly more visible hairline so rows don't melt into one solid block. */
-  border-top-color: rgba(255, 255, 255, 0.07);
-}
-:global(html.dark .catalog-row:hover) {
-  /* Bumped from 0.04 — pointer feedback was too subtle on dark surfaces. */
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--mc-bg-muted);
 }
 
 .catalog-row__icon {
   width: 32px;
   height: 32px;
   flex-shrink: 0;
-  border-radius: 8px;
+  border-radius: var(--mc-radius-sm);
   object-fit: contain;
 }
 /*
- * In dark mode, monochrome dark-foreground logos (OpenRouter, Zhipu, …)
- * disappear against the panel. Tile them on a cream surface — same trick
- * .provider-icon-shell uses on the card itself, so the visual language
- * stays consistent across drawer rows and cards.
- * `padding + object-fit: contain` shrinks the logo into the tile without
- * cropping; box-sizing: border-box keeps the cell at 32×32.
+ * 深色模式下部分单色 logo 会融进面板背景，统一给它们一块浅底方砖，
+ * 与卡片上的图标底座使用同一套扁平语言。
  */
 :global(html.dark .catalog-row__icon) {
-  background: linear-gradient(180deg, #ffffff, #f5ede6);
-  border: 1px solid rgba(255, 248, 241, 0.18);
+  background: var(--mc-bg-muted);
+  border: 1px solid var(--mc-border);
   padding: 3px;
   box-sizing: border-box;
 }
@@ -104,47 +92,23 @@ const busy = computed(() => props.togglingId === props.provider.id)
   margin-top: 2px;
   font-size: 12px;
   color: var(--mc-text-tertiary);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mc-font-mono);
 }
 
 .catalog-row__cta {
   flex-shrink: 0;
-  padding: 7px 16px;
-  border-radius: 999px;
-  border: 0;
-  cursor: pointer;
-  background: var(--mc-primary);
-  color: white;
+  min-height: 32px;
+  padding: 0 14px;
   font-size: 13px;
-  font-weight: 600;
-  letter-spacing: -0.005em;
-  box-shadow: 0 1px 2px rgba(217, 119, 87, 0.24);
-  transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
-}
-.catalog-row__cta:hover:not(:disabled) {
-  background: var(--mc-primary-hover, var(--mc-primary));
-  transform: translateY(-1px);
-  box-shadow: 0 4px 10px rgba(217, 119, 87, 0.28);
-}
-.catalog-row__cta:active:not(:disabled) {
-  transform: translateY(0);
-  box-shadow: 0 1px 2px rgba(217, 119, 87, 0.24);
-}
-.catalog-row__cta:disabled {
-  opacity: 0.6;
-  cursor: wait;
 }
 
 .catalog-row__badge {
   flex-shrink: 0;
   padding: 6px 12px;
-  border-radius: 999px;
-  background: rgba(123, 88, 67, 0.08);
+  border-radius: var(--mc-radius-full);
+  background: var(--mc-bg-muted);
   color: var(--mc-text-tertiary);
   font-size: 12px;
   font-weight: 500;
-}
-:global(html.dark .catalog-row__badge) {
-  background: rgba(255, 255, 255, 0.06);
 }
 </style>

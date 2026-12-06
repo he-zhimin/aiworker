@@ -59,7 +59,7 @@ public class SsoStateService {
 
     private final SsoStateMapper stateMapper;
 
-    @Value("${aiworker.jwt.secret:aiworker-JWT-Secret-Key-2024-Please-Change-In-Production}")
+    @Value("${aiworker.jwt.secret:}")
     private String jwtSecret;
 
     // ==================== State (OAuth2 CSRF) ====================

@@ -11,11 +11,16 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import com.aiworker.agent.AgentService;
 import com.aiworker.agent.context.ChatOrigin;
+import com.aiworker.agent.context.ChatOriginHolder;
 import com.aiworker.agent.delegation.SubagentRegistry;
+import com.aiworker.workspace.conversation.ConversationService;
 import com.aiworker.workspace.conversation.model.ConversationEntity;
+import com.aiworker.workspace.conversation.model.MessageEntity;
+import org.mockito.ArgumentCaptor;
 import com.aiworker.workspace.conversation.repository.ConversationMapper;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -34,6 +39,7 @@ class SessionSendToolTest {
 
     @Mock AgentService agentService;
     @Mock ConversationMapper conversationMapper;
+    @Mock ConversationService conversationService;
 
     private SubagentRegistry registry;
     private SessionSendTool tool;
@@ -48,7 +54,7 @@ class SessionSendToolTest {
     @BeforeEach
     void setUp() {
         registry = new SubagentRegistry();
-        tool = new SessionSendTool(agentService, conversationMapper, registry);
+        tool = new SessionSendTool(agentService, conversationMapper, conversationService, registry);
         ToolExecutionContext.clear();
         while (DelegationContext.currentDepth() > 0) {
             DelegationContext.exit();
@@ -58,6 +64,7 @@ class SessionSendToolTest {
     @AfterEach
     void tearDown() {
         ToolExecutionContext.clear();
+        ChatOriginHolder.clear();
         while (DelegationContext.currentDepth() > 0) {
             DelegationContext.exit();
         }
@@ -124,6 +131,28 @@ class SessionSendToolTest {
         assertTrue(out.contains("child-1"), out);
         assertTrue(out.contains("refined result"), out);
         verify(agentService).chat(eq(7L), eq("refine it"), eq("child-1"), any(ChatOrigin.class), any());
+    }
+
+    @Test
+    void continuationBindsNewFollowUpMessageInsteadOfParentMessage() {
+        ToolExecutionContext.set("conv-root", "tester");
+        ChatOriginHolder.set(ChatOrigin.web("conv-root", "tester", 1L, null)
+                .withUserMessageId(111L).withRunId("parent-run"));
+        when(conversationMapper.selectOne(any())).thenReturn(child("child-1", "conv-root", 7L));
+        MessageEntity followUp = new MessageEntity();
+        followUp.setId(222L);
+        when(conversationService.saveMessage("child-1", "user", "refine it")).thenReturn(followUp);
+        when(agentService.chat(eq(7L), eq("refine it"), eq("child-1"), any(ChatOrigin.class), any()))
+                .thenReturn("refined result");
+
+        String out = tool.sendToSubagent("child-1", "refine it", null);
+
+        assertTrue(out.contains("refined result"), out);
+        ArgumentCaptor<ChatOrigin> origin = ArgumentCaptor.forClass(ChatOrigin.class);
+        verify(agentService).chat(eq(7L), eq("refine it"), eq("child-1"), origin.capture(), any());
+        assertEquals(222L, origin.getValue().userMessageId());
+        assertEquals("parent-run", origin.getValue().runId());
+        verify(conversationService).saveMessage("child-1", "user", "refine it");
     }
 
     @Test

@@ -9,6 +9,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import com.aiworker.agent.AgentService;
+import com.aiworker.agent.context.ChatOrigin;
 import com.aiworker.approval.ApprovalWorkflowService;
 import com.aiworker.memory.identity.MemoryOwnerResolver;
 import com.aiworker.tool.document.preview.OfficePreviewService;
@@ -60,6 +61,8 @@ class ChatControllerPreviewRouteTest {
                 conversationService,
                 mock(ApprovalWorkflowService.class),
                 mock(ChatStreamTracker.class),
+                new com.aiworker.channel.ChatConcurrencyGuard(4, 4, 16, 50,
+                        new io.micrometer.core.instrument.simple.SimpleMeterRegistry()),
                 new ObjectMapper(),
                 mock(com.aiworker.memory.event.ConversationCompletionPublisher.class),
                 mock(MemoryOwnerResolver.class),
@@ -117,7 +120,7 @@ class ChatControllerPreviewRouteTest {
             when(conversationService.isConversationOwner(eq(CONV), anyString())).thenReturn(true);
             when(officePreviewService.isConvertible(STORED)).thenReturn(true);
             when(officePreviewService.isAvailable()).thenReturn(true);
-            when(uploadLocationResolver.resolveExistingFile(CONV, STORED)).thenReturn(src);
+            when(uploadLocationResolver.resolveExistingFile(any(ChatOrigin.class), eq(STORED))).thenReturn(src);
             byte[] pdf = "%PDF-1.4 fake".getBytes();
             when(officePreviewService.renderPdf(any(Path.class))).thenReturn(pdf);
 

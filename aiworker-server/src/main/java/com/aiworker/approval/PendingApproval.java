@@ -1,5 +1,7 @@
 package com.aiworker.approval;
 
+import com.aiworker.agent.context.ChatOrigin;
+
 import java.time.Instant;
 
 /**
@@ -70,6 +72,11 @@ public class PendingApproval {
      */
     private String chatOrigin;
 
+    private Long userMessageId;
+    private String runId;
+    private String traceId;
+    private String toolCallId;
+
     public PendingApproval(String pendingId, String conversationId, String userId,
                            String toolName, String toolArguments, String reason,
                            String resourceType) {
@@ -128,6 +135,10 @@ public class PendingApproval {
     public String getMaxSeverity() { return maxSeverity; }
     public String getSummary() { return summary; }
     public String getChatOrigin() { return chatOrigin; }
+    public Long getUserMessageId() { return userMessageId; }
+    public String getRunId() { return runId; }
+    public String getTraceId() { return traceId; }
+    public String getToolCallId() { return toolCallId; }
 
     // === Setters ===
 
@@ -144,4 +155,13 @@ public class PendingApproval {
     public void setMaxSeverity(String maxSeverity) { this.maxSeverity = maxSeverity; }
     public void setSummary(String summary) { this.summary = summary; }
     public void setChatOrigin(String chatOrigin) { this.chatOrigin = chatOrigin; }
+    public void setUserMessageId(Long userMessageId) { this.userMessageId = userMessageId; }
+    public void setRunId(String runId) { this.runId = runId; }
+    public void setTraceId(String traceId) { this.traceId = traceId; }
+    public void setToolCallId(String toolCallId) { this.toolCallId = toolCallId; }
+
+    public ChatOrigin restoreProvenance(ChatOrigin origin) {
+        ChatOrigin safeOrigin = origin != null ? origin : ChatOrigin.EMPTY;
+        return safeOrigin.withUserMessageId(userMessageId).withRunId(runId);
+    }
 }

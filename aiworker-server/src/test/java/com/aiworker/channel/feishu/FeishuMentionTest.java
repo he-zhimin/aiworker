@@ -214,6 +214,59 @@ class FeishuMentionTest {
         assertFalse(FeishuChannelAdapter.webhookMentionsContainBot(List.of(mention), BOT_ID));
     }
 
+    // ==================== 姓名兜底只对单 mention 生效 ====================
+
+    @Test
+    void nameFallback_multiMention_doesNotMatch() {
+        // 多 mention 里的同名真人不应唤醒 bot（即使姓名等于 botName）。
+        MentionEvent human = MentionEvent.newBuilder()
+                .id(UserId.newBuilder().openId(OTHER_ID).build())
+                .name("AiworkerBot").build();
+        MentionEvent other = MentionEvent.newBuilder()
+                .id(UserId.newBuilder().openId("ou_other").build())
+                .name("Alice").build();
+        assertFalse(FeishuChannelAdapter.eventMentionsContainBot(
+                new MentionEvent[]{human, other}, BOT_ID, "AiworkerBot"));
+    }
+
+    @Test
+    void nameFallback_singleMention_stillMatches() {
+        MentionEvent human = MentionEvent.newBuilder()
+                .id(UserId.newBuilder().openId(OTHER_ID).build())
+                .name("AiworkerBot").build();
+        assertTrue(FeishuChannelAdapter.eventMentionsContainBot(
+                new MentionEvent[]{human}, BOT_ID, "AiworkerBot"));
+    }
+
+    @Test
+    void nameFallback_isNotLearnedAsAlias() {
+        FeishuChannelAdapter adapter = newAdapter();
+        String chat = "oc_chat_name";
+        MentionEvent human = MentionEvent.newBuilder()
+                .id(UserId.newBuilder().openId(OTHER_ID).build())
+                .name("AiworkerBot").build();
+
+        // 单 mention 姓名兜底命中（放行当前消息）。
+        assertTrue(adapter.detectBotMentionWithLearning(
+                new MentionEvent[]{human}, chat, "m_name", BOT_ID, "AiworkerBot"));
+
+        // 若把该人的 ID 学成了 bot 别名，多 mention 也会命中；
+        // 这里必须为 false —— 证明姓名命中不写缓存。
+        MentionEvent other = MentionEvent.newBuilder()
+                .id(UserId.newBuilder().openId("ou_other").build())
+                .name("Alice").build();
+        assertFalse(adapter.detectBotMentionWithLearning(
+                new MentionEvent[]{human, other}, chat, "m_name2", BOT_ID, "AiworkerBot"));
+    }
+
+    @Test
+    void webhookNameFallback_multiMention_doesNotMatch() {
+        List<?> mentions = List.of(
+                Map.of("id", Map.of("open_id", OTHER_ID), "name", "AiworkerBot"),
+                Map.of("id", Map.of("open_id", "ou_other"), "name", "Alice"));
+        assertFalse(FeishuChannelAdapter.webhookMentionsMatchBot(mentions, BOT_ID, "AiworkerBot", null));
+    }
+
     // ==================== isGroupNonMentionDrop (gate matrix) ====================
 
     @Test
@@ -227,10 +280,16 @@ class FeishuMentionTest {
     }
 
     @Test
-    void gate_groupRequireMentionBotNotMentioned_failsOpenWhenOpenIdUnknown() {
-        // Bot identity unavailable (API outage / pending fetch) → degrade to allow.
-        // This was the bug the original PR shipped with: gate dropped instead of fell open.
-        assertFalse(FeishuChannelAdapter.isGroupNonMentionDrop(true, true, false, null));
+    void gate_groupRequireMentionBotNotMentioned_dropsWhenOpenIdUnknown_failClosed() {
+        // Identity unavailable (API outage / pending fetch) must NOT let group
+        // messages through: "no @ but still replies" was exactly this fail-open.
+        assertTrue(FeishuChannelAdapter.isGroupNonMentionDrop(true, true, false, null));
+        assertTrue(FeishuChannelAdapter.isGroupNonMentionDrop(true, true, false, false, true));
+    }
+
+    @Test
+    void gate_identityUnknown_explicitlyFailsOpenWhenPolicyOpen() {
+        assertFalse(FeishuChannelAdapter.isGroupNonMentionDrop(true, true, false, false, false));
     }
 
     @Test
@@ -264,6 +323,56 @@ class FeishuMentionTest {
         // start() returned because the channel was explicitly stopped (clean shutdown) →
         // no reconnect needed, nothing to throw.
         assertNull(FeishuChannelAdapter.reconnectFailureIfRunning(false));
+    }
+
+    // ==================== webhookMentionsMatchBot: 与 SDK 对齐的多 ID/姓名匹配 ====================
+
+    @Test
+    void webhookMatch_byName_returnsTrue() {
+        List<?> mentions = List.of(Map.of("id", Map.of("open_id", OTHER_ID), "name", "AiworkerBot"));
+        assertTrue(FeishuChannelAdapter.webhookMentionsMatchBot(mentions, BOT_ID, "AiworkerBot", null));
+    }
+
+    @Test
+    void webhookMatch_byUnionId_returnsTrue() {
+        List<?> mentions = List.of(Map.of("id", Map.of("union_id", "on_union_777")));
+        assertTrue(FeishuChannelAdapter.webhookMentionsMatchBot(mentions, "on_union_777", null, null));
+    }
+
+    @Test
+    void webhookMatch_byUserId_returnsTrue() {
+        List<?> mentions = List.of(Map.of("id", Map.of("user_id", "u_555")));
+        assertTrue(FeishuChannelAdapter.webhookMentionsMatchBot(mentions, "u_555", null, null));
+    }
+
+    @Test
+    void webhookMatch_byLearnedAlias_returnsTrue() {
+        List<?> mentions = List.of(webhookMention("ou_group_alias_001"));
+        assertTrue(FeishuChannelAdapter.webhookMentionsMatchBot(
+                mentions, BOT_ID, null, java.util.Set.of("ou_group_alias_001")));
+    }
+
+    @Test
+    void webhookMatch_noHit_returnsFalse() {
+        List<?> mentions = List.of(Map.of("id", Map.of("open_id", OTHER_ID), "name", "Somebody"));
+        assertFalse(FeishuChannelAdapter.webhookMentionsMatchBot(mentions, BOT_ID, "AiworkerBot", null));
+    }
+
+    // ==================== resolveIsGroup ====================
+
+    @Test
+    void chatKind_groupAndP2p_explicit() {
+        assertTrue(FeishuChannelAdapter.resolveIsGroup("group", "oc_123"));
+        assertTrue(FeishuChannelAdapter.resolveIsGroup("topic", "oc_123"));
+        assertFalse(FeishuChannelAdapter.resolveIsGroup("p2p", "oc_123"));
+        assertFalse(FeishuChannelAdapter.resolveIsGroup("private", null));
+    }
+
+    @Test
+    void chatKind_missingChatType_conservativelyTreatsChatAsGroup() {
+        assertTrue(FeishuChannelAdapter.resolveIsGroup(null, "oc_123"));
+        assertTrue(FeishuChannelAdapter.resolveIsGroup("  ", "oc_123"));
+        assertFalse(FeishuChannelAdapter.resolveIsGroup(null, null));
     }
 
     // ==================== helpers ====================

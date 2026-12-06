@@ -1,7 +1,7 @@
 <template>
   <div class="overview">
     <div class="metric-strip">
-      <div class="metric" v-for="m in metrics" :key="m.key" :class="m.tone">
+      <div class="metric mc-surface-card" v-for="m in metrics" :key="m.key" :class="m.tone">
         <div class="metric-label">{{ m.label }}</div>
         <div class="metric-value">{{ m.value }}</div>
         <div class="metric-delta" :class="m.deltaTone">{{ m.delta }}</div>
@@ -105,6 +105,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { demoQueue, demoRecentEvidence, type QueueItem, type Evidence } from '@/mock/enterprise'
 
 const { t } = useI18n()
 const emit = defineEmits<{ (e: 'open-case', id: string): void }>()
@@ -113,38 +114,20 @@ type QueueFilterKey = 'all' | 'high' | 'pending' | 'today'
 const activeFilter = ref<QueueFilterKey>('all')
 
 const metrics = computed(() => [
-  { key: 'pending', label: t('enterprise.overview.metricPending'), value: '23', delta: '+4', deltaTone: 'up', tone: '' },
-  { key: 'risk',    label: t('enterprise.overview.metricHighRisk'), value: '7', delta: '+2', deltaTone: 'up bad', tone: 'tone-warn' },
-  { key: 'account', label: t('enterprise.overview.metricAccounts'), value: '14', delta: '+1', deltaTone: 'up', tone: '' },
-  { key: 'cited',   label: t('enterprise.overview.metricCited'), value: '98%', delta: '+3pp', deltaTone: 'up', tone: 'tone-good' },
+  { key: 'pending', label: t('enterprise.overview.metricPending'), value: String(demoQueue.filter(q => q.status === 'pending_legal' || q.status === 'ai_reviewed').length), delta: '+4', deltaTone: 'up', tone: '' },
+  { key: 'risk',    label: t('enterprise.overview.metricHighRisk'), value: String(demoQueue.filter(q => q.risk === 'high').length), delta: '+2', deltaTone: 'up bad', tone: 'tone-warn' },
+  { key: 'account', label: t('enterprise.overview.metricAccounts'), value: String(demoQueue.length), delta: '+1', deltaTone: 'up', tone: '' },
+  { key: 'cited',   label: t('enterprise.overview.metricCited'), value: demoRecentEvidence.length ? '98%' : '—', delta: '+3pp', deltaTone: 'up', tone: 'tone-good' },
 ])
 
 const queueFilters = computed<{ key: QueueFilterKey; label: string; count: number }[]>(() => [
-  { key: 'all', label: t('enterprise.overview.filterAll'), count: 23 },
-  { key: 'high', label: t('enterprise.overview.filterHighRisk'), count: 7 },
-  { key: 'pending', label: t('enterprise.overview.filterPending'), count: 12 },
-  { key: 'today', label: t('enterprise.overview.filterToday'), count: 5 },
+  { key: 'all', label: t('enterprise.overview.filterAll'), count: demoQueue.length },
+  { key: 'high', label: t('enterprise.overview.filterHighRisk'), count: demoQueue.filter(q => q.risk === 'high').length },
+  { key: 'pending', label: t('enterprise.overview.filterPending'), count: demoQueue.filter(q => q.status === 'pending_legal' || q.status === 'ai_reviewed').length },
+  { key: 'today', label: t('enterprise.overview.filterToday'), count: demoQueue.filter(q => q.eta === '今天' || q.eta.includes('小时')).length },
 ])
 
-interface QueueItem {
-  id: string
-  title: string
-  type: string
-  owner: string
-  eta: string
-  risk: 'high' | 'medium' | 'low'
-  status: 'ai_reviewed' | 'pending_legal' | 'approved' | 'signal'
-}
-
-const queue: QueueItem[] = [
-  { id: 'msa-acme-2026q2', title: 'Acme Corp - MSA 续约（赔偿条款异常）', type: '合同审查', owner: '李法务', eta: '今天', risk: 'high', status: 'ai_reviewed' },
-  { id: 'nda-vendora',     title: 'Vendor A NDA - 非常规竞业条款',     type: '合同审查', owner: '王法务', eta: '今天', risk: 'high', status: 'pending_legal' },
-  { id: 'signal-acme-jd',  title: 'Acme 招了新 CTO，10 月 14 日',     type: '情报信号', owner: '张销售', eta: '6 小时前', risk: 'low', status: 'signal' },
-  { id: 'q2-vendor-cmp',   title: 'Q2 供应商条款横向对比',             type: '合同对比', owner: '李法务', eta: '昨天', risk: 'medium', status: 'ai_reviewed' },
-  { id: 'msa-bayer-renew', title: 'Bayer MSA - 自动续约条款偏离 playbook', type: '合同审查', owner: '王法务', eta: '昨天', risk: 'medium', status: 'ai_reviewed' },
-  { id: 'signal-zerto-pr', title: 'Zerto 发布与我们竞品的新版本',       type: '情报信号', owner: '张销售', eta: '昨天', risk: 'low', status: 'signal' },
-  { id: 'nda-finchen',     title: 'FinChen NDA - 仲裁地条款',           type: '合同审查', owner: '李法务', eta: '前天', risk: 'low', status: 'approved' },
-]
+const queue: QueueItem[] = demoQueue
 
 const filteredQueue = computed(() => {
   switch (activeFilter.value) {
@@ -174,17 +157,7 @@ function statusLabel(s: QueueItem['status']): string {
   }
 }
 
-interface Evidence { id: string; quote: string; source: string; age: string; kind: 'playbook' | 'precedent' | 'source' }
-const recentEvidence: Evidence[] = [
-  { id: 'e1', quote: '本协议双方因履行本协议发生的争议，应当先行协商解决',
-    source: 'Acme MSA · 第 8.2 条 · 第 14 页', age: '12 分钟前', kind: 'source' },
-  { id: 'e2', quote: '我司标准合同要求对方承担因数据泄露产生的全部直接和间接损失',
-    source: 'Legal Playbook · 数据保护条款 v3.1', age: '今天 09:42', kind: 'playbook' },
-  { id: 'e3', quote: '类似案件 2025-06 与 Zerto 谈判，最终采用阶梯式赔偿上限',
-    source: '历史合同 · Zerto MSA 2025', age: '今天 09:12', kind: 'precedent' },
-  { id: 'e4', quote: 'Acme 在 LinkedIn 上招聘 Privacy Counsel，1 个职位',
-    source: 'LinkedIn 信号 · 10 月 14 日', age: '6 小时前', kind: 'source' },
-]
+const recentEvidence: Evidence[] = demoRecentEvidence
 
 const pipeline = [
   { label: t('enterprise.overview.step1'),  desc: t('enterprise.overview.step1Desc'),  done: true },
@@ -227,14 +200,10 @@ const firstActive = computed(() => pipeline.findIndex(s => !s.done))
   gap: 14px;
 }
 .metric {
-  background: var(--mc-bg-elevated);
-  border: 1px solid var(--mc-border-light);
-  border-radius: 14px;
   padding: 16px 18px;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  box-shadow: var(--mc-shadow-soft);
   position: relative;
   overflow: hidden;
 }
@@ -245,13 +214,13 @@ const firstActive = computed(() => pipeline.findIndex(s => !s.done))
   width: 3px;
   background: var(--mc-border);
 }
-.metric.tone-warn::before { background: #d97706; }
-.metric.tone-good::before { background: #15803d; }
+.metric.tone-warn::before { background: var(--overview-metric-tone-warn-before-bg); }
+.metric.tone-good::before { background: var(--overview-metric-tone-good-before-bg); }
 .metric-label { font-size: 12px; color: var(--mc-text-tertiary); text-transform: uppercase; letter-spacing: 0.05em; }
 .metric-value { font-size: 28px; font-weight: 700; color: var(--mc-text-primary); line-height: 1; }
 .metric-delta { font-size: 12px; color: var(--mc-text-secondary); }
-.metric-delta.up { color: #15803d; }
-.metric-delta.up.bad { color: #b91c1c; }
+.metric-delta.up { color: var(--overview-metric-delta-up-text); }
+.metric-delta.up.bad { color: var(--overview-metric-delta-up-text-2); }
 
 /* === panels === */
 .overview-grid {
@@ -286,7 +255,8 @@ const firstActive = computed(() => pipeline.findIndex(s => !s.done))
   transition: all 0.15s;
 }
 .chip:hover { color: var(--mc-text-primary); border-color: var(--mc-border); }
-.chip.active { background: var(--mc-primary-bg); color: var(--mc-primary-hover); border-color: var(--mc-primary); }
+.chip:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
+.chip.active { background: var(--mc-primary-bg); color: var(--mc-primary); border-color: var(--mc-primary); }
 .chip-count { font-size: 11px; opacity: 0.7; }
 
 /* === queue list === */
@@ -314,9 +284,9 @@ const firstActive = computed(() => pipeline.findIndex(s => !s.done))
   min-width: 44px;
   text-align: center;
 }
-.risk-high { background: #fee2e2; color: #b91c1c; }
-.risk-medium { background: #fef3c7; color: #b45309; }
-.risk-low { background: #dcfce7; color: #15803d; }
+.risk-high { background: var(--overview-risk-high-bg); color: var(--overview-risk-high-text); }
+.risk-medium { background: var(--overview-risk-medium-bg); color: var(--overview-risk-medium-text); }
+.risk-low { background: var(--overview-risk-low-bg); color: var(--overview-risk-low-text); }
 
 .queue-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .queue-title {
@@ -344,14 +314,14 @@ const firstActive = computed(() => pipeline.findIndex(s => !s.done))
   white-space: nowrap;
 }
 .status-ai_reviewed { background: var(--mc-primary-bg); color: var(--mc-primary-hover); }
-.status-pending_legal { background: #fef3c7; color: #b45309; }
-.status-approved { background: #dcfce7; color: #15803d; }
+.status-pending_legal { background: var(--overview-status-pending-legal-bg); color: var(--overview-status-pending-legal-text); }
+.status-approved { background: var(--overview-status-approved-bg); color: var(--overview-status-approved-text); }
 .status-signal { background: var(--mc-accent-soft); color: var(--mc-accent); }
 
 /* === evidence panel === */
 .coverage { background: var(--mc-bg-muted); padding: 12px 14px; border-radius: 10px; display: flex; flex-direction: column; gap: 6px; }
 .coverage-bar { height: 8px; background: var(--mc-bg-sunken); border-radius: 999px; overflow: hidden; }
-.coverage-fill { height: 100%; background: linear-gradient(90deg, var(--mc-primary), var(--mc-primary-light)); border-radius: 999px; }
+.coverage-fill { height: 100%; background: var(--mc-primary); border-radius: 999px; }
 .coverage-text { display: flex; align-items: baseline; gap: 8px; font-size: 12px; color: var(--mc-text-secondary); }
 .coverage-text strong { font-size: 18px; font-weight: 700; color: var(--mc-primary); }
 
@@ -445,7 +415,7 @@ const firstActive = computed(() => pipeline.findIndex(s => !s.done))
   margin-bottom: 10px;
   flex-shrink: 0;
 }
-.pipeline-step.done .step-bullet { background: var(--mc-primary); color: white; border-color: var(--mc-primary); }
+.pipeline-step.done .step-bullet { background: var(--mc-primary); color: var(--mc-text-inverse); border-color: var(--mc-primary); }
 .pipeline-step.active .step-bullet { background: var(--mc-primary-bg); color: var(--mc-primary-hover); border-color: var(--mc-primary); }
 
 .step-label {

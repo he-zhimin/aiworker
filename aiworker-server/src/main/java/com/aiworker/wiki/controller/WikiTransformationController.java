@@ -18,6 +18,7 @@ import com.aiworker.workspace.core.annotation.RequireWorkspaceRole;
 
 import java.util.List;
 import java.util.Map;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Management surface for user-defined wiki transformation templates and
@@ -47,7 +48,7 @@ public class WikiTransformationController {
     public R<List<WikiTransformationEntity>> list(
             @RequestParam(required = false) Long kbId,
             @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId) {
-        long wsId = workspaceId != null ? workspaceId : 1L;
+        long wsId = WorkspaceDefaults.orDefault(workspaceId);
         if (kbId != null) {
             verifyKBWorkspace(kbId, wsId);
             return R.ok(transformationService.listForKb(kbId, wsId));
@@ -69,7 +70,7 @@ public class WikiTransformationController {
     @PostMapping
     public R<WikiTransformationEntity> create(@RequestBody WikiTransformationEntity body,
                                                @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId) {
-        long wsId = workspaceId != null ? workspaceId : 1L;
+        long wsId = WorkspaceDefaults.orDefault(workspaceId);
         if (body.getKbId() != null) {
             verifyKBWorkspace(body.getKbId(), wsId);
         }
@@ -151,7 +152,7 @@ public class WikiTransformationController {
         WikiTransformationEntity t = transformationService.getById(id);
         if (t == null) return R.fail(404, "Transformation not found");
         verifyTemplateWorkspace(t, workspaceId);
-        verifyKBWorkspace(kbId, workspaceId != null ? workspaceId : 1L);
+        verifyKBWorkspace(kbId, WorkspaceDefaults.orDefault(workspaceId));
 
         try {
             WikiTransformationAggregator.Result res = aggregator.aggregate(t, kbId, "manual");
@@ -178,7 +179,7 @@ public class WikiTransformationController {
                                                   @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId) {
         WikiTransformationRunEntity run = transformationService.getRun(runId);
         if (run == null) return R.fail(404, "Run not found");
-        verifyKBWorkspace(run.getKbId(), workspaceId != null ? workspaceId : 1L);
+        verifyKBWorkspace(run.getKbId(), WorkspaceDefaults.orDefault(workspaceId));
         return R.ok(run);
     }
 
@@ -190,7 +191,7 @@ public class WikiTransformationController {
             @RequestParam(required = false) Long transformationId,
             @RequestParam(defaultValue = "50") int limit,
             @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId) {
-        long wsId = workspaceId != null ? workspaceId : 1L;
+        long wsId = WorkspaceDefaults.orDefault(workspaceId);
         if (rawId != null) {
             return R.ok(transformationService.listRunsByRaw(rawId, limit));
         }
@@ -217,7 +218,7 @@ public class WikiTransformationController {
                               @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId) {
         WikiTransformationRunEntity run = transformationService.getRun(runId);
         if (run == null) return R.fail(404, "Run not found");
-        verifyKBWorkspace(run.getKbId(), workspaceId != null ? workspaceId : 1L);
+        verifyKBWorkspace(run.getKbId(), WorkspaceDefaults.orDefault(workspaceId));
         boolean cancelled = executor.cancelRun(runId);
         if (!cancelled) return R.fail(409, "Run is not running");
         return R.ok();
@@ -231,7 +232,7 @@ public class WikiTransformationController {
                                                  @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId) {
         WikiTransformationRunEntity run = transformationService.getRun(runId);
         if (run == null) return R.fail(404, "Run not found");
-        verifyKBWorkspace(run.getKbId(), workspaceId != null ? workspaceId : 1L);
+        verifyKBWorkspace(run.getKbId(), WorkspaceDefaults.orDefault(workspaceId));
         try {
             var page = executor.manualSaveRunAsPage(runId);
             if (page == null) return R.fail(503, "Page service unavailable");
@@ -250,7 +251,7 @@ public class WikiTransformationController {
                               @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId) {
         WikiTransformationRunEntity run = transformationService.getRun(runId);
         if (run != null) {
-            verifyKBWorkspace(run.getKbId(), workspaceId != null ? workspaceId : 1L);
+            verifyKBWorkspace(run.getKbId(), WorkspaceDefaults.orDefault(workspaceId));
             transformationService.deleteRun(runId);
         }
         return R.ok();
@@ -263,14 +264,14 @@ public class WikiTransformationController {
         if (kb == null) {
             throw new aiworkerException("Knowledge base not found");
         }
-        long wsId = workspaceId != null ? workspaceId : 1L;
+        long wsId = WorkspaceDefaults.orDefault(workspaceId);
         if (kb.getWorkspaceId() != null && !kb.getWorkspaceId().equals(wsId)) {
             throw new aiworkerException("err.common.wrong_workspace", 403, "Resource does not belong to current workspace");
         }
     }
 
     private void verifyTemplateWorkspace(WikiTransformationEntity t, Long workspaceId) {
-        long wsId = workspaceId != null ? workspaceId : 1L;
+        long wsId = WorkspaceDefaults.orDefault(workspaceId);
         if (t.getWorkspaceId() != null && !t.getWorkspaceId().equals(wsId)) {
             throw new aiworkerException("err.common.wrong_workspace", 403, "Resource does not belong to current workspace");
         }

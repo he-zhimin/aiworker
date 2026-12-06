@@ -48,6 +48,7 @@
 </template>
 
 <script setup lang="ts">
+import { STORAGE_KEYS } from '@/utils/storageKeys'
 import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Search } from '@element-plus/icons-vue'
@@ -62,7 +63,7 @@ const CACHE_TTL_MS = 30_000
 let enabledCache: { key: string; ts: number; data: Skill[] } | null = null
 
 async function loadEnabledSkills(): Promise<Skill[]> {
-  const key = localStorage.getItem('mc-workspace-id') || 'default'
+  const key = localStorage.getItem(STORAGE_KEYS.workspaceId) || 'default'
   const now = Date.now()
   if (enabledCache && enabledCache.key === key && now - enabledCache.ts < CACHE_TTL_MS) {
     return enabledCache.data
@@ -211,9 +212,9 @@ onMounted(async () => {
   left: 0;
   right: 0;
   z-index: 30;
-  background: var(--mc-input-bg, #ffffff);
+  background: var(--mc-input-bg);
   border-radius: 14px;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 8px 28px var(--skill-slash-menu-skill-slash-menu-shadow), 0 0 0 1px var(--skill-slash-menu-skill-slash-menu-shadow-2);
   overflow: hidden;
   max-height: 320px;
   display: flex;
@@ -226,8 +227,8 @@ onMounted(async () => {
   justify-content: space-between;
   padding: 8px 12px;
   font-size: 12px;
-  color: var(--el-text-color-secondary, #909399);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+  color: var(--el-text-color-secondary);
+  border-bottom: 1px solid var(--skill-slash-menu-slash-menu-header-border);
 }
 
 .slash-menu__title {
@@ -246,19 +247,19 @@ onMounted(async () => {
   margin: 8px;
   padding: 6px 10px;
   border-radius: 10px;
-  background: rgba(0, 0, 0, 0.04);
+  background: var(--skill-slash-menu-slash-menu-search-bg);
   border: 1px solid transparent;
 }
 
 .slash-menu__search:focus-within {
-  border-color: rgba(51, 112, 255, 0.5);
-  background: var(--mc-input-bg, #ffffff);
+  border-color: var(--skill-slash-menu-slash-menu-search-border);
+  background: var(--mc-input-bg);
 }
 
 .slash-menu__search-icon {
   flex-shrink: 0;
   font-size: 14px;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
 }
 
 .slash-menu__search-input {
@@ -268,17 +269,17 @@ onMounted(async () => {
   outline: none;
   background: transparent;
   font-size: 13px;
-  color: var(--el-text-color-primary, #303133);
+  color: var(--el-text-color-primary);
 }
 
 .slash-menu__search-input::placeholder {
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
 }
 
 .slash-menu__state {
   padding: 16px 12px;
   font-size: 13px;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
   text-align: center;
 }
 
@@ -299,7 +300,7 @@ onMounted(async () => {
 }
 
 .slash-menu__item.active {
-  background: rgba(51, 112, 255, 0.12);
+  background: var(--skill-slash-menu-slash-menu-item-active-bg);
 }
 
 .slash-menu__icon {
@@ -319,21 +320,21 @@ onMounted(async () => {
   gap: 8px;
   font-size: 13px;
   font-weight: 600;
-  color: var(--el-text-color-primary, #303133);
+  color: var(--el-text-color-primary);
 }
 
 .slash-menu__slug {
   font-size: 11px;
   font-weight: 400;
-  color: var(--el-text-color-secondary, #909399);
-  background: rgba(0, 0, 0, 0.05);
+  color: var(--el-text-color-secondary);
+  background: var(--skill-slash-menu-slash-menu-slug-bg);
   padding: 1px 5px;
   border-radius: 5px;
 }
 
 .slash-menu__desc {
   font-size: 12px;
-  color: var(--el-text-color-secondary, #909399);
+  color: var(--el-text-color-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

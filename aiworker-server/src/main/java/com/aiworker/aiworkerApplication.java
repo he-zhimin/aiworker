@@ -7,6 +7,7 @@ import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -49,8 +50,14 @@ public class aiworkerApplication {
     /** Cached DbType for the PaginationInnerInterceptor. */
     private volatile DbType resolvedDbType;
 
+    @Value("${server.port:18088}")
+    private int serverPort;
+
     public static void main(String[] args) {
         configureHttpClientDefaults();
+        if (java.util.Arrays.asList(args).contains("--mcp-stdio")) {
+            System.exit(com.aiworker.operations.mcp.StdioMcpLauncher.run(args));
+        }
         SpringApplication.run(aiworkerApplication.class, args);
     }
 
@@ -147,12 +154,19 @@ public class aiworkerApplication {
      */
     @EventListener(ApplicationReadyEvent.class)
     public void onReady() {
+        String base = "http://localhost:" + serverPort;
         log.info("");
-        log.info("╔══════════════════════════════════════════════════════════════════════╗");
-        log.info("║  aiworker is READY  ✓                                              ║");
-        log.info("║  Web UI →  http://localhost:18088                                  ║");
-        log.info("║  Swagger → http://localhost:18088/swagger-ui.html                  ║");
-        log.info("╚══════════════════════════════════════════════════════════════════════╝");
+        log.info("╔" + "═".repeat(BANNER_WIDTH) + "╗");
+        log.info(bannerLine("  aiworker is READY  ✓"));
+        log.info(bannerLine("  Web UI →  " + base));
+        log.info(bannerLine("  Swagger → " + base + "/swagger-ui.html"));
+        log.info("╚" + "═".repeat(BANNER_WIDTH) + "╝");
         log.info("");
+    }
+
+    private static final int BANNER_WIDTH = 68;
+
+    private static String bannerLine(String content) {
+        return "║" + String.format("%-" + BANNER_WIDTH + "s", content) + "║";
     }
 }

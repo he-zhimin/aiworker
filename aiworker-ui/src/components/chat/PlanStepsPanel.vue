@@ -151,7 +151,7 @@ function openDetail(index: number) {
   transition: border-color 0.3s;
 }
 .plan-panel.is-done {
-  border-color: var(--mc-success, #67c23a);
+  border-color: var(--mc-success);
 }
 
 .plan-panel__header {
@@ -159,23 +159,23 @@ function openDetail(index: number) {
   align-items: center;
   gap: 6px;
   padding: 6px 10px;
-  background: var(--mc-bg-muted, #f9f7f5);
+  background: var(--mc-bg-muted);
   cursor: pointer;
   user-select: none;
   font-size: 13px;
   transition: background 0.15s;
 }
 .plan-panel__header:hover {
-  background: var(--mc-bg-hover, #f0ece8);
+  background: var(--mc-bg-hover);
 }
 
 .plan-panel__icon {
   display: flex;
   align-items: center;
-  color: var(--mc-primary, #3370ff);
+  color: var(--mc-primary);
 }
 .plan-panel.is-done .plan-panel__icon {
-  color: var(--mc-success, #67c23a);
+  color: var(--mc-success);
 }
 
 .plan-panel__title {
@@ -206,7 +206,7 @@ function openDetail(index: number) {
   transition: background 0.15s;
 }
 .plan-step:hover {
-  background: var(--mc-bg-muted, #f9f7f5);
+  background: var(--mc-bg-muted);
 }
 
 .plan-step__header {
@@ -226,14 +226,14 @@ function openDetail(index: number) {
   width: 16px;
   justify-content: center;
 }
-.is-completed .plan-step__status { color: var(--mc-success, #67c23a); }
-.is-running .plan-step__status { color: var(--mc-primary, #3370ff); }
+.is-completed .plan-step__status { color: var(--mc-success); }
+.is-running .plan-step__status { color: var(--mc-primary); }
 
 .plan-step__dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  border: 1.5px solid var(--mc-text-quaternary, #c0bfbc);
+  border: 1.5px solid var(--mc-text-quaternary);
   background: transparent;
 }
 
@@ -286,7 +286,7 @@ function openDetail(index: number) {
 .plan-step__result pre {
   margin: 0;
   padding: 6px 8px;
-  background: var(--mc-bg-sunken, #f3f0ed);
+  background: var(--mc-bg-sunken);
   border-radius: 4px;
   border: 1px solid var(--mc-border-light);
   font-family: var(--mc-font-mono, 'SF Mono', 'Menlo', 'Consolas', monospace);

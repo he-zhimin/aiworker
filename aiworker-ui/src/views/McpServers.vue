@@ -1,12 +1,12 @@
 <template>
   <div class="settings-section mcp-section-page">
-    <div class="section-header">
-      <div>
-        <h2 class="section-title">{{ t('mcp.title') }}</h2>
-        <p class="section-desc">{{ t('mcp.subtitle') }}</p>
+    <div class="mc-page-header">
+      <div class="mc-page-header__main">
+        <h2 class="mc-page-title">{{ t('mcp.title') }}</h2>
+        <p class="mc-page-desc">{{ t('mcp.subtitle') }}</p>
       </div>
-      <div class="section-header__actions">
-        <button class="btn-secondary" :disabled="isRefreshing" @click="refreshAll">
+      <div class="mc-page-header__actions">
+        <button class="mc-btn mc-btn--secondary" :disabled="isRefreshing" @click="refreshAll">
           <svg
             width="14"
             height="14"
@@ -22,7 +22,7 @@
           </svg>
           {{ t('mcp.refreshAll') }}
         </button>
-        <button class="btn-primary" @click="openCreateModal">
+        <button class="mc-btn mc-btn--primary" @click="openCreateModal">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="12" y1="5" x2="12" y2="19" />
             <line x1="5" y1="12" x2="19" y2="12" />
@@ -32,7 +32,7 @@
       </div>
     </div>
 
-    <div class="mcp-filter-bar">
+    <div class="mc-table-toolbar mcp-filter-bar">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <circle cx="11" cy="11" r="8" />
         <line x1="21" y1="21" x2="16.65" y2="16.65" />
@@ -231,56 +231,13 @@ onMounted(reload)
 /* Mirror the Settings sub-page convention used by Settings/Models/index.vue
    etc. — Settings/Layout.vue already wraps every sub-route in the global
    .mc-page-* frame, so this page renders directly inside the existing
-   .settings-content__inner without adding its own shell. */
+   .mc-workspace-content__inner without adding its own shell. */
 .settings-section { width: 100%; }
-.section-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
-  margin-bottom: 20px;
-}
-.section-title { margin: 0 0 6px; font-size: 22px; font-weight: 700; color: var(--mc-text-primary); }
-.section-desc { margin: 0; font-size: 14px; color: var(--mc-text-secondary); }
-.section-header__actions { display: flex; gap: 8px; flex-shrink: 0; }
-
-.btn-primary,
-.btn-secondary {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 9px 14px;
-  border-radius: 10px;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.15s, box-shadow 0.15s;
-  white-space: nowrap;
-}
-.btn-primary {
-  background: linear-gradient(135deg, var(--mc-primary), var(--mc-primary-hover));
-  color: #fff;
-  border: none;
-  font-weight: 600;
-  box-shadow: var(--mc-shadow-soft);
-}
-.btn-primary:hover { filter: brightness(1.04); }
-.btn-secondary {
-  background: var(--mc-bg-elevated);
-  color: var(--mc-text-primary);
-  border: 1px solid var(--mc-border);
-}
-.btn-secondary:hover { background: var(--mc-bg-sunken); }
-.btn-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .mcp-filter-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
   padding: 9px 14px;
-  margin-bottom: 22px;
-  background: var(--mc-bg-elevated);
-  border: 1px solid var(--mc-border-light);
+  background: var(--mc-card-bg);
+  border: 1px solid var(--mc-border);
   border-radius: 12px;
 }
 .mcp-filter-bar > svg { color: var(--mc-text-tertiary); flex-shrink: 0; }
@@ -344,8 +301,8 @@ onMounted(reload)
   gap: 8px;
   font-size: 13px;
 }
-.toast-ok { background: var(--mc-primary); color: #fff; }
-.toast-fail { background: var(--mc-danger, #ef4444); color: #fff; }
+.toast-ok { background: var(--mc-primary); color: var(--mcp-servers-toast-ok-text); }
+.toast-fail { background: var(--mc-danger); color: var(--mcp-servers-toast-fail-text); }
 .toast-enter-active,
 .toast-leave-active { transition: all 0.25s ease; }
 .toast-enter-from,
@@ -353,11 +310,4 @@ onMounted(reload)
 
 @keyframes spin { to { transform: rotate(360deg); } }
 .spin { animation: spin 1s linear infinite; }
-
-@media (max-width: 720px) {
-  .section-header { flex-direction: column; }
-  .section-header__actions { width: 100%; }
-  .btn-primary,
-  .btn-secondary { flex: 1; justify-content: center; }
-}
 </style>

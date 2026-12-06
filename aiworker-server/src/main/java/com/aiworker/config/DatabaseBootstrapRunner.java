@@ -37,6 +37,7 @@ public class DatabaseBootstrapRunner implements ApplicationRunner {
 
     private final DataSource dataSource;
     private final JdbcTemplate jdbcTemplate;
+    private final AdminPasswordBootstrapRunner adminPasswordGuard;
 
     /** Cached flag: true when running on MySQL/MariaDB, false for H2/Kingbase. */
     private volatile Boolean isMySQL;
@@ -70,9 +71,11 @@ public class DatabaseBootstrapRunner implements ApplicationRunner {
     /** Guards against concurrent init attempts. */
     private final AtomicBoolean initInProgress = new AtomicBoolean(false);
 
-    public DatabaseBootstrapRunner(DataSource dataSource, JdbcTemplate jdbcTemplate) {
+    public DatabaseBootstrapRunner(DataSource dataSource, JdbcTemplate jdbcTemplate,
+                                   AdminPasswordBootstrapRunner adminPasswordGuard) {
         this.dataSource = dataSource;
         this.jdbcTemplate = jdbcTemplate;
+        this.adminPasswordGuard = adminPasswordGuard;
     }
 
     @Override
@@ -130,6 +133,7 @@ public class DatabaseBootstrapRunner implements ApplicationRunner {
             log.info("Initializing database with locale={} using {}", locale, scriptName);
             runScript(scriptName);
             initialized = true;
+            adminPasswordGuard.applyInitialPasswordOverride();
             log.info("Database initialization completed successfully");
             return true;
         } catch (Exception e) {

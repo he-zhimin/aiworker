@@ -285,4 +285,66 @@ class LaneDPerformanceFixesTest {
             verify(streamTracker, never()).broadcastObject(any(), any(), any());
         }
     }
+
+    // ============================================================
+    // P5: connect-phase failures retry fast (sub-second backoff)
+    // ============================================================
+
+    @Nested
+    @DisplayName("P5: CONNECT_ERROR retries without the 3s/6s table")
+    class ConnectErrorFastRetryTests {
+
+        @Test
+        @DisplayName("'header parser received no bytes' twice then success completes in ~1s")
+        void connectErrorRetriesFast() {
+            AtomicInteger callCount = new AtomicInteger(0);
+            ChatModel model = mock(ChatModel.class);
+            when(model.stream(any(Prompt.class))).thenAnswer(inv -> {
+                if (callCount.incrementAndGet() <= 2) {
+                    return Flux.error(new RuntimeException(
+                            "WebClientRequestException: HTTP/1.1 header parser received no bytes"));
+                }
+                Generation gen = new Generation(new AssistantMessage("ok"), ChatGenerationMetadata.NULL);
+                ChatResponse resp = mock(ChatResponse.class);
+                when(resp.getResults()).thenReturn(List.of(gen));
+                when(resp.getResult()).thenReturn(gen);
+                when(resp.getMetadata()).thenReturn(null);
+                return Flux.just(resp);
+            });
+
+            long startMs = System.currentTimeMillis();
+            var result = helper(model).streamCall(model, smallPrompt(), "conv-p5", "reasoning");
+            long elapsedMs = System.currentTimeMillis() - startMs;
+
+            assertEquals("ok", result.text());
+            assertEquals(3, callCount.get(), "one initial call + two retries");
+            // 150ms + 300ms (+jitter) is the expected wait; the old 3s/6s
+            // SERVER_ERROR table would need >9s and fail this bound.
+            assertTrue(elapsedMs < 2500,
+                    "CONNECT_ERROR retries should use the sub-second table, took " + elapsedMs + "ms");
+        }
+
+        @Test
+        @DisplayName("no retry-countdown warning is broadcast for connect-phase retries")
+        void connectErrorDoesNotBroadcastCountdown() {
+            AtomicInteger callCount = new AtomicInteger(0);
+            ChatModel model = mock(ChatModel.class);
+            when(model.stream(any(Prompt.class))).thenAnswer(inv -> {
+                if (callCount.incrementAndGet() == 1) {
+                    return Flux.error(new java.net.ConnectException("Connection refused"));
+                }
+                Generation gen = new Generation(new AssistantMessage("ok"), ChatGenerationMetadata.NULL);
+                ChatResponse resp = mock(ChatResponse.class);
+                when(resp.getResults()).thenReturn(List.of(gen));
+                when(resp.getResult()).thenReturn(gen);
+                when(resp.getMetadata()).thenReturn(null);
+                return Flux.just(resp);
+            });
+
+            helper(model).streamCall(model, smallPrompt(), "conv-p5b", "reasoning");
+
+            verify(streamTracker, never()).broadcastObject(
+                    eq("conv-p5b"), eq("warning"), any());
+        }
+    }
 }

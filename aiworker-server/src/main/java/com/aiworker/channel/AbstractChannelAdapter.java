@@ -376,9 +376,19 @@ public abstract class AbstractChannelAdapter implements ChannelAdapter {
      * <p>
      * 实现 require_mention / bot_prefix 过滤机制：
      * - 私聊（chatId == null 或等于 senderId）：始终处理
+     * - 群聊：{@code require_mention}（默认 true）要求消息里 @ 了机器人；
+     *   未实现提及检测的渠道返回 {@code null}，闸门放行（fail-open）
      * - 群聊：如果设置了 botPrefix，只处理以该前缀开头的消息
      */
     protected boolean shouldProcess(ChannelMessage message) {
+        if (shouldDropForMissingMention(isDirectMessage(message),
+                getConfigBoolean("require_mention", true),
+                detectBotMention(message))) {
+            log.debug("[{}] Group message dropped: require_mention on and bot not mentioned, sender={}",
+                    getChannelType(), message.getSenderId());
+            return false;
+        }
+
         String botPrefix = channelEntity.getBotPrefix();
         if (botPrefix == null || botPrefix.isBlank()) {
             return true; // 未设置前缀，处理所有消息
@@ -392,6 +402,28 @@ public abstract class AbstractChannelAdapter implements ChannelAdapter {
         // 群聊检查前缀
         String content = message.getContent();
         return content != null && content.trim().startsWith(botPrefix.trim());
+    }
+
+    /**
+     * 群聊 @ 提及闸门：require_mention 开启且平台明确回答“没 @ 机器人”时丢弃。
+     *
+     * <p>私聊永不拦截；平台无法判断（{@code null}）时放行，避免把看不见
+     * mention 的渠道整体锁死。
+     */
+    static boolean shouldDropForMissingMention(boolean isDirectMessage,
+                                               boolean requireMention,
+                                               Boolean botMentioned) {
+        return !isDirectMessage && requireMention && Boolean.FALSE.equals(botMentioned);
+    }
+
+    /**
+     * 平台是否报告本条消息 @ 了机器人。
+     *
+     * @return {@code true}/{@code false} 为平台给出的结论；{@code null} 表示该渠道
+     *         无法可靠判断（此时闸门放行）
+     */
+    protected Boolean detectBotMention(ChannelMessage message) {
+        return null;
     }
 
     /**

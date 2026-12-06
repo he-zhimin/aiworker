@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Admin CRUD for KB Open API Keys (JWT-authenticated, workspace-scoped).
@@ -40,7 +41,7 @@ public class KbApiKeyAdminController {
     @RequireWorkspaceRole("admin")
     public R<List<KbApiKeyEntity>> list(
             @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId) {
-        long wsId = workspaceId != null ? workspaceId : 1L;
+        long wsId = WorkspaceDefaults.orDefault(workspaceId);
         return R.ok(keyService.listByWorkspace(wsId));
     }
 
@@ -52,7 +53,7 @@ public class KbApiKeyAdminController {
             @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId,
             Authentication auth) {
         UserEntity user = requireUser(auth);
-        long wsId = workspaceId != null ? workspaceId : 1L;
+        long wsId = WorkspaceDefaults.orDefault(workspaceId);
         CreatedKey created = keyService.create(
                 wsId,
                 user.getId(),
@@ -76,7 +77,7 @@ public class KbApiKeyAdminController {
     public R<Map<String, Object>> detail(
             @PathVariable Long id,
             @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId) {
-        long wsId = workspaceId != null ? workspaceId : 1L;
+        long wsId = WorkspaceDefaults.orDefault(workspaceId);
         KbApiKeyEntity entity = keyService.getById(id);
         if (entity == null || (entity.getDeleted() != null && entity.getDeleted() == 1)
                 || !entity.getWorkspaceId().equals(wsId)) {
@@ -103,7 +104,7 @@ public class KbApiKeyAdminController {
             @PathVariable Long id,
             @RequestBody UpdateKeyRequest req,
             @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId) {
-        long wsId = workspaceId != null ? workspaceId : 1L;
+        long wsId = WorkspaceDefaults.orDefault(workspaceId);
         keyService.update(id, wsId, req.name(), req.scopes(), req.kbIds(), req.expiresAt());
         return R.ok();
     }
@@ -114,7 +115,7 @@ public class KbApiKeyAdminController {
     public R<Void> revoke(
             @PathVariable Long id,
             @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId) {
-        long wsId = workspaceId != null ? workspaceId : 1L;
+        long wsId = WorkspaceDefaults.orDefault(workspaceId);
         keyService.revoke(id, wsId);
         return R.ok();
     }

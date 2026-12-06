@@ -1,8 +1,9 @@
 package com.aiworker.agent.context;
 
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+
+import com.aiworker.config.AppTimeZone;
 
 /**
  * 运行时上下文注入器 — 在 LLM 消息列表中预注入当前时间等运行时信息。
@@ -18,7 +19,6 @@ import java.time.format.DateTimeFormatter;
  */
 public final class RuntimeContextInjector {
 
-    private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
 
@@ -29,9 +29,9 @@ public final class RuntimeContextInjector {
      * 构建运行时上下文消息，包含当前日期和时间。
      */
     public static String buildContextMessage() {
-        LocalDateTime now = LocalDateTime.now(ZONE);
+        LocalDateTime now = LocalDateTime.now(AppTimeZone.zone());
         return "[system-context] Current time: " + now.format(DATE_FMT)
-                + " " + now.format(TIME_FMT) + " (Asia/Shanghai)";
+                + " " + now.format(TIME_FMT) + " (" + AppTimeZone.id() + ")";
     }
 
     /**
@@ -85,7 +85,7 @@ public final class RuntimeContextInjector {
                                               ChatOrigin origin,
                                               String modelName,
                                               String providerId) {
-        LocalDateTime now = LocalDateTime.now(ZONE);
+        LocalDateTime now = LocalDateTime.now(AppTimeZone.zone());
         String dateStr = now.format(DATE_FMT);
         String timeStr = now.format(TIME_FMT);
 
@@ -94,7 +94,7 @@ public final class RuntimeContextInjector {
             sb.append(i18n.msg("context.current_time", dateStr, timeStr));
         } else {
             sb.append("[system-context] Current time: ").append(dateStr)
-              .append(" ").append(timeStr).append(" (Asia/Shanghai)");
+              .append(" ").append(timeStr).append(" (").append(AppTimeZone.id()).append(")");
         }
 
         if (workspaceBasePath != null && !workspaceBasePath.isBlank()) {

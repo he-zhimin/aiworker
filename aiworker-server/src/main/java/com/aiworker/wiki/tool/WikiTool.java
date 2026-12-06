@@ -30,6 +30,7 @@ import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Wiki knowledge base tools for agent conversations.
@@ -989,7 +990,7 @@ public class WikiTool {
         if (transformationService == null) return error("Transformations not available");
 
         WikiKnowledgeBaseEntity kb = kbService.getById(kbId);
-        Long wsId = (kb == null || kb.getWorkspaceId() == null) ? 1L : kb.getWorkspaceId();
+        Long wsId = WorkspaceDefaults.orDefault(kb == null ? null : kb.getWorkspaceId());
 
         List<WikiTransformationEntity> templates = transformationService.listForKb(kbId, wsId);
         JSONArray arr = new JSONArray();
@@ -1032,7 +1033,7 @@ public class WikiTool {
         }
 
         WikiKnowledgeBaseEntity kb = kbService.getById(kbId);
-        Long wsId = (kb == null || kb.getWorkspaceId() == null) ? 1L : kb.getWorkspaceId();
+        Long wsId = WorkspaceDefaults.orDefault(kb == null ? null : kb.getWorkspaceId());
 
         WikiTransformationEntity template = transformationService.findByName(kbId, wsId, name).orElse(null);
         if (template == null) return error("Transformation not found: " + name);
@@ -1092,7 +1093,7 @@ public class WikiTool {
         }
 
         WikiKnowledgeBaseEntity kb = kbService.getById(kbId);
-        Long wsId = (kb == null || kb.getWorkspaceId() == null) ? 1L : kb.getWorkspaceId();
+        Long wsId = WorkspaceDefaults.orDefault(kb == null ? null : kb.getWorkspaceId());
 
         WikiTransformationEntity template = transformationService.findByName(kbId, wsId, name).orElse(null);
         if (template == null) return error("Transformation not found: " + name);
@@ -1147,7 +1148,7 @@ public class WikiTool {
         }
 
         WikiKnowledgeBaseEntity kb = kbService.getById(kbId);
-        Long wsId = (kb == null || kb.getWorkspaceId() == null) ? 1L : kb.getWorkspaceId();
+        Long wsId = WorkspaceDefaults.orDefault(kb == null ? null : kb.getWorkspaceId());
 
         WikiTransformationEntity template = transformationService.findByName(kbId, wsId, name).orElse(null);
         if (template == null) return error("Transformation not found: " + name);
@@ -1307,7 +1308,11 @@ public class WikiTool {
                     reason,
                     /* toolCallPayload */ null,
                     /* siblingToolCalls */ null,
-                    agentId == null ? null : String.valueOf(agentId));
+                    agentId == null ? null : String.valueOf(agentId),
+                    null,
+                    origin,
+                    com.aiworker.tool.builtin.ToolExecutionContext.traceId(),
+                    com.aiworker.tool.builtin.ToolExecutionContext.toolCallId());
             return true;
         } catch (Exception e) {
             log.warn("[WikiTool] failed to record pending approval: {}", e.getMessage());

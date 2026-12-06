@@ -1,18 +1,20 @@
 <template>
   <div class="settings-section">
-    <div class="section-header">
-      <h2 class="section-title">{{ t('settings.localToolsTitle') }}</h2>
-      <p class="section-desc">{{ t('settings.localToolsDesc') }}</p>
+    <div class="mc-page-header">
+      <div class="mc-page-header__main">
+        <h2 class="mc-page-title">{{ t('settings.localToolsTitle') }}</h2>
+        <p class="mc-page-desc">{{ t('settings.localToolsDesc') }}</p>
+      </div>
     </div>
 
     <!-- Shown when the SPA is opened in a plain browser: the bridge only
          exists inside the desktop shell, so there is nothing to manage. -->
-    <div v-if="!isDesktop" class="settings-card">
+    <div v-if="!isDesktop" class="settings-card mc-surface-card">
       <div class="empty-note">{{ t('settings.localTools.desktopOnly') }}</div>
     </div>
 
     <template v-else>
-      <div class="settings-card">
+      <div class="settings-card mc-surface-card">
         <div class="setting-item">
           <div class="setting-info">
             <div class="setting-label">{{ t('settings.localTools.enableLabel') }}</div>
@@ -40,13 +42,13 @@
         </div>
       </div>
 
-      <div class="settings-card dirs-card">
+      <div class="settings-card dirs-card mc-surface-card">
         <div class="dirs-header">
           <div class="setting-info">
             <div class="setting-label">{{ t('settings.localTools.dirsLabel') }}</div>
             <div class="setting-hint">{{ t('settings.localTools.dirsHint') }}</div>
           </div>
-          <button class="btn-primary" :disabled="busy" @click="onAddDir">
+          <button class="mc-btn mc-btn--primary" :disabled="busy" @click="onAddDir">
             {{ t('settings.localTools.addDir') }}
           </button>
         </div>
@@ -61,7 +63,7 @@
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
             </span>
             <span class="dir-path">{{ dir }}</span>
-            <button class="btn-remove" :disabled="busy" @click="onRemoveDir(dir)">
+            <button class="mc-btn mc-btn--secondary btn-remove" :disabled="busy" @click="onRemoveDir(dir)">
               {{ t('common.delete') }}
             </button>
           </li>
@@ -156,11 +158,8 @@ async function onRemoveDir(dir: string) {
 
 <style scoped>
 .settings-section { width: 100%; }
-.section-header { display: flex; flex-direction: column; gap: 6px; margin-bottom: 20px; }
-.section-title { margin: 0; font-size: 22px; font-weight: 700; color: var(--mc-text-primary); }
-.section-desc { margin: 0; font-size: 14px; color: var(--mc-text-secondary); }
 
-.settings-card { background: var(--mc-bg-elevated); border: 1px solid var(--mc-border); border-radius: 16px; padding: 18px; box-shadow: 0 8px 24px rgba(124,63,30,0.04); width: 100%; }
+.settings-card { padding: 18px; width: 100%; }
 .settings-card + .settings-card { margin-top: 16px; }
 .setting-item { display: flex; justify-content: space-between; gap: 20px; padding: 16px 0; border-bottom: 1px solid var(--mc-border-light); }
 .setting-item:last-child { border-bottom: none; }
@@ -174,18 +173,14 @@ async function onRemoveDir(dir: string) {
 .status-chip.ok { background: var(--mc-accent-soft); color: var(--mc-accent); }
 
 .dirs-card .dirs-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; padding-bottom: 14px; }
+.dirs-header .mc-btn { white-space: nowrap; }
 .empty-note { padding: 14px 4px; font-size: 13px; color: var(--mc-text-secondary); line-height: 1.6; }
 
 .dir-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.dir-row { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border: 1px solid var(--mc-border-light); border-radius: 12px; background: var(--mc-bg-sunken); }
+.dir-row { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border: 1px solid var(--mc-border-light); border-radius: var(--mc-radius-lg); background: var(--mc-bg-sunken); }
 .dir-icon { display: inline-flex; color: var(--mc-accent); flex-shrink: 0; }
 .dir-path { flex: 1; font-family: var(--mc-font-mono); font-size: 13px; color: var(--mc-text-primary); word-break: break-all; }
 
-.btn-primary { border: none; border-radius: 10px; padding: 9px 16px; font-size: 14px; cursor: pointer; transition: all 0.15s; background: var(--mc-primary); color: white; white-space: nowrap; }
-.btn-primary:hover { background: var(--mc-primary-hover); }
-.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
-
-.btn-remove { border: 1px solid var(--mc-border); border-radius: 8px; padding: 5px 12px; font-size: 13px; cursor: pointer; transition: all 0.15s; background: var(--mc-bg-elevated); color: var(--mc-danger); flex-shrink: 0; }
-.btn-remove:hover { border-color: var(--mc-danger); background: var(--mc-danger); color: white; }
-.btn-remove:disabled { opacity: 0.5; cursor: not-allowed; }
+.dir-row .btn-remove { flex-shrink: 0; color: var(--mc-danger); }
+.dir-row .btn-remove:hover:not(:disabled) { border-color: var(--mc-danger); color: var(--mc-danger); }
 </style>

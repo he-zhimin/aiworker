@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import com.aiworker.exception.aiworkerException;
+import com.aiworker.config.StorageLocations;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -29,17 +30,14 @@ public class AvatarStorageService {
     /** 头像单文件上限：5 MB。 */
     private static final long MAX_BYTES = 5L * 1024 * 1024;
 
-    private static final Path AGENT_ROOT = Path.of("data", "agent-avatars");
-    private static final Path USER_ROOT = Path.of("data", "user-avatars");
-
     /** 保存员工头像。 */
     public String storeAgentAvatar(MultipartFile file) throws IOException {
-        return store(file, AGENT_ROOT, "/agent-avatars/");
+        return store(file, StorageLocations.resolve("agent-avatars"), "/agent-avatars/");
     }
 
     /** 保存当前登录账号的头像。 */
     public String storeUserAvatar(MultipartFile file) throws IOException {
-        return store(file, USER_ROOT, "/user-avatars/");
+        return store(file, StorageLocations.resolve("user-avatars"), "/user-avatars/");
     }
 
     private String store(MultipartFile file, Path root, String urlPrefix) throws IOException {

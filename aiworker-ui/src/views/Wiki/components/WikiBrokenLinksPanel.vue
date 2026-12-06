@@ -76,7 +76,7 @@ async function onOpenPage(slug: string) {
 .lint-panel-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.32);
+  background: var(--wiki-broken-links-panel-lint-panel-backdrop-bg);
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -92,7 +92,7 @@ async function onOpenPage(slug: string) {
   max-height: 80vh;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 16px 48px var(--wiki-broken-links-panel-lint-panel-shadow);
 }
 .lint-panel-header {
   display: flex;
@@ -118,7 +118,7 @@ async function onOpenPage(slug: string) {
   color: var(--mc-text-secondary);
   font-size: 14px;
 }
-.lint-panel-empty--clean { color: var(--el-color-success-dark-2, #529b2e); }
+.lint-panel-empty--clean { color: var(--el-color-success-dark-2); }
 
 .lint-panel-body { overflow-y: auto; padding: 12px 18px 18px; }
 .lint-stats { font-size: 13px; color: var(--mc-text-secondary); margin-bottom: 10px; }
@@ -159,9 +159,9 @@ async function onOpenPage(slug: string) {
 .lint-ref-tag code {
   display: inline-block;
   padding: 2px 8px;
-  background: var(--el-color-warning-light-9, #fdf6ec);
-  color: var(--el-color-warning-dark-2, #b88230);
-  border: 1px solid var(--el-color-warning-light-5, #f0c78a);
+  background: var(--el-color-warning-light-9);
+  color: var(--el-color-warning-dark-2);
+  border: 1px solid var(--el-color-warning-light-5);
   border-radius: 6px;
   font-size: 12px;
 }

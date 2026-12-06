@@ -41,6 +41,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { demoAuditEvents, type AuditEvent as Event } from '@/mock/enterprise'
 
 const { t } = useI18n()
 type ScopeKey = 'all' | 'contract' | 'account' | 'tool'
@@ -53,37 +54,7 @@ const scopeFilters = computed<{ key: ScopeKey; label: string }[]>(() => [
   { key: 'tool', label: t('enterprise.audit.scopeTool') },
 ])
 
-interface Event { id: string; time: string; date: string; kind: 'review' | 'approve' | 'reject' | 'tool' | 'access' | 'modify' | 'agent'; actor: string; system?: string; summary: string; evidence?: string }
-
-const events: Event[] = [
-  { id: '1', time: '11:24', date: '今天', kind: 'approve', actor: '法务总监 张律师', system: 'Acme MSA 续约',
-    summary: '批准 Acme Corp MSA v3.2 续约（赔偿条款已修正为 12 个月服务费上限）',
-    evidence: '关联运行：run #4 · 合同审查 case#msa-acme-2026q2 · 偏离 playbook 项已全部解决' },
-  { id: '2', time: '11:18', date: '今天', kind: 'modify', actor: '李法务', system: 'Acme MSA 续约',
-    summary: '修改第 8.2 条赔偿条款，采纳 AI 建议（阶梯式上限）',
-    evidence: 'AI 建议引用：Zerto MSA 2025 案例 · Playbook v3.1 第 4.2 节' },
-  { id: '3', time: '10:42', date: '今天', kind: 'review', actor: 'AI 法务审查员', system: 'Acme MSA 续约',
-    summary: '完成条款级审查（3 条偏离，1 高 / 1 中 / 1 低）',
-    evidence: '模型：Claude Sonnet 4.6 · 输入：Acme MSA v3.2.pdf 14 页 · 耗时 47s · token 12,830 / 3,210' },
-  { id: '4', time: '10:30', date: '今天', kind: 'tool', actor: '销售情报员 Agent', system: 'Acme Corp 账户',
-    summary: '调用 web_search 抓取 Acme 季报，提取上云战略关键句',
-    evidence: '工具守卫批准 #T-2026-114 · 数据驻留：中国大陆' },
-  { id: '5', time: '09:15', date: '今天', kind: 'agent', actor: '法务审查员 Agent', system: 'Vendor A NDA',
-    summary: '识别 NDA 第 5.1 条非常规竞业条款（5 年），自动发起改写沟通邮件草稿',
-    evidence: 'Playbook 规则：NDA 禁止竞业条款 · 1 次工具调用：draft_email_template' },
-  { id: '6', time: '08:30', date: '今天', kind: 'review', actor: 'AI 法务审查员', system: 'Vendor A NDA',
-    summary: '完成审查（1 条高风险）',
-    evidence: '模型：Claude Sonnet 4.6 · 输入：vendor-a-nda-v1.pdf 4 页 · 耗时 18s' },
-  { id: '7', time: '16:00', date: '昨天', kind: 'review', actor: 'AI 合同对比员', system: 'Q2 供应商对比',
-    summary: '生成 5 家供应商横向对比报告，识别 3 处显著条款差异',
-    evidence: '输入：5 份合同 · 输出 page#vendor-comparison-q2 · 耗时 2m 14s' },
-  { id: '8', time: '15:42', date: '昨天', kind: 'access', actor: '周明', system: 'BlueWave 客户库',
-    summary: '请求 BlueWave 客户库读取权限',
-    evidence: '审批单：access #A-2026-0419 · 主管已批准' },
-  { id: '9', time: '14:20', date: '昨天', kind: 'reject', actor: '王法务', system: 'FinChen NDA v0.9',
-    summary: '驳回 FinChen NDA v0.9，要求重新修订仲裁地条款',
-    evidence: 'AI 已审：3 条偏离 · 驳回理由：仲裁地不能为对方注册地' },
-]
+const events: Event[] = demoAuditEvents
 
 const filteredEvents = computed(() => {
   switch (scope.value) {
@@ -125,7 +96,8 @@ function kindLabel(k: Event['kind']): string { return t(`enterprise.audit.kind.$
   border-radius: 999px;
   cursor: pointer;
 }
-.chip.active { background: var(--mc-primary-bg); color: var(--mc-primary-hover); border-color: var(--mc-primary); }
+.chip:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
+.chip.active { background: var(--mc-primary-bg); color: var(--mc-primary); border-color: var(--mc-primary); }
 
 /* === audit trail === */
 .audit-trail { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
@@ -163,10 +135,10 @@ function kindLabel(k: Event['kind']): string { return t(`enterprise.audit.kind.$
   z-index: 1;
 }
 .marker-review { background: var(--mc-text-secondary); }
-.marker-approve { background: #15803d; }
-.marker-reject { background: #b91c1c; }
-.marker-tool { background: #f59e0b; }
-.marker-access { background: #1e40af; }
+.marker-approve { background: var(--audit-marker-approve-bg); }
+.marker-reject { background: var(--audit-marker-reject-bg); }
+.marker-tool { background: var(--audit-marker-tool-bg); }
+.marker-access { background: var(--audit-marker-access-bg); }
 .marker-modify { background: var(--mc-primary); }
 .marker-agent { background: var(--mc-accent); }
 
@@ -181,11 +153,11 @@ function kindLabel(k: Event['kind']): string { return t(`enterprise.audit.kind.$
   letter-spacing: 0.05em;
 }
 .kind-review { background: var(--mc-bg-sunken); color: var(--mc-text-secondary); }
-.kind-approve { background: #dcfce7; color: #15803d; }
-.kind-reject { background: #fee2e2; color: #b91c1c; }
-.kind-tool { background: #fef3c7; color: #b45309; }
-.kind-access { background: #dbeafe; color: #1e40af; }
-.kind-modify { background: var(--mc-primary-bg); color: var(--mc-primary-hover); }
+.kind-approve { background: var(--audit-kind-approve-bg); color: var(--audit-kind-approve-text); }
+.kind-reject { background: var(--audit-kind-reject-bg); color: var(--audit-kind-reject-text); }
+.kind-tool { background: var(--audit-kind-tool-bg); color: var(--audit-kind-tool-text); }
+.kind-access { background: var(--audit-kind-access-bg); color: var(--audit-kind-access-text); }
+.kind-modify { background: var(--mc-primary-bg); color: var(--mc-primary); }
 .kind-agent { background: var(--mc-accent-soft); color: var(--mc-accent); }
 
 .event-actor { font-size: 13px; font-weight: 600; color: var(--mc-text-primary); }

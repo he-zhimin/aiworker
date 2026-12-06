@@ -56,6 +56,10 @@ class FeishuStreamingCardManagerTest {
         final AtomicReference<String> nextMessageId = new AtomicReference<>("msg_abc");
         final AtomicInteger contentFailuresRemaining = new AtomicInteger();
         final AtomicInteger closeFailuresRemaining = new AtomicInteger();
+        final AtomicInteger sleepCalls = new AtomicInteger();
+        final AtomicInteger normalSendCalls = new AtomicInteger();
+        final AtomicReference<String> quotedMessageId = new AtomicReference<>();
+        volatile boolean failReply;
 
         RecordingManager(FeishuClientFactory factory, ObjectMapper objectMapper) {
             super(factory, objectMapper);
@@ -67,7 +71,14 @@ class FeishuStreamingCardManagerTest {
 
         @Override protected String sdkSendInteractiveMessage(Client client, String receiveIdType,
                                                               String receiveId, String cardId) {
+            normalSendCalls.incrementAndGet();
             return nextMessageId.get();
+        }
+
+        @Override protected String sdkReplyInteractiveMessage(Client client, String cardId,
+                                                                String replyToMessageId) {
+            quotedMessageId.set(replyToMessageId);
+            return failReply ? null : nextMessageId.get();
         }
 
         @Override protected void sdkPushElementContent(Client client, String cardId, String elementId,
@@ -87,7 +98,15 @@ class FeishuStreamingCardManagerTest {
         }
 
         @Override protected void sleepMillis(long millis) {
+            sleepCalls.incrementAndGet();
             fakeNowMs.addAndGet(millis);
+        }
+
+        /** 延迟刷新在测试里同步执行，并推进假时钟。 */
+        @Override protected java.util.concurrent.ScheduledFuture<?> scheduleDelayed(Runnable task, long delayMs) {
+            fakeNowMs.addAndGet(delayMs);
+            task.run();
+            return null;
         }
     }
 
@@ -102,6 +121,11 @@ class FeishuStreamingCardManagerTest {
         manager = new RecordingManager(factory, new ObjectMapper());
     }
 
+    @org.junit.jupiter.api.AfterEach
+    void tearDown() {
+        manager.shutdown();
+    }
+
     @Test
     @DisplayName("createAndDeliver registers a session keyed by UUID")
     void createAndDeliverRegistersSession() {
@@ -109,6 +133,28 @@ class FeishuStreamingCardManagerTest {
         assertNotNull(key);
         assertEquals(1, manager.activeSessionCount());
         assertNotNull(manager.sessionFor(key));
+    }
+
+    @Test
+    @DisplayName("createAndDeliver uses a quoted reply when a quote target is supplied")
+    void createAndDeliverUsesQuotedReply() {
+        String key = manager.createAndDeliver(7L, "chat_id", "oc_chat", null, "om_quote");
+
+        assertNotNull(key);
+        assertEquals("om_quote", manager.quotedMessageId.get());
+        assertEquals(0, manager.normalSendCalls.get());
+    }
+
+    @Test
+    @DisplayName("createAndDeliver falls back to normal delivery when the quote reply fails")
+    void createAndDeliverFallsBackWhenReplyFails() {
+        manager.failReply = true;
+
+        String key = manager.createAndDeliver(7L, "chat_id", "oc_chat", null, "om_quote");
+
+        assertNotNull(key);
+        assertEquals(1, manager.activeSessionCount());
+        assertEquals(1, manager.normalSendCalls.get());
     }
 
     @Test
@@ -308,6 +354,57 @@ class FeishuStreamingCardManagerTest {
         List<Map<String, Object>> elements = (List<Map<String, Object>>) body.get("elements");
         assertEquals(FeishuStreamingCardManager.STREAM_ELEMENT_ID, elements.get(0).get("element_id"));
         assertEquals("markdown", elements.get(0).get("tag"));
+    }
+
+    @Test
+    @DisplayName("identical snapshot is merged away instead of hitting CardKit again")
+    void identicalSnapshotIsNotPushedTwice() {
+        manager.fakeNowMs.set(0L);
+        String key = manager.createAndDeliver(7L, "open_id", "ou_abc", null);
+
+        manager.appendContent(key, "a", true);
+        int before = manager.contentCalls.size();
+
+        manager.fakeNowMs.set(900L);
+        manager.appendContent(key, "", true);
+        manager.updateContent(key, "a", true);
+
+        assertEquals(before, manager.contentCalls.size(),
+                "内容未变化的更新必须被合并，不能占用平台配额");
+    }
+
+    @Test
+    @DisplayName("a large delta flushes inside the 500ms window")
+    void largeDeltaFlushesBeforeThrottleWindowEnds() {
+        manager.fakeNowMs.set(0L);
+        String key = manager.createAndDeliver(7L, "open_id", "ou_abc", null);
+
+        manager.appendContent(key, "a", false);
+        assertEquals(1, manager.contentCalls.size());
+
+        manager.fakeNowMs.set(100L);
+        manager.appendContent(key, "x".repeat(150), false);
+
+        assertEquals(2, manager.contentCalls.size(),
+                "累计新增超过阈值时即使窗口未到也应刷新");
+    }
+
+    @Test
+    @DisplayName("forced flush inside the platform interval is deferred without sleeping the caller")
+    void forcedFlushInsidePlatformIntervalDoesNotSleep() {
+        manager.fakeNowMs.set(0L);
+        String key = manager.createAndDeliver(7L, "open_id", "ou_abc", null);
+
+        manager.appendContent(key, "a", true);
+        assertEquals(1, manager.contentCalls.size());
+        manager.sleepCalls.set(0);
+
+        manager.fakeNowMs.set(50L);
+        manager.appendContent(key, "b", true);
+
+        assertEquals(2, manager.contentCalls.size(), "延后任务应仍完成推送");
+        assertEquals(0, manager.sleepCalls.get(),
+                "消费线程不应再为平台最小间隔阻塞等待");
     }
 
     @Test

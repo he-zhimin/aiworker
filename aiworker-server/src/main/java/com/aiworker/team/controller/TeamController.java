@@ -26,6 +26,7 @@ import com.aiworker.team.service.TeamEventChannel;
 import com.aiworker.team.service.TeamService;
 import com.aiworker.team.service.TeamTaskService;
 import com.aiworker.workspace.core.annotation.RequireWorkspaceRole;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 import java.security.Principal;
 import java.util.List;
@@ -374,11 +375,11 @@ public class TeamController {
                 try {
                     return Long.parseLong(header.trim());
                 } catch (NumberFormatException ignored) {
-                    // Keep the same defaulting semantics as WorkspaceAccessInterceptor.
+                    // Unparseable header: fall through to the configured default workspace.
                 }
             }
         }
-        return 1L;
+        return WorkspaceDefaults.id();
     }
 
     private TeamVO toVO(AgentTeamEntity team) {

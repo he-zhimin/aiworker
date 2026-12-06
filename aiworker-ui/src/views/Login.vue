@@ -18,12 +18,12 @@
         <!-- Middle: Hero copy -->
         <div class="lp-brand__hero">
           <h1 class="lp-brand__title">
-            智能办公<br />
-            <span class="lp-brand__accent">AI 员工助手平台</span>
+            {{ t('login.brandTitle1') }}<br />
+            <span class="lp-brand__accent">{{ t('login.brandTitle2') }}</span>
           </h1>
           <p class="lp-brand__desc">
-            连接 AI 能力，赋能团队每一个工作场景。<br />
-            从知识管理到流程自动化，一站式智能协作平台。
+            {{ t('login.brandDesc1') }}<br />
+            {{ t('login.brandDesc2') }}
           </p>
         </div>
 
@@ -31,19 +31,19 @@
         <ul class="lp-brand__chips">
           <li class="lp-brand__chip">
             <span class="lp-brand__chip-dot"></span>
-            多智能体调度
+            {{ t('login.chipAgents') }}
           </li>
           <li class="lp-brand__chip">
             <span class="lp-brand__chip-dot"></span>
-            Wiki 知识库
+            {{ t('login.chipWiki') }}
           </li>
           <li class="lp-brand__chip">
             <span class="lp-brand__chip-dot"></span>
-            多渠道接入
+            {{ t('login.chipChannels') }}
           </li>
           <li class="lp-brand__chip">
             <span class="lp-brand__chip-dot"></span>
-            技能市场
+            {{ t('login.chipSkills') }}
           </li>
         </ul>
       </div>
@@ -61,7 +61,7 @@
         <!-- Card header -->
         <div class="lp-card__header">
           <img class="lp-card__wordmark-img" src="/logo/aiworker_wordmark_black.png" alt="AIWorker" />
-          <p class="lp-card__subtitle">欢迎登录，请使用您的账号</p>
+          <p class="lp-card__subtitle">{{ t('login.cardWelcome') }}</p>
         </div>
 
         <!-- Form -->
@@ -105,7 +105,7 @@
                 autocomplete="current-password"
                 required
               />
-              <button type="button" class="lp-field__peek" @click="showPassword = !showPassword" :aria-label="showPassword ? '隐藏密码' : '显示密码'">
+              <button type="button" class="lp-field__peek" @click="showPassword = !showPassword" :aria-label="showPassword ? t('login.hidePassword') : t('login.showPassword')">
                 <svg v-if="!showPassword" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
                   <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
                   <circle cx="12" cy="12" r="3"/>
@@ -125,9 +125,9 @@
           <div class="lp-card__meta">
             <label class="lp-check">
               <input type="checkbox" class="lp-check__box" />
-              <span class="lp-check__label">记住我</span>
+              <span class="lp-check__label">{{ t('login.rememberMe') }}</span>
             </label>
-            <a href="#" class="lp-card__forgot">忘记密码？</a>
+            <a href="#" class="lp-card__forgot">{{ t('login.forgotPassword') }}</a>
           </div>
 
           <!-- Submit -->
@@ -139,38 +139,38 @@
 
         <!-- Divider -->
         <div class="lp-card__divider">
-          <span>其他方式登录</span>
+          <span>{{ t('login.otherWays') }}</span>
         </div>
 
         <!-- SSO -->
         <template v-if="ssoProviders.length > 0">
           <div class="lp-card__sso">
             <button v-for="p in ssoProviders" :key="p.id" type="button" class="lp-sso-btn" :disabled="loading" @click="handleSsoLogin(p.id)">
-              {{ p.displayName }} 登录
+              {{ t('login.ssoLogin', { provider: p.displayName }) }}
             </button>
           </div>
         </template>
 
         <!-- SSO bind dialog -->
         <div v-if="bindDialog.visible" class="lp-bind">
-          <h3 class="lp-bind__title">首次使用 {{ bindDialog.provider }} 登录</h3>
-          <p class="lp-bind__desc">请绑定你的 aiworker 账号</p>
+          <h3 class="lp-bind__title">{{ t('login.bindTitle', { provider: bindDialog.provider }) }}</h3>
+          <p class="lp-bind__desc">{{ t('login.bindDesc') }}</p>
           <div class="lp-field">
-            <input v-model="bindDialog.username" type="text" class="lp-field__input" placeholder="aiworker 用户名" autocomplete="username" />
+            <input v-model="bindDialog.username" type="text" class="lp-field__input" :placeholder="t('login.bindUsername')" autocomplete="username" />
           </div>
           <div class="lp-field">
-            <input v-model="bindDialog.password" type="password" class="lp-field__input" placeholder="aiworker 密码" autocomplete="current-password" />
+            <input v-model="bindDialog.password" type="password" class="lp-field__input" :placeholder="t('login.bindPassword')" autocomplete="current-password" />
           </div>
           <div v-if="bindDialog.error" class="lp-card__error">{{ bindDialog.error }}</div>
           <div class="lp-bind__actions">
-            <button class="lp-card__submit lp-card__submit--sm" :disabled="loading" @click="handleBind">绑定</button>
-            <button type="button" class="lp-bind__cancel" @click="cancelBind">取消</button>
+            <button class="lp-card__submit lp-card__submit--sm" :disabled="loading" @click="handleBind">{{ t('login.bindSubmit') }}</button>
+            <button type="button" class="lp-bind__cancel" @click="cancelBind">{{ t('login.cancel') }}</button>
           </div>
         </div>
 
         <!-- Default credentials hint -->
         <p v-if="defaultCredentials" class="lp-card__hint">
-          默认账号：<code>{{ defaultCredentials.username }}</code> / <code>{{ defaultCredentials.password }}</code>
+          {{ t('login.hint', { username: defaultCredentials.username, password: defaultCredentials.password }) }}
         </p>
       </div>
     </main>
@@ -178,6 +178,7 @@
 </template>
 
 <script setup lang="ts">
+import { STORAGE_KEYS } from '@/utils/storageKeys'
 import { reactive, ref, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -228,12 +229,18 @@ async function applyLogin(data: {
   nickname?: string
   avatar?: string
 }) {
-  localStorage.setItem('token', data.token)
-  localStorage.setItem('userId', String(data.id || '1'))
-  localStorage.setItem('username', data.username)
-  localStorage.setItem('nickname', data.nickname || '')
-  localStorage.setItem('role', data.role || 'user')
-  localStorage.setItem('avatar', data.avatar || '')
+  localStorage.setItem(STORAGE_KEYS.token, data.token)
+  if (data.id !== undefined && data.id !== null && String(data.id).trim() !== '') {
+    localStorage.setItem(STORAGE_KEYS.userId, String(data.id))
+  } else {
+    // Never invent an id: a missing id means the login payload is incomplete,
+    // and stamping '1' would silently attribute later writes to user #1.
+    localStorage.removeItem(STORAGE_KEYS.userId)
+  }
+  localStorage.setItem(STORAGE_KEYS.username, data.username)
+  localStorage.setItem(STORAGE_KEYS.nickname, data.nickname || '')
+  localStorage.setItem(STORAGE_KEYS.role, data.role || 'user')
+  localStorage.setItem(STORAGE_KEYS.avatar, data.avatar || '')
   systemSettingsStore.load()
   try { await workspaceStore.fetchWorkspaces() } catch { /* ok */ }
   const target = workspaceStore.can('view:dashboard') ? '/dashboard' : '/chat'
@@ -259,7 +266,7 @@ async function handleSsoLogin(providerId: string) {
     const data = res.data || res
     if (data.authorizeUrl) window.location.href = data.authorizeUrl
   } catch (e: any) {
-    errorMsg.value = typeof e === 'string' ? e : 'SSO 授权失败'
+    errorMsg.value = typeof e === 'string' ? e : t('login.ssoAuthFailed')
     loading.value = false
   }
 }
@@ -279,7 +286,7 @@ async function handleSsoCallback(provider: string, code: string, state: string) 
     await applyLogin(data.loginResponse)
     router.replace({ path: '/login' })
   } catch (e: any) {
-    errorMsg.value = typeof e === 'string' ? e : 'SSO 登录失败'
+    errorMsg.value = typeof e === 'string' ? e : t('login.ssoLoginFailed')
   } finally { loading.value = false }
 }
 async function handleBind() {
@@ -292,7 +299,7 @@ async function handleBind() {
     bindDialog.visible = false
     await applyLogin(data)
   } catch (e: any) {
-    bindDialog.error = typeof e === 'string' ? e : '绑定失败，请检查用户名和密码'
+    bindDialog.error = typeof e === 'string' ? e : t('login.bindFailed')
   } finally { loading.value = false }
 }
 function cancelBind() {
@@ -321,7 +328,7 @@ function cancelBind() {
   display: none;
   width: 62%;
   flex-shrink: 0;
-  background: #1e40af;
+  background: var(--login-lp-brand-bg);
   position: relative;
   overflow: hidden;
 }
@@ -336,7 +343,7 @@ function cancelBind() {
 .lp-brand__ring {
   position: absolute;
   border-radius: 50%;
-  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  border: 1.5px solid var(--login-lp-brand-ring-border);
 }
 .lp-brand__ring--1 {
   width: 520px; height: 520px;
@@ -379,9 +386,9 @@ function cancelBind() {
   width: 48px;
   height: 48px;
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.15);
+  background: var(--login-lp-brand-logo-bg);
   backdrop-filter: blur(6px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--login-lp-brand-logo-border);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -396,12 +403,12 @@ function cancelBind() {
 .lp-brand__wordmark {
   font-size: 22px;
   font-weight: 600;
-  color: #ffffff;
+  color: var(--login-lp-brand-wordmark-text);
   letter-spacing: 0.01em;
   line-height: 1;
 }
 .lp-brand__accent {
-  color: #93c5fd;
+  color: var(--login-lp-brand-accent-text);
 }
 .lp-mobile-logo__img {
   height: 30px;
@@ -413,7 +420,7 @@ function cancelBind() {
 .lp-brand__title {
   font-size: 40px;
   font-weight: 800;
-  color: #ffffff;
+  color: var(--login-lp-brand-title-text);
   letter-spacing: -0.04em;
   line-height: 1.15;
   margin: 0 0 16px;
@@ -422,7 +429,7 @@ function cancelBind() {
 .lp-brand__desc {
   font-size: 15px;
   font-weight: 400;
-  color: rgba(255, 255, 255, 0.6);
+  color: var(--login-lp-brand-desc-text);
   line-height: 1.7;
   margin: 0 0 36px;
   max-width: 480px;
@@ -443,9 +450,9 @@ function cancelBind() {
   gap: 7px;
   font-size: 13px;
   font-weight: 500;
-  color: rgba(255, 255, 255, 0.75);
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--login-lp-brand-chip-text);
+  background: var(--login-lp-brand-chip-bg);
+  border: 1px solid var(--login-lp-brand-chip-border);
   border-radius: 100px;
   padding: 6px 15px;
   line-height: 1.4;
@@ -454,7 +461,7 @@ function cancelBind() {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #93c5fd;
+  background: var(--login-lp-brand-chip-dot-bg);
   flex-shrink: 0;
 }
 
@@ -594,7 +601,7 @@ function cancelBind() {
 }
 .lp-field__input:focus {
   border-color: var(--mc-primary);
-  box-shadow: 0 0 0 3px rgba(51, 112, 255, 0.12);
+  box-shadow: 0 0 0 3px var(--login-lp-field-input-focus-shadow);
 }
 .lp-field__input--peek {
   padding-right: 42px;
@@ -678,7 +685,7 @@ function cancelBind() {
   align-items: center;
   justify-content: center;
   background: var(--mc-primary);
-  color: #fff;
+  color: var(--login-lp-card-submit-text);
   border: none;
   border-radius: 8px;
   font-size: 14px;
@@ -710,8 +717,8 @@ function cancelBind() {
 .lp-spinner {
   width: 16px;
   height: 16px;
-  border: 2px solid rgba(255, 255, 255, 0.3);
-  border-top-color: #fff;
+  border: 2px solid var(--login-lp-spinner-border);
+  border-top-color: var(--login-lp-spinner-border-2);
   border-radius: 50%;
   animation: lp-spin 0.7s linear infinite;
 }
@@ -839,7 +846,7 @@ function cancelBind() {
    只保留品牌面板的深蓝底色 —— 它刻意是固定色（浅色 #1e40af / 深色 #0f1b3d），
    不跟随令牌，否则主题一翻就丢掉「深蓝品牌面板」这个设计意图。 */
 html.dark .lp-brand {
-  background: #0f1b3d;
+  background: var(--login-lp-brand-bg);
 }
 
 

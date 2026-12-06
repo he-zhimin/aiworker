@@ -229,11 +229,11 @@ We'd like to support first-class moving in a future release. If you need this, l
 
 Deleting a workspace:
 
-- Soft-deletes every resource belonging to it — agents, skills, KBs, conversations, memory files, channels
+- Cascade-deletes the workspace's wiki knowledge bases (pages, chunks, raw materials, citations and processing jobs)
 - Removes all member associations
-- Records an audit event
+- Deletes the workspace record
 
-Soft delete means the data isn't physically removed — it's marked `deleted = 1` and hidden from queries. If you delete by mistake, a database admin can restore it by flipping the flag. After the configured retention period, deleted data may be permanently purged by a cleanup job.
+The knowledge-base cascade is permanent — make sure those KBs are no longer needed before deleting.
 
 ---
 

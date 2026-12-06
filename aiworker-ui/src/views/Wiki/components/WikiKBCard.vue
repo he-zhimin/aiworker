@@ -124,7 +124,7 @@ const relative = computed(() => relativeTime(props.kb.updateTime, locale.value.s
 }
 .kb-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.10);
+  box-shadow: 0 8px 24px var(--wiki-kbcard-kb-card-hover-shadow);
   border-color: var(--mc-border);
 }
 .kb-card:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
@@ -171,8 +171,8 @@ const relative = computed(() => relativeTime(props.kb.updateTime, locale.value.s
 
 .kb-card-delete:hover {
   color: var(--mc-danger);
-  border-color: rgba(245, 108, 108, 0.45);
-  background: rgba(245, 108, 108, 0.08);
+  border-color: var(--wiki-kbcard-kb-card-delete-hover-border);
+  background: var(--wiki-kbcard-kb-card-delete-hover-bg);
 }
 .kb-card-delete:focus-visible {
   outline: 2px solid var(--mc-danger);
@@ -267,10 +267,10 @@ const relative = computed(() => relativeTime(props.kb.updateTime, locale.value.s
 .kb-card-warn {
   font-size: 11px;
   color: var(--mc-danger);
-  background: rgba(245, 108, 108, 0.08);
+  background: var(--wiki-kbcard-kb-card-warn-bg);
   padding: 4px 8px;
   border-radius: 6px;
   margin-top: -2px;
 }
-.kb-card--has-warn { border-color: rgba(245, 108, 108, 0.3); }
+.kb-card--has-warn { border-color: var(--wiki-kbcard-kb-card-has-warn-border); }
 </style>

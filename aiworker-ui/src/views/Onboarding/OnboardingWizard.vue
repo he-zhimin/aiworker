@@ -49,17 +49,18 @@
       <div class="onboarding-footer">
         <button
           v-if="step !== 'path'"
-          class="btn-back"
+          class="mc-btn mc-btn--secondary"
           @click="goBack"
         >{{ t('onboarding.back') }}</button>
         <div class="footer-spacer"></div>
-        <button class="btn-skip" @click="onSkip">{{ t('onboarding.skip') }}</button>
+        <button class="mc-btn mc-btn--ghost" @click="onSkip">{{ t('onboarding.skip') }}</button>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { STORAGE_KEYS } from '@/utils/storageKeys'
 import { ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { http, setupApi } from '@/api/index'
@@ -99,12 +100,12 @@ function goBack() {
 }
 
 function onSkip() {
-  localStorage.setItem('mc-onboarding-done', 'true')
+  localStorage.setItem(STORAGE_KEYS.onboardingDone, 'true')
   emit('close')
 }
 
 function onComplete() {
-  localStorage.setItem('mc-onboarding-done', 'true')
+  localStorage.setItem(STORAGE_KEYS.onboardingDone, 'true')
   emit('close')
 }
 </script>
@@ -114,7 +115,7 @@ function onComplete() {
   position: fixed;
   inset: 0;
   z-index: 2000;
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--onboarding-wizard-onboarding-overlay-bg);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -122,14 +123,14 @@ function onComplete() {
 
 .onboarding-card {
   background: var(--mc-bg-elevated);
-  border-radius: 16px;
+  border-radius: var(--mc-radius-lg);
   border: 1px solid var(--mc-border);
   max-width: 600px;
   width: 90%;
   max-height: 90vh;
   overflow-y: auto;
   padding: 32px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--mc-shadow-medium);
 }
 
 .step-indicator {
@@ -201,35 +202,5 @@ function onComplete() {
 
 .footer-spacer {
   flex: 1;
-}
-
-.btn-back {
-  padding: 8px 16px;
-  border: 1px solid var(--mc-border);
-  background: var(--mc-bg);
-  color: var(--mc-text-secondary);
-  border-radius: 8px;
-  font-size: 13px;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.btn-back:hover {
-  border-color: var(--mc-primary);
-  color: var(--mc-primary);
-}
-
-.btn-skip {
-  padding: 8px 16px;
-  border: none;
-  background: none;
-  color: var(--mc-text-tertiary);
-  font-size: 13px;
-  cursor: pointer;
-  transition: color 0.15s ease;
-}
-
-.btn-skip:hover {
-  color: var(--mc-text-secondary);
 }
 </style>

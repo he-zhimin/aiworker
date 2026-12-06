@@ -13,15 +13,13 @@
       <span class="group-hint">{{ t('settings.model.embedding.hint') }}</span>
     </h3>
 
-    <div v-if="loading" class="loading-state">{{ t('settings.model.embedding.loading') }}</div>
+    <McStateView v-if="loading" state="loading" :description="t('settings.model.embedding.loading')" />
 
     <template v-else>
-      <div v-if="models.length === 0" class="empty-state">
-        {{ t('settings.model.embedding.empty') }}
-      </div>
+      <McStateView v-if="models.length === 0" state="empty" :description="t('settings.model.embedding.empty')" />
 
       <div v-else class="embedding-grid">
-        <div v-for="model in models" :key="model.id" class="embedding-card">
+        <div v-for="model in models" :key="model.id" class="embedding-card mc-surface-card">
           <div class="embedding-card-header">
             <div class="embedding-name">
               {{ model.name }}
@@ -51,7 +49,7 @@
 
           <div class="embedding-actions">
             <button
-              class="card-btn test-btn"
+              class="mc-btn mc-btn--secondary embedding-action-btn"
               :disabled="testingId === String(model.id)"
               @click="onTest(model)"
             >
@@ -59,14 +57,14 @@
             </button>
             <button
               v-if="String(model.id) !== defaultModelId"
-              class="card-btn"
+              class="mc-btn mc-btn--secondary embedding-action-btn"
               @click="onSetDefault(model)"
             >
               {{ t('settings.model.embedding.setDefault') }}
             </button>
             <button
               v-if="!model.builtin"
-              class="card-btn danger"
+              class="mc-btn mc-btn--danger embedding-action-btn"
               @click="onDelete(model)"
             >
               {{ t('settings.model.embedding.delete') }}
@@ -112,7 +110,7 @@
           </div>
           <div class="add-actions">
             <button
-              class="btn-primary"
+              class="mc-btn mc-btn--primary"
               :disabled="adding || !form.providerId || !form.modelName"
               @click="onAdd"
             >
@@ -131,6 +129,7 @@ import { useI18n } from 'vue-i18n'
 import { modelApi } from '@/api'
 import { mcToast } from '@/composables/useMcToast'
 import { mcConfirm } from '@/components/common/useConfirm'
+import McStateView from '@/components/common/McStateView.vue'
 
 interface EmbeddingModel {
   id: string | number
@@ -292,13 +291,6 @@ defineExpose({ refresh: loadAll })
   color: var(--mc-text-tertiary);
   margin-left: 4px;
 }
-.loading-state, .empty-state {
-  padding: 32px;
-  text-align: center;
-  color: var(--mc-text-tertiary);
-  background: var(--mc-bg-sunken);
-  border-radius: 8px;
-}
 
 .embedding-grid {
   display: grid;
@@ -307,13 +299,12 @@ defineExpose({ refresh: loadAll })
 }
 .embedding-card {
   padding: 16px;
-  background: var(--mc-bg-surface);
-  border: 1px solid var(--mc-border);
-  border-radius: 8px;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
+/* 非交互静态卡，不跟随 hover 抬升。 */
+.embedding-card:hover { box-shadow: var(--mc-shadow-soft); }
 .embedding-card-header {
   display: flex;
   justify-content: space-between;
@@ -332,27 +323,27 @@ defineExpose({ refresh: loadAll })
   padding: 2px 6px;
   background: var(--mc-primary-bg);
   color: var(--mc-primary);
-  border-radius: 4px;
+  border-radius: var(--mc-radius-sm);
   font-weight: 600;
 }
 .builtin-badge {
   font-size: 10px;
   padding: 2px 6px;
-  background: var(--mc-bg-sunken);
+  background: var(--mc-bg-muted);
   color: var(--mc-text-tertiary);
-  border-radius: 4px;
+  border-radius: var(--mc-radius-sm);
   font-weight: 600;
 }
 .provider-badge {
   font-size: 11px;
   padding: 2px 8px;
-  background: var(--mc-bg-sunken);
+  background: var(--mc-bg-muted);
   color: var(--mc-text-secondary);
-  border-radius: 999px;
+  border-radius: var(--mc-radius-full);
 }
 .embedding-model-id {
   font-size: 12px;
-  font-family: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+  font-family: var(--mc-font-mono);
   color: var(--mc-text-tertiary);
 }
 .embedding-desc {
@@ -363,11 +354,11 @@ defineExpose({ refresh: loadAll })
 .test-result {
   font-size: 12px;
   padding: 6px 8px;
-  border-radius: 4px;
+  border-radius: var(--mc-radius-sm);
 }
 .test-result.success {
-  background: rgba(34, 197, 94, 0.1);
-  color: rgb(21, 128, 61);
+  background: var(--mc-success-bg);
+  color: var(--mc-success);
 }
 .test-result.error {
   background: var(--mc-danger-bg);
@@ -377,36 +368,21 @@ defineExpose({ refresh: loadAll })
   display: flex;
   gap: 8px;
   margin-top: 4px;
+  flex-wrap: wrap;
 }
-.card-btn {
+.embedding-action-btn {
   flex: 1;
-  padding: 6px 12px;
+  min-height: 32px;
+  padding: 0 12px;
   font-size: 12px;
-  border-radius: 4px;
-  border: 1px solid var(--mc-border);
-  background: transparent;
-  color: var(--mc-text-primary);
-  cursor: pointer;
-}
-.card-btn:hover:not(:disabled) { background: var(--mc-bg-sunken); }
-.card-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.test-btn {
-  background: var(--mc-primary-bg);
-  color: var(--mc-primary);
-  border-color: var(--mc-primary);
-}
-.card-btn.danger {
-  background: var(--mc-danger-bg);
-  color: var(--mc-danger);
-  border-color: var(--mc-danger);
 }
 
 .embedding-add-box {
   margin-top: 16px;
   padding: 16px;
   border: 1px dashed var(--mc-border);
-  border-radius: 8px;
-  background: var(--mc-bg-sunken);
+  border-radius: var(--mc-radius-lg);
+  background: var(--mc-bg-muted);
 }
 .add-box-title {
   font-size: 14px;
@@ -438,31 +414,22 @@ defineExpose({ refresh: loadAll })
 .form-input {
   width: 100%;
   border: 1px solid var(--mc-border);
-  border-radius: 8px;
+  border-radius: var(--mc-radius-md);
   padding: 9px 12px;
   font-size: 14px;
-  background: var(--mc-bg-surface);
+  background: var(--mc-card-bg);
   color: var(--mc-text-primary);
 }
 .form-input:focus {
-  outline: none;
   border-color: var(--mc-primary);
-  box-shadow: 0 0 0 2px rgba(217, 119, 87, 0.1);
+}
+.form-input:focus-visible {
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 2px;
 }
 .add-actions {
   display: flex;
   justify-content: flex-end;
   margin-top: 12px;
 }
-.btn-primary {
-  border: none;
-  border-radius: 8px;
-  padding: 9px 16px;
-  font-size: 14px;
-  cursor: pointer;
-  background: var(--mc-primary);
-  color: white;
-}
-.btn-primary:hover:not(:disabled) { background: var(--mc-primary-hover); }
-.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
 </style>

@@ -90,7 +90,7 @@ const badgeMode = computed(() => `nav-badge--${mode.value}`)
   height: 18px;
   padding: 0 6px;
   border-radius: 9px;
-  color: #fff;
+  color: var(--nav-badge-nav-badge-count-text);
   background: var(--badge-bg);
 }
 

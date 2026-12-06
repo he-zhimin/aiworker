@@ -14,6 +14,7 @@ import com.aiworker.skill.model.SkillOrigin;
 import com.aiworker.skill.repository.SkillMapper;
 import com.aiworker.skill.workspace.SkillWorkspaceManager;
 import com.aiworker.system.service.SystemSettingService;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -127,7 +128,7 @@ public class SkillCuratorJob {
      * the scheduler lock — for the admin "preview now" action.
      */
     public SkillCuratorReport dryRunNow() {
-        return dryRunNow(1L);
+        return dryRunNow(WorkspaceDefaults.id());
     }
 
     public SkillCuratorReport dryRunNow(Long workspaceId) {
@@ -138,7 +139,7 @@ public class SkillCuratorJob {
 
     /** Flip the activation flag (preview-only ⇄ applying). */
     public void activate(boolean activate) {
-        activate(1L, activate);
+        activate(WorkspaceDefaults.id(), activate);
     }
 
     public void activate(Long workspaceId, boolean activate) {
@@ -147,7 +148,7 @@ public class SkillCuratorJob {
 
     /** Set the runtime pause flag. */
     public void setPaused(boolean paused) {
-        setPaused(1L, paused);
+        setPaused(WorkspaceDefaults.id(), paused);
     }
 
     public void setPaused(Long workspaceId, boolean paused) {
@@ -156,7 +157,7 @@ public class SkillCuratorJob {
 
     /** Set the runtime consolidation flag (overrides the config default). */
     public void setConsolidate(boolean on) {
-        setConsolidate(1L, on);
+        setConsolidate(WorkspaceDefaults.id(), on);
     }
 
     public void setConsolidate(Long workspaceId, boolean on) {
@@ -170,7 +171,7 @@ public class SkillCuratorJob {
 
     /** Aggregated control-panel state for the admin UI. */
     public Map<String, Object> status() {
-        return status(1L);
+        return status(WorkspaceDefaults.id());
     }
 
     public Map<String, Object> status(Long workspaceId) {
@@ -368,11 +369,11 @@ public class SkillCuratorJob {
                 .filter(id -> id != null && id > 0)
                 .distinct()
                 .toList();
-        return ids.isEmpty() ? List.of(1L) : ids;
+        return ids.isEmpty() ? List.of(WorkspaceDefaults.id()) : ids;
     }
 
     private static Long normalizeWorkspaceId(Long workspaceId) {
-        return workspaceId != null && workspaceId > 0 ? workspaceId : 1L;
+        return WorkspaceDefaults.orDefault(workspaceId);
     }
 
     private static String key(String base, Long workspaceId) {

@@ -61,4 +61,34 @@ public sealed interface StepMode {
     ) implements StepMode {
         @Override public String typeName() { return "write_memory"; }
     }
+
+    record Agent() implements StepMode {
+        @Override public String typeName() { return "agent"; }
+    }
+
+    record Team(Long teamId) implements StepMode {
+        @Override public String typeName() { return "team"; }
+    }
+
+    record Script(String command) implements StepMode {
+        @Override public String typeName() { return "script"; }
+    }
+
+    record Approval(
+            String approvalKind,
+            List<String> approverChannels,
+            String approvalMessage,
+            Integer timeoutSecs
+    ) implements StepMode {
+        @Override public String typeName() { return "approval"; }
+    }
+
+    record Sop(String sopCode) implements StepMode {
+        @Override public String typeName() { return "sop"; }
+    }
+
+    /** Remote — hand the command to an outbound runner in the run workspace. */
+    record Remote(String command, Integer timeoutSecs) implements StepMode {
+        @Override public String typeName() { return "remote"; }
+    }
 }

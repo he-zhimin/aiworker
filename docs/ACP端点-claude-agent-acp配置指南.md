@@ -44,7 +44,7 @@ curl -X POST http://localhost:18088/api/v1/acp/endpoints \
     "displayName": "Claude Code (自定义)",
     "description": "换二进制路径的示例",
     "command": "node",
-    "argsJson": "[\"D:/Software Install Package/nvm/nodejs/node_modules/@zed-industries/claude-agent-acp/dist/index.js\"]",
+    "argsJson": "[\"<node-install-dir>/node_modules/@zed-industries/claude-agent-acp/dist/index.js\"]",
     "envJson": "{}",
     "toolParseMode": "call_detail",
     "trusted": true,
@@ -90,10 +90,10 @@ npx -y @zed-industries/claude-agent-acp
 npm ls -g | grep acp
 
 # 3) 看 nodejs 根目录是否存在同名 shim（孤儿就长这样）
-ls "D:\Software Install Package\nvm\nodejs" | grep claude-agent-acp
+ls "<node-install-dir>" | grep claude-agent-acp
 
 # 4) 若有 shim，读出它指向的模块路径，确认目标包是否还在
-type "D:\Software Install Package\nvm\nodejs\claude-agent-acp.cmd"
+type "<node-install-dir>\claude-agent-acp.cmd"
 #   正常应指向 @zed-industries\claude-agent-acp\dist\index.js
 #   若指向 @agentclientprotocol\... 且全局无此包 => 孤儿，删掉
 ```
@@ -101,9 +101,9 @@ type "D:\Software Install Package\nvm\nodejs\claude-agent-acp.cmd"
 **修复**（二选一，都验证过）：
 ```bash
 # 方案 A：删掉孤儿 shim（npm 自动生成的链接，删了安全；任何全局重装都会重建）
-rm "D:\Software Install Package\nvm\nodejs\claude-agent-acp" \
-   "D:\Software Install Package\nvm\nodejs\claude-agent-acp.cmd" \
-   "D:\Software Install Package\nvm\nodejs\claude-agent-acp.ps1"
+rm "<node-install-dir>\claude-agent-acp" \
+   "<node-install-dir>\claude-agent-acp.cmd" \
+   "<node-install-dir>\claude-agent-acp.ps1"
 
 # 方案 B：重装全局包，让 npm 重建正确 shim（顺带把依赖补齐）
 npm install -g @zed-industries/claude-agent-acp
@@ -176,7 +176,7 @@ c.stdout.on('data', d => {
   if (buf.includes('"id":1') && buf.includes('"result"') && !c._sent) {
     c._sent = true;
     c.stdin.write(JSON.stringify({ jsonrpc:'2.0', id:2, method:'session/new',
-      params:{ cwd:'D:/projectFile/myProject/AIWorker', mcpServers:[] } }) + '\n');
+      params:{ cwd:'<workspace-dir>', mcpServers:[] } }) + '\n');
   }
 });
 c.stderr.on('data', d => console.log('STDERR>', d.toString().trim().slice(0, 1200)));
@@ -199,7 +199,7 @@ node acp_verify.js
 | 现象 | 直接原因 | 处理 |
 |---|---|---|
 | `Initialize failed: ACP process exited before responding` | 子进程秒退：多为孤儿 shim / `MODULE_NOT_FOUND` | 走 **第 2.2 节** 排查 shim 并删除/重装 |
-| `Spawn failed: CreateProcess error=2` / `command not found` | `npx` 不在 JVM 的 PATH 里 | `where npx`；把 Node 目录加进 PATH，或 command 改绝对路径（`C:\...\npx.cmd`） |
+| `Spawn failed: CreateProcess error=2` / `command not found` | `npx` 不在 JVM 的 PATH 里 | `where npx`；把 Node 目录加进 PATH，或 command 改绝对路径（`<node-install-dir>\npx.cmd`） |
 | `ACP request timed out after 15000ms` | 冷启动首次超过 15s | 先手动预热（第 2.3 节）再重试；稳定超时则把 `AcpConnectionTester` 的 `INITIALIZE_TIMEOUT_MS` 提到 30s、`SESSION_NEW_TIMEOUT_MS` 提到 20s 后重新打包 |
 | `session/new` 返回 `-32602 Invalid params` | `cwd` 缺失（仅涉及手工调 API 的场景；服务器自带默认值） | 手工调用时显式传 `cwd` 与 `mcpServers:[]` |
 | 上游报 `403 "Request not allowed"` | 钥匙串/`~/.claude` 登录态劫持了密钥 | 走 **第 3.2 节**：`claude logout` 或删 `credentials.json` |

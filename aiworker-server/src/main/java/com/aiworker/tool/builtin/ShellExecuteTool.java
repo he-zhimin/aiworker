@@ -10,6 +10,10 @@ import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Component;
 import com.aiworker.tool.document.GeneratedFileCache;
 import com.aiworker.tool.document.WorkspaceArtifactSurfacer;
+import com.aiworker.sandbox.SandboxExecRequest;
+import com.aiworker.sandbox.SandboxExecResult;
+import com.aiworker.sandbox.SandboxProperties;
+import com.aiworker.sandbox.SandboxService;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -40,11 +44,31 @@ import java.util.function.Predicate;
  */
 @Slf4j
 @Component
-@lombok.RequiredArgsConstructor
 public class ShellExecuteTool {
 
     private final com.aiworker.i18n.I18nService i18n;
     private final GeneratedFileCache generatedFileCache;
+    private final SandboxService sandboxService;
+    private final SandboxProperties sandboxProperties;
+
+    public ShellExecuteTool(com.aiworker.i18n.I18nService i18n, GeneratedFileCache generatedFileCache) {
+        this(i18n, generatedFileCache, (SandboxService) null, new SandboxProperties());
+    }
+
+    public ShellExecuteTool(com.aiworker.i18n.I18nService i18n, GeneratedFileCache generatedFileCache,
+                            SandboxService sandboxService, SandboxProperties sandboxProperties) {
+        this.i18n = i18n;
+        this.generatedFileCache = generatedFileCache;
+        this.sandboxService = sandboxService;
+        this.sandboxProperties = sandboxProperties;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ShellExecuteTool(com.aiworker.i18n.I18nService i18n, GeneratedFileCache generatedFileCache,
+                            org.springframework.beans.factory.ObjectProvider<SandboxService> sandboxServices,
+                            SandboxProperties sandboxProperties) {
+        this(i18n, generatedFileCache, sandboxServices.getIfAvailable(), sandboxProperties);
+    }
 
     private static final int DEFAULT_TIMEOUT_SECONDS = 60;
     private static final int MAX_OUTPUT_BYTES = 10_000;
@@ -73,18 +97,14 @@ public class ShellExecuteTool {
         JSONObject result = new JSONObject();
         result.set("command", command);
 
-        // Enforce the workspace boundary on the command string itself before
-        // the process starts. The pb.directory() set later only constrains
-        // the CWD — absolute paths in the command would still reach anywhere.
-        try {
-            com.aiworker.tool.guard.WorkspacePathGuard.validateShellCommand(command, ctx);
-        } catch (IllegalArgumentException e) {
-            log.warn("[ShellExecute] Sandbox rejected command: {}", e.getMessage());
+        if (sandboxProperties.sandboxRequired() && !sandboxProperties.isEnabled()) {
+            String message = "Sandbox trust mode requires isolated execution but the Docker sandbox is disabled: "
+                    + "tool=execute_shell_command, trustMode=sandbox-only, sandboxEnabled=false";
             result.set("exitCode", -1);
             result.set("stdout", "");
-            result.set("stderr", e.getMessage());
+            result.set("stderr", message);
             result.set("timedOut", false);
-            result.set("error", e.getMessage());
+            result.set("error", message);
             return JSONUtil.toJsonPrettyStr(result);
         }
 
@@ -92,15 +112,56 @@ public class ShellExecuteTool {
         Path stderrFile = null;
 
         try {
+            long runStart = System.currentTimeMillis();
+            if (sandboxProperties.isEnabled()) {
+                if (sandboxService == null) {
+                    throw new IllegalStateException("Sandbox is enabled but Docker sandbox service is unavailable");
+                }
+                Path workingDirectory = com.aiworker.tool.guard.WorkspacePathGuard.getWorkingDirectory(ctx);
+                if (workingDirectory == null || !Files.isDirectory(workingDirectory)
+                        || Files.isSymbolicLink(workingDirectory)) {
+                    throw new IllegalStateException("Sandbox requires an existing non-symlink workspace directory");
+                }
+                workingDirectory = workingDirectory.toRealPath();
+                SandboxExecResult sandboxResult = sandboxService.execute(new SandboxExecRequest(
+                        command, workingDirectory, timeout, sandboxProperties.getMemoryBytes(),
+                        sandboxProperties.getCpuQuota(), sandboxProperties.getPidsLimit()));
+                result.set("exitCode", sandboxResult.exitCode());
+                result.set("stdout", sandboxResult.stdout());
+                result.set("stderr", sandboxResult.stderr());
+                result.set("timedOut", sandboxResult.timedOut());
+                if (sandboxResult.timedOut()) {
+                    result.set("message", i18n.msg("tool.shell.error.timeout", timeout));
+                } else {
+                    List<String> fileLinks = WorkspaceArtifactSurfacer.collect(
+                            generatedFileCache, workingDirectory, runStart, ctx);
+                    if (!fileLinks.isEmpty()) {
+                        result.set("generatedFiles", String.join("\n", fileLinks));
+                    }
+                }
+                return JSONUtil.toJsonPrettyStr(result);
+            }
+
+            // Host execution keeps the existing absolute-path boundary scan.
+            try {
+                com.aiworker.tool.guard.WorkspacePathGuard.validateShellCommand(command, ctx);
+            } catch (IllegalArgumentException e) {
+                log.warn("[ShellExecute] Sandbox rejected command: {}", e.getMessage());
+                result.set("exitCode", -1);
+                result.set("stdout", "");
+                result.set("stderr", e.getMessage());
+                result.set("timedOut", false);
+                result.set("error", e.getMessage());
+                return JSONUtil.toJsonPrettyStr(result);
+            }
+
             // 处理命令中的嵌入换行符（LLM 生成的 JSON 解码后可能包含真实换行）
             // Windows cmd.exe 会在第一个换行处截断命令，Unix sh 也可能误解
             String sanitizedCommand = collapseEmbeddedNewlines(command);
 
             ProcessBuilder pb = buildShellProcess(sanitizedCommand, ctx);
             // 不继承环境变量中的敏感信息
-            pb.environment().keySet().removeIf(key ->
-                    key.contains("KEY") || key.contains("SECRET") || key.contains("TOKEN")
-                            || key.contains("PASSWORD") || key.contains("CREDENTIAL"));
+            com.aiworker.common.security.SecretEnvFilter.stripSensitive(pb.environment());
 
             // 将 stdout/stderr 重定向到临时文件，而非通过管道读取。
             // 这样 waitFor(timeout) 不会被管道阻塞：
@@ -112,7 +173,6 @@ public class ShellExecuteTool {
             pb.redirectOutput(stdoutFile.toFile());
             pb.redirectError(stderrFile.toFile());
 
-            long runStart = System.currentTimeMillis();
             Process process = pb.start();
 
             boolean completed = process.waitFor(timeout, TimeUnit.SECONDS);

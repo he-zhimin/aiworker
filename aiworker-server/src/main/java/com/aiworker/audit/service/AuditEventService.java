@@ -16,6 +16,7 @@ import com.aiworker.audit.model.AuditEventEntity;
 import com.aiworker.audit.repository.AuditEventMapper;
 import com.aiworker.auth.model.UserEntity;
 import com.aiworker.auth.service.AuthService;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 import java.time.LocalDateTime;
 
@@ -180,10 +181,10 @@ public class AuditEventService {
                     try {
                         event.setWorkspaceId(Long.parseLong(wsHeader.trim()));
                     } catch (NumberFormatException ignored) {
-                        event.setWorkspaceId(1L);
+                        event.setWorkspaceId(WorkspaceDefaults.id());
                     }
                 } else {
-                    event.setWorkspaceId(1L);
+                    event.setWorkspaceId(WorkspaceDefaults.id());
                 }
             }
         } catch (Exception ignored) {

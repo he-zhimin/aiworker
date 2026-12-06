@@ -30,6 +30,15 @@ public class StubAgentInvoker implements AgentInvoker {
 
     public void respond(String agentName, String text) { responses.put(agentName, text); }
 
+    /**
+     * Bind an externally supplied agent id (e.g. a real DB row) to a name so
+     * graphs that carry an explicit {@code agentId} can be invoked without
+     * going through {@link #resolveAgentId(long, String)}.
+     */
+    public synchronized void register(String agentName, long agentId) {
+        nameToId.put(agentName, agentId);
+    }
+
     public void respondWithThrow(String agentName, RuntimeException ex) { errors.put(agentName, ex); }
 
     public String lastPromptFor(String agentName) { return lastPrompts.get(agentName); }

@@ -7,10 +7,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.annotation.Transactional;
 import com.aiworker.aiworkerApplication;
 import com.aiworker.agent.AgentService;
 import com.aiworker.agent.binding.service.AgentBindingService;
 import com.aiworker.agent.model.AgentEntity;
+import com.aiworker.domain.config.BusinessDomainProperties;
 import com.aiworker.domain.model.BusinessDomainEntity;
 import com.aiworker.exception.aiworkerException;
 import com.aiworker.wiki.model.WikiKnowledgeBaseEntity;
@@ -19,7 +21,9 @@ import com.aiworker.workspace.core.model.WorkspaceEntity;
 import com.aiworker.workspace.core.service.WorkspaceService;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -35,6 +39,7 @@ import static org.mockito.Mockito.*;
         "spring.ai.dashscope.api-key=test-key",
         "spring.main.web-application-type=none"
 })
+@Transactional
 class BusinessDomainServiceTest {
 
     @Autowired
@@ -55,14 +60,13 @@ class BusinessDomainServiceTest {
     private WorkspaceEntity ws;
     private WikiKnowledgeBaseEntity codeKb;
     private WikiKnowledgeBaseEntity reqKb;
-    private AgentEntity agentStub;
 
     @BeforeEach
     void setUp() {
         ws = new WorkspaceEntity();
         ws.setId(100L);
-        ws.setName("SRM");
-        ws.setSlug("srm");
+        ws.setName("Demo");
+        ws.setSlug("demo");
 
         // mock workspaceService.create → returns ws
         when(workspaceService.create(any(WorkspaceEntity.class), eq(1L))).thenReturn(ws);
@@ -78,10 +82,14 @@ class BusinessDomainServiceTest {
         doNothing().when(wikiKnowledgeBaseService).updateSourceDirectory(anyLong(), anyString());
         doNothing().when(wikiKnowledgeBaseService).updateWatcherEnabled(anyLong(), anyBoolean());
 
-        // mock agentService.createAgent → return stub with IDs 301,302,303,304
-        agentStub = mock(AgentEntity.class);
-        when(agentStub.getId()).thenReturn(301L).thenReturn(302L).thenReturn(303L).thenReturn(304L);
-        when(agentService.createAgent(any(AgentEntity.class))).thenReturn(agentStub);
+        // mock agentService.createAgent → return a stub whose id increments per hire,
+        // so roster-size changes (config-driven) don't need test-side bookkeeping.
+        AtomicLong nextAgentId = new AtomicLong(301L);
+        when(agentService.createAgent(any(AgentEntity.class))).thenAnswer(inv -> {
+            AgentEntity stub = mock(AgentEntity.class);
+            when(stub.getId()).thenReturn(nextAgentId.getAndIncrement());
+            return stub;
+        });
         doNothing().when(agentBindingService).setKbBindings(anyLong(), anyList());
     }
 
@@ -89,7 +97,7 @@ class BusinessDomainServiceTest {
     @DisplayName("provision: idempotent on duplicate slug - throws aiworkerException")
     void provision_duplicateSlug_throws() {
         BusinessDomainEntity existing = new BusinessDomainEntity();
-        existing.setSlug("srm");
+        existing.setSlug("demo");
         // The service uses mapper.selectOne internally; we can't easily mock that from here
         // because BusinessDomainMapper is not a @MockBean (it's used via real JPA). Instead,
         // we test the logic by calling provision twice in the SAME transaction context -
@@ -101,11 +109,11 @@ class BusinessDomainServiceTest {
     @DisplayName("provision: creates domain + workspace + 2 KBs + 4 agents + KB bindings")
     void provision_createsAllArtifacts() {
         // Arrange
-        String name = "SRM";
-        String slug = "srm";
-        String description = "供应商管理域";
-        String codeDir = "D:/repos/srm";
-        String gitRepoUrl = "http://gitlab/srm/srm-project.git";
+        String name = "Demo";
+        String slug = "demo";
+        String description = "示例业务域";
+        String codeDir = "/tmp/repos/demo";
+        String gitRepoUrl = "http://git.example.com/demo/demo.git";
         String baseBranch = "main";
         int concurrency = 1;
         BigDecimal unitPrice = new BigDecimal("10.00");
@@ -132,8 +140,9 @@ class BusinessDomainServiceTest {
         assertNotNull(domain.getUpdateTime());
 
         // workspaceService.create called once
-        verify(workspaceService, times(1)).create(any(WorkspaceEntity.class), eq(creatorUserId));
-        WorkspaceEntity createdWs = workspaceService.create(any(WorkspaceEntity.class), eq(creatorUserId));
+        org.mockito.ArgumentCaptor<WorkspaceEntity> wsCaptor = org.mockito.ArgumentCaptor.forClass(WorkspaceEntity.class);
+        verify(workspaceService, times(1)).create(wsCaptor.capture(), eq(creatorUserId));
+        WorkspaceEntity createdWs = wsCaptor.getValue();
         assertEquals(name, createdWs.getName());
         assertEquals(slug, createdWs.getSlug());
         assertEquals(codeDir, createdWs.getBasePath());
@@ -159,13 +168,71 @@ class BusinessDomainServiceTest {
     @DisplayName("provision: idempotent - second call with same slug throws")
     void provision_secondCallSameSlug_throws() {
         // First call
-        service.provision("SRM", "srm", "desc", "", "", "main", 1, BigDecimal.TEN, 1L);
+        service.provision("Demo", "demo", "desc", "", "", "main", 1, BigDecimal.TEN, 1L);
 
         // Second call with same slug - should throw because unique index on slug
         assertThrows(aiworkerException.class, () ->
-                service.provision("SRM", "srm", "desc", "", "", "main", 1, BigDecimal.TEN, 1L),
+                service.provision("Demo", "demo", "desc", "", "", "main", 1, BigDecimal.TEN, 1L),
                 "expected aiworkerException for duplicate slug"
         );
+    }
+
+    @Test
+    @DisplayName("provision: request-level roster overrides config and can add new employees")
+    void provision_customRoster_createsRequestedAgents() {
+        List<BusinessDomainProperties.AgentRole> roster = new ArrayList<>();
+        roster.add(new BusinessDomainProperties.AgentRole("需求梳理员工", "plan_execute"));
+        roster.add(new BusinessDomainProperties.AgentRole("AI编码员工", "react"));
+        roster.add(new BusinessDomainProperties.AgentRole("测试员工", "react"));
+        roster.add(new BusinessDomainProperties.AgentRole("部署员工", null)); // blank → react
+
+        service.provision("Beta", "beta", "另一示例域", "", "", "main",
+                1, BigDecimal.TEN, 1L, roster);
+
+        verify(agentService, times(4)).createAgent(any(AgentEntity.class));
+        verify(agentBindingService, times(4)).setKbBindings(anyLong(), eq(List.of(200L, 201L)));
+
+        org.mockito.ArgumentCaptor<AgentEntity> captor = org.mockito.ArgumentCaptor.forClass(AgentEntity.class);
+        verify(agentService, times(4)).createAgent(captor.capture());
+        List<AgentEntity> created = new ArrayList<>(captor.getAllValues());
+        List<String> names = created.stream().map(AgentEntity::getName).toList();
+        assertTrue(names.contains("Beta-测试员工"), "names=" + names);
+        assertTrue(names.contains("Beta-部署员工"), "names=" + names);
+        created.stream()
+                .filter(a -> "Beta-测试员工".equals(a.getName()))
+                .forEach(a -> {
+                    assertEquals("react", a.getAgentType());
+                    assertTrue(a.getSystemPrompt().contains("Beta业务域的测试员工"),
+                            "prompt=" + a.getSystemPrompt());
+                });
+        created.stream()
+                .filter(a -> "Beta-部署员工".equals(a.getName()))
+                .forEach(a -> assertEquals("react", a.getAgentType()));
+    }
+
+    @Test
+    @DisplayName("provision: unknown agentType is rejected with an actionable message")
+    void provision_unknownAgentType_throws() {
+        List<BusinessDomainProperties.AgentRole> roster = List.of(
+                new BusinessDomainProperties.AgentRole("测试员工", "reactx"));
+
+        aiworkerException ex = assertThrows(aiworkerException.class, () ->
+                service.provision("Beta", "beta", "desc", "", "", "main",
+                        1, BigDecimal.TEN, 1L, roster));
+        assertTrue(ex.getMessage().contains("reactx"), "message=" + ex.getMessage());
+        assertTrue(ex.getMessage().contains("react"), "message=" + ex.getMessage());
+    }
+
+    @Test
+    @DisplayName("provision: blank role name is rejected")
+    void provision_blankRole_throws() {
+        List<BusinessDomainProperties.AgentRole> roster = List.of(
+                new BusinessDomainProperties.AgentRole("  ", "react"));
+
+        aiworkerException ex = assertThrows(aiworkerException.class, () ->
+                service.provision("Beta", "beta", "desc", "", "", "main",
+                        1, BigDecimal.TEN, 1L, roster));
+        assertTrue(ex.getMessage().contains("role"), "message=" + ex.getMessage());
     }
 
     @Test
@@ -178,10 +245,10 @@ class BusinessDomainServiceTest {
     @DisplayName("listAll: returns only non-deleted domains")
     void listAll_filtersDeleted() {
         // create one via provision
-        service.provision("SRM", "srm", "desc", "", "", "main", 1, BigDecimal.TEN, 1L);
+        service.provision("Demo", "demo", "desc", "", "", "main", 1, BigDecimal.TEN, 1L);
         List<BusinessDomainEntity> list = service.listAll();
         assertEquals(1, list.size());
-        assertEquals("srm", list.get(0).getSlug());
+        assertEquals("demo", list.get(0).getSlug());
     }
 
 }

@@ -3,13 +3,14 @@ package com.aiworker.llm.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
-import org.springframework.util.StringUtils;
 import com.aiworker.exception.aiworkerException;
+import com.aiworker.llm.event.ModelConfigChangedEvent;
 import com.aiworker.llm.model.ModelConfigEntity;
-import com.aiworker.llm.model.ModelProviderEntity;
 import com.aiworker.llm.repository.ModelConfigMapper;
-import com.aiworker.llm.repository.ModelProviderMapper;
 
 import java.util.List;
 
@@ -17,8 +18,22 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ModelConfigService {
 
+    /** A model window below this is not a real context length for any chat model. */
+    private static final int MIN_CONTEXT_WINDOW = 1024;
+    /** Upper guard against typos (20M tokens is above any shipping chat model). */
+    private static final int MAX_CONTEXT_WINDOW = 20_000_000;
+
     private final ModelConfigMapper modelConfigMapper;
-    private final ModelProviderMapper modelProviderMapper;
+    private final ApplicationEventPublisher eventPublisher;
+
+    /**
+     * Field injection breaks the ModelProviderService ⇄ ModelConfigService
+     * constructor cycle. Null during early bootstrap; treated as "all
+     * providers available" so seeding can still resolve a default.
+     */
+    @Lazy
+    @Autowired(required = false)
+    private ModelProviderService modelProviderService;
 
     public ModelConfigEntity getDefaultModel() {
         // 先查找明确标记的默认模型
@@ -99,35 +114,56 @@ public class ModelConfigService {
                 .eq(ModelConfigEntity::getModelName, modelId));
     }
 
+    /**
+     * Activate one model as THE global default. The flag is unique across
+     * providers — previously it was only cleared within the target provider,
+     * which left several rows flagged and made {@link #getDefaultModel()}
+     * pick an arbitrary one.
+     */
     public ModelConfigEntity setDefaultModel(String providerId, String modelId) {
-        // Clear existing default for this provider
-        modelConfigMapper.update(
-            new ModelConfigEntity(),
-            new LambdaUpdateWrapper<ModelConfigEntity>()
-                .eq(ModelConfigEntity::getProvider, providerId)
-                .set(ModelConfigEntity::getIsDefault, false)
-        );
-        // Set new default
-        modelConfigMapper.update(
-            new ModelConfigEntity(),
-            new LambdaUpdateWrapper<ModelConfigEntity>()
+        ModelConfigEntity entity = modelConfigMapper.selectOne(new LambdaQueryWrapper<ModelConfigEntity>()
                 .eq(ModelConfigEntity::getProvider, providerId)
                 .eq(ModelConfigEntity::getModelName, modelId)
-                .set(ModelConfigEntity::getIsDefault, true)
-        );
-        return modelConfigMapper.selectOne(new LambdaQueryWrapper<ModelConfigEntity>()
-                .eq(ModelConfigEntity::getProvider, providerId)
-                .eq(ModelConfigEntity::getModelName, modelId));
+                .last("LIMIT 1"));
+        if (entity == null) {
+            throw new aiworkerException("err.llm.model_not_found",
+                    "模型不存在: " + providerId + "/" + modelId);
+        }
+        if (!Boolean.TRUE.equals(entity.getEnabled())) {
+            // Activating a model is an explicit opt-in (e.g. a local Ollama model).
+            entity.setEnabled(true);
+        }
+        clearDefaultFlag();
+        entity.setIsDefault(true);
+        modelConfigMapper.updateById(entity);
+        eventPublisher.publishEvent(new ModelConfigChangedEvent("default-model-updated"));
+        return entity;
     }
 
+    /**
+     * Persist an explicit input-context window for one model. {@code null} or
+     * a non-positive value clears the override (stored as 0), handing budgeting
+     * back to the built-in window table / global default.
+     */
     public void updateModelContextWindow(String providerId, String modelId, Integer maxInputTokens) {
-        modelConfigMapper.update(
-            new ModelConfigEntity(),
-            new LambdaUpdateWrapper<ModelConfigEntity>()
+        ModelConfigEntity entity = modelConfigMapper.selectOne(new LambdaQueryWrapper<ModelConfigEntity>()
                 .eq(ModelConfigEntity::getProvider, providerId)
                 .eq(ModelConfigEntity::getModelName, modelId)
-                .set(ModelConfigEntity::getMaxInputTokens, maxInputTokens)
-        );
+                .last("LIMIT 1"));
+        if (entity == null) {
+            throw new aiworkerException("err.llm.model_not_found",
+                    "模型不存在: " + providerId + "/" + modelId);
+        }
+        int value = (maxInputTokens == null || maxInputTokens <= 0) ? 0 : maxInputTokens;
+        if (value > 0 && (value < MIN_CONTEXT_WINDOW || value > MAX_CONTEXT_WINDOW)) {
+            throw new aiworkerException("err.llm.context_window_out_of_range",
+                    "上下文窗口需要在 " + MIN_CONTEXT_WINDOW + " ~ " + MAX_CONTEXT_WINDOW
+                            + " tokens 之间，当前值: " + value
+                            + "（模型: " + providerId + "/" + modelId + "）");
+        }
+        entity.setMaxInputTokens(value);
+        modelConfigMapper.updateById(entity);
+        eventPublisher.publishEvent(new ModelConfigChangedEvent("model-context-window-updated"));
     }
 
     public void deleteModelsByProvider(String providerId) {
@@ -172,34 +208,30 @@ public class ModelConfigService {
     }
 
     private boolean isProviderEnabledAndConfigured(String providerId) {
-        // Delegate to ModelProviderService for the actual check
-        // This is a simplified check - the actual logic is in ModelProviderService
-        ModelProviderEntity provider = modelProviderMapper.selectById(providerId);
-        return provider != null
-                && Boolean.TRUE.equals(provider.getEnabled())
-                && (provider.getIsCustom() ||
-                    (StringUtils.hasText(provider.getBaseUrl()) || provider.getIsLocal()));
+        ModelProviderService svc = this.modelProviderService;
+        if (svc == null) {
+            // Bootstrap window: provider service not built yet — don't filter.
+            return true;
+        }
+        return svc.isProviderEnabledAndConfigured(providerId);
+    }
+
+    private void clearDefaultFlag() {
+        modelConfigMapper.update(
+                new ModelConfigEntity(),
+                new LambdaUpdateWrapper<ModelConfigEntity>()
+                        .eq(ModelConfigEntity::getIsDefault, true)
+                        .set(ModelConfigEntity::getIsDefault, false));
     }
 
     public ModelConfigEntity setDefaultModel(Long id) {
         ModelConfigEntity entity = modelConfigMapper.selectById(id);
         if (entity == null) return null;
-        // Clear existing default for this provider
-        modelConfigMapper.update(
-            new ModelConfigEntity(),
-            new LambdaUpdateWrapper<ModelConfigEntity>()
-                .eq(ModelConfigEntity::getProvider, entity.getProvider())
-                .set(ModelConfigEntity::getIsDefault, false)
-        );
-        // Set new default
-        modelConfigMapper.update(
-            new ModelConfigEntity(),
-            new LambdaUpdateWrapper<ModelConfigEntity>()
-                .eq(ModelConfigEntity::getProvider, entity.getProvider())
-                .eq(ModelConfigEntity::getId, id)
-                .set(ModelConfigEntity::getIsDefault, true)
-        );
-        return modelConfigMapper.selectById(id);
+        clearDefaultFlag();
+        entity.setIsDefault(true);
+        modelConfigMapper.updateById(entity);
+        eventPublisher.publishEvent(new ModelConfigChangedEvent("default-model-updated"));
+        return entity;
     }
 
     public ModelConfigEntity findEnabledModel(String provider, String modelName) {
@@ -238,6 +270,6 @@ public class ModelConfigService {
                         .or().eq(ModelConfigEntity::getName, name))
                 .orderByDesc(ModelConfigEntity::getIsDefault)
                 .last("LIMIT 1"));
-        return candidates.isEmpty() ? null : candidates.get(0);
+        return candidates.isEmpty() ? getDefaultModel() : candidates.get(0);
     }
 }

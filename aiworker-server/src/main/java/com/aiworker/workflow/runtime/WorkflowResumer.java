@@ -3,6 +3,7 @@ package com.aiworker.workflow.runtime;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import com.aiworker.workflow.compiler.ir.WorkflowGraph;
 import com.aiworker.workflow.model.WorkflowRunEntity;
@@ -41,19 +42,22 @@ public class WorkflowResumer {
     private final WorkflowRunner runner;
     private final PayloadStore payloadStore;
     private final ObjectMapper objectMapper;
+    private final DagWorkflowResumer dagResumer;
 
     public WorkflowResumer(WorkflowRunMapper runMapper,
                            WorkflowRunStepMapper stepMapper,
                            WorkflowRunPauseMapper pauseMapper,
                            WorkflowRunner runner,
                            PayloadStore payloadStore,
-                           ObjectMapper objectMapper) {
+                           ObjectMapper objectMapper,
+                           @Lazy DagWorkflowResumer dagResumer) {
         this.runMapper = runMapper;
         this.stepMapper = stepMapper;
         this.pauseMapper = pauseMapper;
         this.runner = runner;
         this.payloadStore = payloadStore;
         this.objectMapper = objectMapper;
+        this.dagResumer = dagResumer;
     }
 
     public Outcome resume(WorkflowGraph graph, String pauseToken,
@@ -70,6 +74,9 @@ public class WorkflowResumer {
         WorkflowRunEntity runRow = runMapper.selectById(pause.getRunId());
         if (runRow == null) {
             return Outcome.notFound(pauseToken);
+        }
+        if (DagRunSnapshotService.RUNTIME_VERSION.equals(runRow.getRuntimeVersion())) {
+            return dagResumer.resume(pauseToken, outcome, resumePayloadBody);
         }
 
         WorkflowRunStepEntity stepRow = stepMapper.selectById(pause.getStepId());

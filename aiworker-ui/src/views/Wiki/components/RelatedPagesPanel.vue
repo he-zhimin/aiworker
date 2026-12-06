@@ -140,10 +140,10 @@ watch(() => [props.kbId, props.slug], fetchRelated, { immediate: true })
 .signal-tag-icon {
   font-size: 11px;
 }
-.signal-tag.shared_chunk { background: rgba(59,130,246,0.1); color: #3b82f6; }
-.signal-tag.shared_raw { background: rgba(168,85,247,0.1); color: #a855f7; }
-.signal-tag.direct_link { background: rgba(34,197,94,0.1); color: #22c55e; }
-.signal-tag.semantic_near { background: rgba(234,179,8,0.1); color: #ca8a04; }
+.signal-tag.shared_chunk { background: var(--related-pages-panel-signal-tag-shared-chunk-bg); color: var(--related-pages-panel-signal-tag-shared-chunk-text); }
+.signal-tag.shared_raw { background: var(--related-pages-panel-signal-tag-shared-raw-bg); color: var(--related-pages-panel-signal-tag-shared-raw-text); }
+.signal-tag.direct_link { background: var(--related-pages-panel-signal-tag-direct-link-bg); color: var(--related-pages-panel-signal-tag-direct-link-text); }
+.signal-tag.semantic_near { background: var(--related-pages-panel-signal-tag-semantic-near-bg); color: var(--related-pages-panel-signal-tag-semantic-near-text); }
 
 .related-info {
   display: flex;

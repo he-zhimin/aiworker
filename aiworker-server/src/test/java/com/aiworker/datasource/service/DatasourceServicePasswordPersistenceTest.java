@@ -22,7 +22,8 @@ class DatasourceServicePasswordPersistenceTest {
         String plaintext = "reader-password";
         DatasourceMapper mapper = mock(DatasourceMapper.class);
         DatasourceConnectionManager connectionManager = mock(DatasourceConnectionManager.class);
-        DatasourceService service = new DatasourceService(mapper, connectionManager);
+        DatasourceService service = new DatasourceService(mapper, connectionManager,
+                mock(com.aiworker.datasource.mcp.DatasourceMcpSyncService.class));
         ReflectionTestUtils.setField(service, "encryptKey", "test-datasource-key");
 
         DatasourceEntity datasource = new DatasourceEntity();

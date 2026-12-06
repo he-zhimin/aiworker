@@ -22,8 +22,19 @@ public record ToolInvocationContext(
         String channelType,
         String userId,
         Long workspaceId,
-        String workspaceBasePath
+        String workspaceBasePath,
+        Long userMessageId,
+        String runId,
+        String traceId,
+        String toolCallId
 ) {
+
+    public ToolInvocationContext(String toolName, Map<String, Object> parameters, String rawArguments,
+                                 String conversationId, String agentId, String channelType,
+                                 String userId, Long workspaceId, String workspaceBasePath) {
+        this(toolName, parameters, rawArguments, conversationId, agentId, channelType, userId,
+                workspaceId, workspaceBasePath, null, null, null, null);
+    }
 
     /**
      * Legacy factory: workspaceId resolved lazily downstream (sets {@code null} here).
@@ -52,6 +63,16 @@ public record ToolInvocationContext(
                 channelType, userId, workspaceId, null);
     }
 
+    public static ToolInvocationContext of(String toolName, Map<String, Object> parameters,
+                                           String rawArguments, String conversationId,
+                                           String agentId, String channelType, String userId,
+                                           Long workspaceId, Long userMessageId, String runId,
+                                           String traceId, String toolCallId) {
+        return new ToolInvocationContext(toolName, parameters != null ? parameters : Map.of(),
+                rawArguments, conversationId, agentId, channelType, userId, workspaceId,
+                null, userMessageId, runId, traceId, toolCallId);
+    }
+
     /**
      * Return a copy carrying the active workspace base path. Used by the guard
      * engine so a guardian can enforce the workspace filesystem boundary (e.g.
@@ -61,6 +82,6 @@ public record ToolInvocationContext(
     public ToolInvocationContext withWorkspaceBasePath(String basePath) {
         return new ToolInvocationContext(
                 toolName, parameters, rawArguments, conversationId, agentId,
-                channelType, userId, workspaceId, basePath);
+                channelType, userId, workspaceId, basePath, userMessageId, runId, traceId, toolCallId);
     }
 }

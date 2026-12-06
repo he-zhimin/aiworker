@@ -10,6 +10,7 @@ import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.AbstractWebSocketHandler;
 import com.aiworker.agent.AgentService;
+import com.aiworker.config.StorageLocations;
 import com.aiworker.memory.event.ConversationCompletionPublisher;
 import com.aiworker.stt.SttService;
 import com.aiworker.tts.TtsService;
@@ -24,6 +25,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Talk Mode WebSocket Handler
@@ -139,16 +141,18 @@ public class TalkModeWebSocketHandler extends AbstractWebSocketHandler {
 
             // 4. 保存用户消息（workspace 从 agent 获取）
             var talkAgent = agentService.getAgent(talkSession.agentId);
-            Long talkWsId = talkAgent != null ? talkAgent.getWorkspaceId() : 1L;
+            Long talkWsId = WorkspaceDefaults.orDefault(talkAgent != null ? talkAgent.getWorkspaceId() : null);
             conversationService.getOrCreateConversation(
                     talkSession.conversationId, talkSession.agentId, talkSession.username, talkWsId);
-            conversationService.saveMessage(talkSession.conversationId, "user", transcript, List.of());
+            var savedUserMessage = conversationService.saveMessage(
+                    talkSession.conversationId, "user", transcript, List.of());
 
             // 5. Agent 对话（同步）。Carry the voice user's identity so per-owner
             // memory recall (read) and the post-turn memory write (below) agree
             // on the same owner key.
             com.aiworker.agent.context.ChatOrigin talkOrigin = com.aiworker.agent.context.ChatOrigin.web(
-                    talkSession.conversationId, talkSession.username, talkWsId, null);
+                    talkSession.conversationId, talkSession.username, talkWsId, null)
+                    .withUserMessageId(savedUserMessage != null ? savedUserMessage.getId() : null);
             AgentService.ChatResult chatResult = agentService.chatWithUsage(
                     talkSession.agentId, transcript, talkSession.conversationId, talkOrigin);
             String reply = chatResult.content();
@@ -179,7 +183,7 @@ public class TalkModeWebSocketHandler extends AbstractWebSocketHandler {
                     // 读取音频文件并通过 WebSocket 发送
                     Path audioPath = Paths.get(audioUrl);
                     if (!audioPath.isAbsolute()) {
-                        audioPath = Paths.get("data", "tts-output").resolve(audioUrl);
+                        audioPath = StorageLocations.resolve("tts-output").resolve(audioUrl);
                     }
                     if (Files.exists(audioPath)) {
                         byte[] audioBytes = Files.readAllBytes(audioPath);

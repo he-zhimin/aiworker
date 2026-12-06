@@ -111,7 +111,7 @@ onBeforeUnmount(() => {
 .pdf-preview {
   height: 100%;
   overflow-y: auto;
-  background: var(--mc-bg-sunken, #ebe3db);
+  background: var(--mc-bg-sunken);
 }
 .pdf-preview__pages {
   display: flex;
@@ -124,13 +124,13 @@ onBeforeUnmount(() => {
 /* White paper floating on the warm desk. */
 .pdf-preview__page {
   display: block;
-  background: #fff;
-  box-shadow: var(--mc-shadow-soft, 0 10px 30px rgba(58, 32, 19, 0.08));
+  background: var(--pdf-preview-pdf-preview-page-bg);
+  box-shadow: var(--mc-shadow-soft, 0 10px 30px var(--pdf-preview-pdf-preview-page-shadow));
   border-radius: var(--mc-radius-sm, 6px);
 }
 .pdf-preview__error {
   padding: 48px;
   text-align: center;
-  color: var(--mc-text-secondary, #665245);
+  color: var(--mc-text-secondary);
 }
 </style>

@@ -28,6 +28,12 @@ public class WorkflowRunPauseEntity {
     /** Source of the pause: await_approval, external_callback, etc. */
     private String pauseKind;
 
+    /** Verification gate that opened this pause; null for approval pauses. */
+    private Long gateId;
+
+    /** Gate name shown to the approver; null for approval pauses. */
+    private String gateName;
+
     /** Random server-generated token used as the resume entry key. */
     private String pauseToken;
 
@@ -48,4 +54,10 @@ public class WorkflowRunPauseEntity {
     /** Outcome on resume: approved / rejected / timeout / cancelled. */
     @TableField(value = "resume_outcome", updateStrategy = FieldStrategy.ALWAYS)
     private String resumeOutcome;
+
+    @TableField(value = "attempt_no", updateStrategy = FieldStrategy.ALWAYS)
+    private Integer attemptNo;
+
+    @TableField(value = "rework_no", updateStrategy = FieldStrategy.ALWAYS)
+    private Integer reworkNo;
 }

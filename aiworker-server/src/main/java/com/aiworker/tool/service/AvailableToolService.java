@@ -144,6 +144,8 @@ public class AvailableToolService {
                 .source("mcp")
                 .providerId(server.getId())
                 .providerName(server.getName())
+                .providerType(server.getServerType())
+                .exclusive(Boolean.TRUE.equals(server.getExclusiveBinding()))
                 .name(decision.prefixedName())
                 .rawName(cached.name)
                 .description(cached.description)

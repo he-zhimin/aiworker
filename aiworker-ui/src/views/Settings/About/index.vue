@@ -1,25 +1,18 @@
 <template>
   <div class="about-page">
     <!-- Hero: Logo + Identity -->
-    <section class="hero">
-      <svg width="64" height="64" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" alt="aiworker" class="hero-logo">
-        <rect width="32" height="32" rx="8" fill="white" fill-opacity="0.92"/>
-        <path d="M9 16.5C9 13.5 11.5 11 14.5 11h3C19 11 21 13 21 15.5c0 3-2 5.5-5 6.5l-.5.2c-.5.2-1 .3-1.5.3h-3c-2.5 0-4.5-2-4.5-4.5z" fill="#2563eb" fill-opacity="0.85"/>
-        <circle cx="15" cy="15" r="2" fill="white"/>
-        <path d="M14.5 19.5v3M11 22h7" stroke="#2563eb" stroke-width="1.4" stroke-linecap="round"/>
-        <line x1="16" y1="6" x2="16" y2="9" stroke="#1e40af" stroke-width="1.5" stroke-linecap="round"/>
-        <circle cx="16" cy="5" r="1.5" fill="#1e40af"/>
-      </svg>
+    <section class="hero mc-surface-card">
+      <AiWorkerLogo class="hero-logo" :size="80" />
       <div class="hero-copy">
-        <h1 class="hero-title">AI<span class="hero-accent">Worker</span></h1>
-        <div class="hero-version">v{{ appVersion }}</div>
-        <p class="hero-desc">{{ t('settings.about.heroDesc') }}</p>
+        <h1 class="hero-title mc-page-title">AI<span class="hero-accent">Worker</span></h1>
+        <div class="hero-version mc-page-kicker">v{{ appVersion }}</div>
+        <p class="hero-desc mc-page-desc">{{ t('settings.about.heroDesc') }}</p>
       </div>
     </section>
 
     <!-- Three pillars — that's all you need to know -->
     <section class="pillars">
-      <div v-for="(pillar, i) in pillars" :key="i" class="pillar">
+      <div v-for="(pillar, i) in pillars" :key="i" class="pillar mc-surface-card">
         <div class="pillar-num">{{ String(i + 1).padStart(2, '0') }}</div>
         <h3 class="pillar-title">{{ pillar.title }}</h3>
         <p class="pillar-desc">{{ pillar.desc }}</p>
@@ -27,7 +20,7 @@
     </section>
 
     <!-- Tech stack — clean and honest -->
-    <section class="stack">
+    <section class="stack mc-surface-card">
       <h3 class="stack-heading">{{ t('settings.about.foundationTitle') }}</h3>
       <div class="stack-grid">
         <div v-for="tech in techStack" :key="tech.name" class="stack-item">
@@ -44,6 +37,7 @@
 import { computed, markRaw } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Coffee, Cpu, Promotion, Monitor, Lightning, Coin } from '@element-plus/icons-vue'
+import AiWorkerLogo from '@/components/common/AiWorkerLogo.vue'
 import { version as appVersion } from '../../../../package.json'
 
 const { t } = useI18n()
@@ -64,7 +58,7 @@ const pillars = computed(() => [
 ])
 
 const techStack = [
-  { icon: markRaw(Coffee), name: 'Spring Boot', version: '3.3' },
+  { icon: markRaw(Coffee), name: 'Spring Boot', version: '3.5' },
   { icon: markRaw(Cpu), name: 'Spring AI', version: '1.1' },
   { icon: markRaw(Promotion), name: 'Spring AI Alibaba', version: '1.1' },
   { icon: markRaw(Monitor), name: 'Vue 3', version: '3.5' },
@@ -86,9 +80,6 @@ const techStack = [
   align-items: center;
   gap: 24px;
   padding: 28px;
-  background: var(--mc-bg-elevated);
-  border: 1px solid var(--mc-border);
-  border-radius: 16px;
 }
 
 .hero-logo {
@@ -105,28 +96,10 @@ const techStack = [
 }
 
 .hero-title {
-  font-size: 28px;
-  font-weight: 800;
-  color: var(--mc-text-primary);
-  margin: 0;
   letter-spacing: -0.03em;
 }
 
 .hero-accent { color: var(--mc-primary); }
-
-.hero-version {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--mc-text-tertiary);
-  letter-spacing: 0.04em;
-}
-
-.hero-desc {
-  margin: 6px 0 0;
-  font-size: 14px;
-  line-height: 1.6;
-  color: var(--mc-text-secondary);
-}
 
 /* ===== Pillars ===== */
 .pillars {
@@ -137,9 +110,6 @@ const techStack = [
 
 .pillar {
   padding: 20px;
-  background: var(--mc-bg-elevated);
-  border: 1px solid var(--mc-border);
-  border-radius: 14px;
 }
 
 .pillar-num {
@@ -166,9 +136,6 @@ const techStack = [
 /* ===== Tech Stack ===== */
 .stack {
   padding: 24px;
-  background: var(--mc-bg-elevated);
-  border: 1px solid var(--mc-border);
-  border-radius: 14px;
 }
 
 .stack-heading {

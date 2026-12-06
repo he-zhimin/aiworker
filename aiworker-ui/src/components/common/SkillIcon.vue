@@ -17,7 +17,7 @@
     <span
       v-else-if="parsed.kind === 'pixelart'"
       class="skill-icon__missing"
-      :title="`pi:${parsed.name}（未找到）`"
+      :title="`pi:${parsed.name}` + t('common.iconMissingSuffix')"
     >?</span>
     <img
       v-else-if="parsed.kind === 'avatar'"
@@ -47,8 +47,11 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { parseIconValue } from '@/composables/usePixelarticons'
 import { agentAvatarSrcByIndex } from '@/utils/agentAvatars'
+
+const { t } = useI18n()
 
 const props = withDefaults(defineProps<{
   /** Persisted icon string (emoji glyph / `pi:name` / http(s) URL). */
@@ -121,7 +124,7 @@ const sizeClass = computed(() => {
 .skill-icon__img--avatar {
   object-fit: cover;
   border-radius: 50%;
-  background: #fff;
+  background: var(--skill-icon-skill-icon-img-avatar-bg);
 }
 
 .skill-icon__glyph,
@@ -139,12 +142,12 @@ const sizeClass = computed(() => {
   width: 100%;
   height: 100%;
   border-radius: 6px;
-  background: rgba(123, 88, 67, 0.10);
+  background: var(--skill-icon-skill-icon-missing-bg);
   color: var(--mc-text-tertiary);
   font-size: 0.7em;
   font-weight: 700;
 }
 :global(html.dark .skill-icon__missing) {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--skill-icon-skill-icon-missing-bg);
 }
 </style>

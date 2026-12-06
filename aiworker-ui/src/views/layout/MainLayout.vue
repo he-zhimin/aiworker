@@ -166,7 +166,7 @@
             :aria-label="sidebarToggleLabel"
             @click="toggleSidebar"
           >
-            <!-- SRM 风格 Hamburger：三条水平线 + 左侧折叠箭头（Ant Design menu-unfold/menu-fold），折叠态旋转 180° -->
+            <!-- Hamburger 折叠按钮：三条水平线 + 左侧折叠箭头（Ant Design menu-unfold/menu-fold），折叠态旋转 180° -->
             <svg
               class="header-sidebar-toggle__icon"
               :class="{ 'is-active': effectiveCollapsed }"
@@ -342,6 +342,7 @@
             v-if="taskMonitorContext"
             v-model:collapsed="railCollapsed"
             embedded
+            :keep-visible="taskMonitorSticky"
             :messages="taskMonitorMessages"
             :is-generating="taskMonitorGenerating"
             :agent-type="taskMonitorAgentType"
@@ -356,7 +357,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, shallowRef, provide, onMounted, onBeforeUnmount } from 'vue'
+import { STORAGE_KEYS } from '@/utils/storageKeys'
+import { ref, computed, watch, watchEffect, shallowRef, provide, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { warmRouteChunks } from '@/router'
 import { useIsMobile, useMediaQuery } from '@/composables/useBreakpoint'
@@ -380,7 +382,7 @@ import { useCronJobStore } from '@/stores/useCronJobStore'
 import { applyLocale, currentLocale, type AppLocale } from '@/i18n'
 import { Unlock } from '@element-plus/icons-vue'
 import RunOverviewPanel from '@/components/chat/RunOverviewPanel.vue'
-import { CHAT_SESSION_KEY, hasRunOverviewContent } from '@/composables/chatSession'
+import { CHAT_SESSION_KEY, hasRunOverviewContent, shouldShowTaskMonitor } from '@/composables/chatSession'
 
 const router = useRouter()
 const route = useRoute()
@@ -390,7 +392,7 @@ const workspaceStore = useWorkspaceStore()
 const userProfile = useUserProfileStore()
 const agentStore = useAgentStore()
 const cronJobStore = useCronJobStore()
-const sidebarCollapsed = ref(localStorage.getItem('mc-sidebar-collapsed') === 'true')
+const sidebarCollapsed = ref(localStorage.getItem(STORAGE_KEYS.sidebarCollapsed) === 'true')
 // 顶栏下拉菜单的开关与锚点（DropdownMenu 用锚点做定位）。
 const themeMenuOpen = ref(false)
 const themeAnchor = ref<HTMLElement | null>(null)
@@ -406,15 +408,51 @@ const notificationAnchor = ref<HTMLElement | null>(null)
 const taskMonitorContext = shallowRef<ChatSessionState | null>(null)
 provide(CHAT_SESSION_KEY, taskMonitorContext)
 
-// 面板无内容时不占位（与 RunOverviewPanel.showPanel 判定同源）：计划型 agent
-// 运行中显示 "planning…" 占位，其余情况等真实计划 / 委派 / 产物出现再展开。
+// 所有员工生成中时显示；空闲时仅在出现计划 / 委派 / 产物后保持。
 // 同时仅在 /chat 路由下显示，避免其他页面挂着上一场会话的运行数据。
+//
+// 粘性：会话一旦出现过计划 / 委派 / 产物，整条右轨就保持到切换会话为止。
+// 否则每轮新消息都会先用一条空的 assistant 占位（content 未到前 hasContent=false），
+// 以及轮次结束后 DB 快照覆盖本地消息，都会让右轨反复卸载/重挂 → "一闪一闪"。
+const stickyConversationId = ref<string | null>(null)
+
+/** 最后一条 assistant 消息属于哪个会话（用于识别消息尚未切换完的中间态）。 */
+function latestAssistantConversationId(list: Message[]): string | null {
+  for (let i = list.length - 1; i >= 0; i--) {
+    const m = list[i]
+    if (m.role === 'assistant') return (m as any).conversationId || null
+  }
+  return null
+}
+
+watchEffect(() => {
+  const ctx = taskMonitorContext.value
+  const cid = ctx?.conversationId.value || null
+  const list = ctx?.messages.value ?? []
+  // 没有会话 / 消息仍属于上一个会话：清掉粘性，等新会话的真实消息到达。
+  if (!cid || latestAssistantConversationId(list) !== cid) {
+    stickyConversationId.value = null
+    return
+  }
+  if (hasRunOverviewContent(list)) stickyConversationId.value = cid
+})
+
 const taskMonitorActive = computed(() => {
   if (!route.path.startsWith('/chat')) return false
   const ctx = taskMonitorContext.value
   if (!ctx) return false
-  if (ctx.isGenerating.value && ctx.agentType.value === 'plan_execute') return true
-  return hasRunOverviewContent(ctx.messages.value)
+  return shouldShowTaskMonitor(
+    ctx.messages.value,
+    ctx.isGenerating.value,
+    stickyConversationId.value,
+    ctx.conversationId.value,
+  )
+})
+
+/** 当前会话已触发过粘性（面板本体也要保持挂载，避免右轨里出现空白列）。 */
+const taskMonitorSticky = computed(() => {
+  const ctx = taskMonitorContext.value
+  return !!ctx && !!stickyConversationId.value && stickyConversationId.value === ctx.conversationId.value
 })
 
 // shallowRef 不做深层解包，模板里 taskMonitorContext.messages 拿到的是 Ref 本身，
@@ -531,7 +569,7 @@ const { stuckAgents, pendingApprovals, failedWikiJobs } = useNotificationCenter(
 
 // 移动端状态
 const mobileMenuOpen = ref(false)
-const userExplicitCollapse = ref(localStorage.getItem('mc-sidebar-collapsed') === 'true')
+const userExplicitCollapse = ref(localStorage.getItem(STORAGE_KEYS.sidebarCollapsed) === 'true')
 
 const isMobile = useIsMobile()
 // 中等屏幕自动折叠（≤1024px）
@@ -591,7 +629,7 @@ onMounted(async () => {
   window.addEventListener('keydown', onGlobalKeydown)
 
   // Check onboarding status
-  if (!localStorage.getItem('mc-onboarding-done')) {
+  if (!localStorage.getItem(STORAGE_KEYS.onboardingDone)) {
     try {
       const res: any = await setupApi.onboardingStatus()
       if (res?.data && !res.data.hasDefaultModel) {
@@ -680,6 +718,7 @@ const notificationItems = computed<DropdownMenuItem[]>(() => {
     items.push({ key: 'live', label: t('nav.stuckAgents', { n: stuckAgents.value }) })
   }
   if (!items.length) items.push({ label: t('nav.noNotifications'), disabled: true })
+  items.push({ key: 'all', label: t('notifications.viewAll') })
   return items
 })
 
@@ -693,6 +732,7 @@ function onNotificationSelect(item: DropdownMenuItem) {
   if (item.key === 'approvals') router.push('/security')
   else if (item.key === 'wiki') router.push('/wiki')
   else if (item.key === 'live') router.push({ path: '/agents', query: { view: 'live' } })
+  else if (item.key === 'all') router.push('/notifications')
 }
 
 // Capability-gated nav. Each item declares a capability or globalAdmin flag;
@@ -805,6 +845,13 @@ const navGroups = computed(() => [
         icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 9h.01"/><path d="M9 12h.01"/><path d="M9 15h.01"/><path d="M9 18h.01"/><path d="M15 9h.01"/><path d="M15 12h.01"/><path d="M15 15h.01"/><path d="M15 18h.01"/></svg>`,
         requiredCapability: 'manage:agents',
       },
+      {
+        // Requirements are readable by any workspace member; write access is
+        // narrowed server-side to the owner / global admin.
+        path: '/requirements',
+        label: t('nav.requirements'),
+        icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>`,
+      },
     ] as NavItem[]),
   },
   {
@@ -821,6 +868,12 @@ const navGroups = computed(() => [
         path: '/skills',
         label: t('nav.skills'),
         icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
+        requiredCapability: 'manage:skills',
+      },
+      {
+        path: '/sops',
+        label: t('nav.sops'),
+        icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v4H4z"/><path d="M4 12h10v8H4z"/><path d="M18 12h2v8h-2z"/><path d="M9 16h.01"/></svg>`,
         requiredCapability: 'manage:skills',
       },
       {
@@ -908,6 +961,11 @@ const navGroups = computed(() => [
           {
             path: '/settings/agent-context',
             label: t('nav.agentContext', '智能体上下文'),
+            icon: '',
+          },
+          {
+            path: '/settings/code-projects',
+            label: t('settings.sections.codeProjects', '代码项目'),
             icon: '',
           },
           {
@@ -1097,7 +1155,7 @@ const navDestinations = computed<NavSearchDestination[]>(() => {
 function toggleSidebar() {
   sidebarCollapsed.value = !sidebarCollapsed.value
   userExplicitCollapse.value = sidebarCollapsed.value
-  localStorage.setItem('mc-sidebar-collapsed', String(sidebarCollapsed.value))
+  localStorage.setItem(STORAGE_KEYS.sidebarCollapsed, String(sidebarCollapsed.value))
 }
 
 function isNavItemActive(item: { path: string; label: string }) {
@@ -1221,7 +1279,7 @@ watch(() => route.fullPath, () => {
   color: var(--mc-primary);
 }
 
-/* SRM 风格 Hamburger 图标：折叠态旋转 180°（箭头反向指向展开方向） */
+/* Hamburger 图标：折叠态旋转 180°（箭头反向指向展开方向） */
 .header-sidebar-toggle__icon {
   display: block;
   transition: transform 0.2s ease;
@@ -1263,7 +1321,7 @@ watch(() => route.fullPath, () => {
   padding: 0 4px;
   border-radius: 999px;
   background: var(--mc-danger);
-  color: #fff;
+  color: var(--main-layout-header-notification-badge-text);
   font-size: 10px;
   font-weight: 700;
   line-height: 15px;
@@ -1310,7 +1368,7 @@ watch(() => route.fullPath, () => {
   border: 0;
   border-radius: 999px;
   background: var(--mc-primary);
-  color: #fff;
+  color: var(--main-layout-header-account-btn-text);
   cursor: pointer;
   transition: box-shadow 0.15s ease;
 }
@@ -1389,8 +1447,8 @@ watch(() => route.fullPath, () => {
   justify-content: center;
   flex-shrink: 0;
   overflow: hidden;
-  background: linear-gradient(135deg, rgba(51, 112, 255, 0.14), rgba(51, 112, 255, 0.06));
-  border: 1px solid rgba(51, 112, 255, 0.12);
+  background: linear-gradient(135deg, var(--main-layout-logo-icon-bg), var(--main-layout-logo-icon-bg-2));
+  border: 1px solid var(--main-layout-logo-icon-border);
 }
 
 .logo-icon-img {
@@ -1404,7 +1462,7 @@ watch(() => route.fullPath, () => {
   width: 34px;
   height: 34px;
   object-fit: contain;
-  filter: drop-shadow(0 8px 18px rgba(51, 112, 255, 0.18));
+  filter: drop-shadow(0 8px 18px var(--main-layout-logo-img-filter));
 }
 
 .logo-emoji { font-size: 16px; }
@@ -1861,7 +1919,7 @@ body.mc-col-resizing iframe {
 
   .sidebar.mobile-open {
     transform: translateX(0);
-    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.15);
+    box-shadow: 4px 0 24px var(--main-layout-sidebar-mobile-open-shadow);
   }
 
   .sidebar.collapsed {
@@ -1874,7 +1932,7 @@ body.mc-col-resizing iframe {
     position: fixed;
     inset: 0;
     z-index: 999;
-    background: rgba(0, 0, 0, 0.3);
+    background: var(--main-layout-sidebar-backdrop-bg);
   }
 
   .mobile-topbar {

@@ -6,13 +6,13 @@
     <div class="mc-page-frame">
       <div class="mc-page-inner activity-page">
         <div class="mc-page-header">
-          <div>
+          <div class="mc-page-header__main">
             <div class="mc-page-kicker">{{ t('nav.activity') }}</div>
             <h1 class="mc-page-title">{{ t('security.activity.title') }}</h1>
             <p class="mc-page-desc">{{ t('security.activity.desc') }}</p>
           </div>
-          <div class="header-actions">
-            <button class="btn-ghost" @click="loadEvents" :disabled="loading">
+          <div class="mc-page-header__actions">
+            <button class="mc-btn mc-btn--ghost" @click="loadEvents" :disabled="loading">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <polyline points="1 4 1 10 7 10"/>
                 <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>
@@ -24,7 +24,7 @@
 
         <!-- Filter chips — minimal, source-only by default; extra
              filters tucked behind a kebab so the page stays uncluttered -->
-        <div class="filter-chips">
+        <div class="mc-table-toolbar filter-chips">
           <button
             v-for="src in sourceChips"
             :key="src.value"
@@ -55,14 +55,17 @@
         </transition>
 
         <!-- Event feed — grouped by day, each event is one sentence -->
-        <div v-if="loading && groupedEvents.length === 0" class="feed-empty">
-          {{ t('security.activity.loading') }}
-        </div>
-        <div v-else-if="groupedEvents.length === 0" class="feed-empty">
-          <div class="empty-icon">📋</div>
-          <p>{{ t('security.activity.noEvents') }}</p>
-          <p class="empty-hint">{{ t('security.activity.emptyHint') }}</p>
-        </div>
+        <McStateView
+          v-if="loading && groupedEvents.length === 0"
+          state="loading"
+          :title="t('security.activity.loading')"
+        />
+        <McStateView
+          v-else-if="groupedEvents.length === 0"
+          state="empty"
+          :title="t('security.activity.noEvents')"
+          :description="t('security.activity.emptyHint')"
+        />
 
         <div v-else class="event-feed">
           <template v-for="group in groupedEvents" :key="group.label">
@@ -206,6 +209,7 @@ import { useI18n } from 'vue-i18n'
 import { useIsMobile } from '@/composables/useBreakpoint'
 import { activityApi } from '@/api'
 import McPagination from '@/components/common/McPagination.vue'
+import McStateView from '@/components/common/McStateView.vue'
 
 const { t } = useI18n()
 
@@ -469,44 +473,21 @@ onMounted(() => {
    collapsed the inset and let cards bleed into the frame border. */
 .activity-page { gap: 18px; display: flex; flex-direction: column; }
 .mc-page-header { margin-bottom: 6px; }
-.header-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
-.btn-ghost {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 6px 12px; border: 1px solid var(--mc-border-light);
-  background: var(--mc-bg-elevated); color: var(--mc-text-secondary);
-  border-radius: 999px; font-size: 12px; font-weight: 500; cursor: pointer;
-  transition: background 0.15s, color 0.15s, border-color 0.15s;
-  font-family: inherit;
-}
-.btn-ghost:hover:not(:disabled) { background: var(--mc-bg-muted); color: var(--mc-text-primary); border-color: var(--mc-border); }
-.btn-ghost:disabled { opacity: 0.5; cursor: not-allowed; }
 
-/* Filter bar — frosted glass surface */
+/* Filter bar — flat toolbar surface, no glass/blur layer. */
 .filter-chips {
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  padding: 10px 14px;
-  border: 1px solid var(--mc-border-light);
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.55);
-  backdrop-filter: blur(14px) saturate(1.1);
-  -webkit-backdrop-filter: blur(14px) saturate(1.1);
-}
-:root.dark .filter-chips {
-  background: rgba(34, 26, 22, 0.55);
+  gap: 8px;
 }
 .filter-chip {
   display: inline-flex; align-items: center; gap: 6px;
-  padding: 6px 12px; border: 1px solid var(--mc-border-light);
-  background: rgba(255, 255, 255, 0.7); color: var(--mc-text-secondary);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  padding: 6px 12px; border: 1px solid var(--mc-border);
+  background: var(--mc-card-bg); color: var(--mc-text-secondary);
   border-radius: 999px; font-size: 12px; font-weight: 500; cursor: pointer;
   transition: background 0.15s, color 0.15s, border-color 0.15s;
   font-family: inherit;
 }
-:root.dark .filter-chip { background: rgba(42, 32, 26, 0.6); }
-.filter-chip:hover { border-color: var(--mc-border); color: var(--mc-text-primary); }
-/* Active chip — brand-coloured, glass-tinted */
+.filter-chip:hover { border-color: var(--mc-border-strong); color: var(--mc-text-primary); }
+/* Active chip — brand-coloured, flat fill */
 .filter-chip.active {
   background: var(--mc-primary-bg);
   color: var(--mc-primary);
@@ -515,9 +496,9 @@ onMounted(() => {
 }
 .chip-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 .dot-all { background: var(--mc-text-tertiary); }
-.dot-audit { background: #f59e0b; }
-.dot-approval { background: #6366f1; }
-.dot-tool { background: #10b981; }
+.dot-audit { background: var(--activity-dot-audit-bg); }
+.dot-approval { background: var(--activity-dot-approval-bg); }
+.dot-tool { background: var(--activity-dot-tool-bg); }
 
 .filter-spacer { flex: 1; }
 .filter-more {
@@ -567,31 +548,25 @@ onMounted(() => {
   padding: 14px 16px;
   border: 1px solid var(--mc-border-light);
   border-radius: 12px;
-  /* Frosted glass: semi-transparent surface + blur of whatever sits
-     behind. Cheaper than a full opaque card and visually cohesive
-     with the parent mc-page-frame which already uses backdrop-filter. */
-  background: rgba(255, 255, 255, 0.62);
-  backdrop-filter: blur(12px) saturate(1.08);
-  -webkit-backdrop-filter: blur(12px) saturate(1.08);
+  /* Flat card surface — border carries the hierarchy, no blur layer. */
+  background: var(--mc-card-bg);
   cursor: pointer;
   text-align: left;
-  transition: background 0.18s, border-color 0.18s, box-shadow 0.18s;
+  transition: background 0.18s, border-color 0.18s;
   margin-bottom: 8px;
   font-family: inherit;
   font-size: inherit;
   color: inherit;
 }
-:root.dark .event-row { background: rgba(42, 32, 26, 0.55); }
+.event-row:focus-visible {
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 2px;
+}
 .event-row:last-child { margin-bottom: 0; }
 .event-row:hover {
-  border-color: var(--mc-border);
-  background: rgba(255, 255, 255, 0.85);
-  box-shadow: var(--mc-shadow-soft);
+  border-color: var(--mc-border-strong);
+  background: var(--mc-bg-muted);
 }
-:root.dark .event-row:hover { background: rgba(56, 42, 34, 0.7); }
-/* Don't translateY on hover — the parent mc-page-frame has rounded
-   corners + a glow ::before overlay; lifted cards visibly poked
-   through the rounded border. */
 
 .event-dot {
   width: 8px; height: 8px; border-radius: 50%;
@@ -633,30 +608,17 @@ onMounted(() => {
 .event-row:hover .event-chevron { opacity: 1; transform: translateX(2px); }
 
 /* Verb tinting — green = create/grant, red = delete/deny, etc. */
-.verb-create, .verb-enable, .verb-approval_granted { color: #16a34a; background: rgba(34, 197, 94, 0.10); }
-.verb-update { color: #2563eb; background: rgba(59, 130, 246, 0.10); }
-.verb-delete, .verb-approval_denied { color: #dc2626; background: rgba(239, 68, 68, 0.10); }
-.verb-disable, .verb-approval_pending { color: #d97706; background: rgba(245, 158, 11, 0.10); }
-.verb-login, .verb-logout { color: #7c3aed; background: rgba(139, 92, 246, 0.10); }
+.verb-create, .verb-enable, .verb-approval_granted { color: var(--activity-verb-create-verb-enable-text); background: var(--activity-verb-create-verb-enable-bg); }
+.verb-update { color: var(--activity-verb-update-text); background: var(--activity-verb-update-bg); }
+.verb-delete, .verb-approval_denied { color: var(--activity-verb-delete-verb-approval-denied-text); background: var(--activity-verb-delete-verb-approval-denied-bg); }
+.verb-disable, .verb-approval_pending { color: var(--activity-verb-disable-verb-approval-pending-text); background: var(--activity-verb-disable-verb-approval-pending-bg); }
+.verb-login, .verb-logout { color: var(--activity-verb-login-verb-logout-text); background: var(--activity-verb-login-verb-logout-bg); }
 
-:root.dark .verb-create, :root.dark .verb-enable, :root.dark .verb-approval_granted { color: #4ade80; background: rgba(34, 197, 94, 0.18); }
-:root.dark .verb-update { color: #60a5fa; background: rgba(59, 130, 246, 0.18); }
-:root.dark .verb-delete, :root.dark .verb-approval_denied { color: #fca5a5; background: rgba(239, 68, 68, 0.18); }
-:root.dark .verb-disable, :root.dark .verb-approval_pending { color: #fbbf24; background: rgba(245, 158, 11, 0.18); }
-:root.dark .verb-login, :root.dark .verb-logout { color: #c4b5fd; background: rgba(139, 92, 246, 0.18); }
-
-.feed-empty {
-  display: flex; flex-direction: column; align-items: center; gap: 10px;
-  padding: 60px 20px;
-  color: var(--mc-text-tertiary); font-size: 14px;
-  text-align: center;
-  border: 1px dashed var(--mc-border-light);
-  border-radius: 12px;
-  background: var(--mc-bg-muted);
-}
-.feed-empty p { margin: 0; }
-.empty-icon { font-size: 32px; }
-.empty-hint { font-size: 12px; max-width: 320px; line-height: 1.6; }
+:root.dark .verb-create, :root.dark .verb-enable, :root.dark .verb-approval_granted { color: var(--activity-dark-verb-create-text); background: var(--activity-dark-verb-create-bg); }
+:root.dark .verb-update { color: var(--activity-dark-verb-update-text); background: var(--activity-dark-verb-update-bg); }
+:root.dark .verb-delete, :root.dark .verb-approval_denied { color: var(--activity-dark-verb-delete-text); background: var(--activity-dark-verb-delete-bg); }
+:root.dark .verb-disable, :root.dark .verb-approval_pending { color: var(--activity-dark-verb-disable-text); background: var(--activity-dark-verb-disable-bg); }
+:root.dark .verb-login, :root.dark .verb-logout { color: var(--activity-dark-verb-login-text); background: var(--activity-dark-verb-login-bg); }
 
 .pagination {
   display: flex; align-items: center; justify-content: center;
@@ -664,12 +626,8 @@ onMounted(() => {
   padding: 8px 14px;
   border: 1px solid var(--mc-border-light);
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.55);
-  backdrop-filter: blur(14px) saturate(1.1);
-  -webkit-backdrop-filter: blur(14px) saturate(1.1);
+  background: var(--mc-card-bg);
 }
-:root.dark .pagination { background: rgba(34, 26, 22, 0.55); }
-.page-info { font-size: 12px; color: var(--mc-text-tertiary); }
 
 /* Element Plus pagination — keep EP defaults for buttons/numbers so
    they stay readable; only inherit our font and tint the active page
@@ -688,24 +646,21 @@ onMounted(() => {
 }
 
 .detail-hero {
-  /* Glass hero block. No negative margin — el-drawer body has
-     overflow constraints and a -8px outdent caused the rounded
-     border to clip on the sides. */
+  /* Flat hero block. No negative margin — el-drawer body has overflow
+     constraints and a -8px outdent caused the rounded border to clip
+     on the sides. */
   position: relative;
   padding: 18px 18px 22px;
   border-radius: 16px;
   border: 1px solid var(--mc-border-light);
-  background: rgba(255, 255, 255, 0.55);
-  backdrop-filter: blur(16px) saturate(1.15);
-  -webkit-backdrop-filter: blur(16px) saturate(1.15);
+  background: var(--mc-bg-muted);
 }
-:root.dark .detail-hero { background: rgba(42, 32, 26, 0.55); }
 .detail-dot {
   position: absolute; left: 18px; top: 24px;
   width: 10px; height: 10px; border-radius: 50%;
-  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.4);
+  box-shadow: 0 0 0 4px var(--activity-detail-dot-shadow);
 }
-:root.dark .detail-dot { box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.08); }
+:root.dark .detail-dot { box-shadow: 0 0 0 4px var(--activity-dark-detail-dot-shadow); }
 .detail-headline {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   margin: 0 0 6px;
@@ -799,10 +754,10 @@ onMounted(() => {
     align-items: stretch;
     gap: 12px;
   }
-  .header-actions { justify-content: flex-end; }
+  .mc-page-header__actions { justify-content: flex-end; }
 
   /* Filter chips — drop the "More filters" link out of one row */
-  .filter-chips { padding: 8px 10px; gap: 6px; }
+  .filter-chips { gap: 6px; }
   .filter-chip { padding: 5px 10px; font-size: 11px; }
   .filter-spacer { flex-basis: 100%; height: 0; }
 
@@ -862,7 +817,6 @@ onMounted(() => {
 
 /* ============ Very small phones (≤ 480px) ============ */
 @media (max-width: 480px) {
-  .filter-chips { padding: 6px 8px; }
   .event-row { padding: 10px 12px; }
   .event-sentence { font-size: 12px; gap: 4px; }
   .event-actor { font-weight: 700; }

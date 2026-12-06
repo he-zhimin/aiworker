@@ -188,16 +188,17 @@ function fileLabel(filename: string): string {
 }
 .file-nav-btn {
   display: inline-flex; align-items: center; gap: 6px;
-  padding: 6px 12px; border: 1px solid transparent; border-radius: 999px;
-  background: var(--mc-bg-sunken); font-size: 12.5px; font-weight: 500;
+  padding: 6px 12px; border: 1px solid var(--mc-border-light); border-radius: 999px;
+  background: var(--mc-bg-muted); font-size: 12.5px; font-weight: 500;
   color: var(--mc-text-secondary); cursor: pointer;
-  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
-.file-nav-btn:hover { color: var(--mc-text-primary); background: var(--mc-bg-elevated); }
+.file-nav-btn:hover { color: var(--mc-text-primary); background: var(--mc-card-bg); }
+.file-nav-btn:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 .file-nav-btn.active {
   background: var(--mc-primary-bg);
   border-color: var(--mc-primary);
-  color: var(--mc-text-primary);
+  color: var(--mc-primary);
 }
 .file-nav-name { letter-spacing: 0.1px; }
 

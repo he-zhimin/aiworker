@@ -24,27 +24,21 @@ import com.aiworker.workspace.core.service.WorkspaceService;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Pin the cross-workspace authorization guard added to
- * {@link ConversationService#isConversationOwner(String, String)} in response
- * to issue #344.
+ * Pin the authorization contract of
+ * {@link ConversationService#isConversationOwner(String, String)}.
  *
- * <p>Pre-fix behavior: any logged-in user could reach a system / IM / webchat
- * -owned conversation by id, regardless of which workspace the conversation
- * lived in. List endpoints filtered by {@code workspaceId}, direct-access
- * endpoints did not — an asymmetry that becomes a cross-workspace breach once
- * workspaces are untrusted isolation boundaries.
- *
- * <p>Post-fix behavior: shared conversations are visible only to members of
- * their own workspace (plus global admins, plus the legacy escape hatches for
- * pre-workspace rows and anonymous permitAll reconnects).
+ * <p>Deployment model: single-company, internal. The workspace is an
+ * organizational grouping, <b>not</b> a human permission boundary — every
+ * authenticated account may open shared (system-owned) conversations, while
+ * another user's private conversation stays unreadable. The earlier #344
+ * cross-workspace membership check was removed together with that boundary;
+ * these tests lock in the current semantics so the relaxation is deliberate
+ * and visibility is not re-tightened by accident.
  *
  * <p>Pure-Mockito (no Spring context) so the test stays fast and isolated.
  *
@@ -86,66 +80,60 @@ class ConversationServiceOwnershipWorkspaceTest {
     }
 
     // ------------------------------------------------------------------
-    // 1. Direct owner — no workspace check needed
+    // 1. Direct owner — always allowed
     // ------------------------------------------------------------------
 
     @Test
-    @DisplayName("direct owner: always allowed, no membership lookup")
+    @DisplayName("direct owner: allowed")
     void directOwnerShortCircuits() {
         when(conversationMapper.selectOne(any())).thenReturn(conv(ALICE_CONV, "alice", WS_TENANT_A));
 
         assertThat(service.isConversationOwner(ALICE_CONV, "alice")).isTrue();
-
-        // Workspace membership is NOT consulted — alice owns it, end of story.
-        verify(workspaceService, never()).hasPermissionCached(anyLong(), anyLong(), anyString());
     }
 
     // ------------------------------------------------------------------
-    // 2. System conv, same-workspace member → allowed
+    // 2. Shared (system-owned) conversations — readable by any account
     // ------------------------------------------------------------------
 
     @Test
-    @DisplayName("system conv in requester's workspace: member passes")
+    @DisplayName("system conv: another authenticated user in the same workspace passes")
     void systemConvSameWorkspaceMember() {
         when(conversationMapper.selectOne(any())).thenReturn(conv(SYSTEM_CONV, "system", WS_TENANT_A));
-        when(workspaceService.hasPermissionCached(WS_TENANT_A, ALICE_USER_ID, "viewer"))
-                .thenReturn(true);
 
         assertThat(service.isConversationOwner(SYSTEM_CONV, "alice")).isTrue();
     }
 
-    // ------------------------------------------------------------------
-    // 3. System conv, cross-workspace user → DENIED (the #344 fix)
-    // ------------------------------------------------------------------
+    @Test
+    @DisplayName("system conv: workspace is not a permission boundary — cross-workspace user passes")
+    void systemConvCrossWorkspaceAllowed() {
+        when(conversationMapper.selectOne(any())).thenReturn(conv(SYSTEM_CONV, "system", WS_TENANT_A));
+
+        assertThat(service.isConversationOwner(SYSTEM_CONV, "bob")).isTrue();
+    }
 
     @Test
-    @DisplayName("system conv in another workspace: non-member rejected (#344)")
-    void systemConvCrossWorkspaceRejected() {
-        when(conversationMapper.selectOne(any())).thenReturn(conv(SYSTEM_CONV, "system", WS_TENANT_A));
-        // Bob is not a member of tenant A.
-        when(workspaceService.hasPermissionCached(WS_TENANT_A, BOB_USER_ID, "viewer"))
-                .thenReturn(false);
+    @DisplayName("private conv of another user in the same workspace: rejected")
+    void otherUsersPrivateConvRejected() {
+        when(conversationMapper.selectOne(any())).thenReturn(conv(ALICE_CONV, "alice", WS_TENANT_A));
 
-        assertThat(service.isConversationOwner(SYSTEM_CONV, "bob")).isFalse();
+        assertThat(service.isConversationOwner(ALICE_CONV, "bob")).isFalse();
     }
 
     // ------------------------------------------------------------------
-    // 4. Global admin bypass
+    // 3. Global admin bypass
     // ------------------------------------------------------------------
 
     @Test
-    @DisplayName("system conv in another workspace: global admin bypasses")
-    void systemConvAdminBypass() {
+    @DisplayName("admin bypasses the shared/private distinction")
+    void adminBypass() {
         when(authService.findByUsername("admin")).thenReturn(user(ADMIN_USER_ID, "admin"));
-        when(conversationMapper.selectOne(any())).thenReturn(conv(SYSTEM_CONV, "system", WS_TENANT_A));
+        when(conversationMapper.selectOne(any())).thenReturn(conv(ALICE_CONV, "alice", WS_TENANT_A));
 
-        // Admin skips the membership check entirely.
-        assertThat(service.isConversationOwner(SYSTEM_CONV, "admin")).isTrue();
-        verify(workspaceService, never()).hasPermissionCached(anyLong(), anyLong(), anyString());
+        assertThat(service.isConversationOwner(ALICE_CONV, "admin")).isTrue();
     }
 
     // ------------------------------------------------------------------
-    // 5. Anonymous / permitAll reconnect — user lookup returns null
+    // 4. Anonymous / permitAll reconnect — user lookup returns null
     // ------------------------------------------------------------------
 
     @Test
@@ -154,9 +142,7 @@ class ConversationServiceOwnershipWorkspaceTest {
         when(conversationMapper.selectOne(any())).thenReturn(conv(SYSTEM_CONV, "system", WS_TENANT_A));
         when(authService.findByUsername("anonymous")).thenReturn(null);
 
-        // Pre-fix: anonymous could see system convs. Preserve that.
         assertThat(service.isConversationOwner(SYSTEM_CONV, "anonymous")).isTrue();
-        verify(workspaceService, never()).hasPermissionCached(anyLong(), anyLong(), anyString());
     }
 
     @Test
@@ -169,36 +155,33 @@ class ConversationServiceOwnershipWorkspaceTest {
     }
 
     // ------------------------------------------------------------------
-    // 6. Legacy rows without workspace_id — fall back to old logic
+    // 5. Legacy rows without workspace_id — fall back to old logic
     // ------------------------------------------------------------------
 
     @Test
-    @DisplayName("conv without workspace_id: legacy system-owner check, no membership lookup")
+    @DisplayName("conv without workspace_id: legacy system-owner check")
     void legacyConvWithoutWorkspace() {
         when(conversationMapper.selectOne(any())).thenReturn(conv(SYSTEM_CONV, "system", null));
 
         assertThat(service.isConversationOwner(SYSTEM_CONV, "bob")).isTrue();
-        verify(workspaceService, never()).hasPermissionCached(anyLong(), anyLong(), anyString());
     }
 
     // ------------------------------------------------------------------
-    // 7. Webchat convs — already isolated; verify the fix doesn't open them
+    // 6. Webchat convs — already isolated; verify the relaxation doesn't open them
     // ------------------------------------------------------------------
 
     @Test
-    @DisplayName("webchat conv: invisible to a JWT user even when they share the workspace")
+    @DisplayName("webchat conv: invisible to a JWT user")
     void webchatConvInvisibleToJwtUser() {
         when(conversationMapper.selectOne(any())).thenReturn(conv(WEBCHAT_CONV, "webchat:vA", WS_TENANT_A));
-        when(workspaceService.hasPermissionCached(WS_TENANT_A, ALICE_USER_ID, "viewer"))
-                .thenReturn(true);
 
-        // Alice is a member of the conv's workspace, but the conv is owned by
-        // "webchat:vA" — not "system" — so the final OR-clause returns false.
+        // The conv is owned by "webchat:vA" — not "system" — so the final
+        // OR-clause returns false.
         assertThat(service.isConversationOwner(WEBCHAT_CONV, "alice")).isFalse();
     }
 
     @Test
-    @DisplayName("webchat conv: global admin can still reach it (consistent with system convs)")
+    @DisplayName("webchat conv: global admin can still reach it")
     void webchatConvAdminBypass() {
         when(authService.findByUsername("admin")).thenReturn(user(ADMIN_USER_ID, "admin"));
         when(conversationMapper.selectOne(any())).thenReturn(conv(WEBCHAT_CONV, "webchat:vA", WS_TENANT_A));
@@ -207,7 +190,7 @@ class ConversationServiceOwnershipWorkspaceTest {
     }
 
     // ------------------------------------------------------------------
-    // 8. Edge cases
+    // 7. Edge cases
     // ------------------------------------------------------------------
 
     @Test
@@ -216,18 +199,6 @@ class ConversationServiceOwnershipWorkspaceTest {
         when(conversationMapper.selectOne(any())).thenReturn(null);
 
         assertThat(service.isConversationOwner("missing", "alice")).isFalse();
-    }
-
-    @Test
-    @DisplayName("system conv + same-workspace member that the workspace service lost track of: rejected")
-    void systemConvMemberCacheMiss() {
-        when(conversationMapper.selectOne(any())).thenReturn(conv(SYSTEM_CONV, "system", WS_TENANT_A));
-        // Membership cache returns false even though we'd expect this user to
-        // be a member — defense in depth: when in doubt, deny.
-        when(workspaceService.hasPermissionCached(eq(WS_TENANT_A), eq(ALICE_USER_ID), eq("viewer")))
-                .thenReturn(false);
-
-        assertThat(service.isConversationOwner(SYSTEM_CONV, "alice")).isFalse();
     }
 
     // ------------------------------------------------------------------
@@ -248,8 +219,8 @@ class ConversationServiceOwnershipWorkspaceTest {
     @Test
     @DisplayName("getOrCreate: existing row in another workspace → rejected, no insert")
     void getOrCreateCrossWorkspaceRejected() {
-        // An existing conversation owned by workspace A; a caller from workspace B
-        // resolving the same id must be refused rather than silently writing into A.
+        // Channel scoping still refuses to write into another workspace's
+        // conversation id even though reads are no longer workspace-gated.
         when(conversationMapper.selectOne(any()))
                 .thenReturn(conv(ALICE_CONV, "alice", WS_TENANT_A));
 

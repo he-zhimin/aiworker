@@ -11,11 +11,11 @@
       <span class="group-hint">{{ t('settings.models.sidecar.hint') }}</span>
     </h3>
 
-    <div v-if="loading" class="loading-state">{{ t('common.loading') }}</div>
+    <McStateView v-if="loading" state="loading" :description="t('common.loading')" />
 
     <div v-else class="sidecar-cards">
       <!-- Vision sidecar (active) -->
-      <div class="sidecar-card" :class="{ 'is-configured': !!visionModelId }">
+      <div class="sidecar-card mc-surface-card" :class="{ 'is-configured': !!visionModelId }">
         <div class="sidecar-card__head">
           <div class="sidecar-card__icon" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -46,7 +46,7 @@
         <div class="sidecar-card__actions">
           <span v-if="savedTip === 'vision'" class="sidecar-saved">✓ {{ t('common.saved') }}</span>
           <button
-            class="card-btn save-btn"
+            class="mc-btn mc-btn--primary save-btn"
             :disabled="saving === 'vision' || !visionDirty"
             @click="onSaveVision"
           >{{ saving === 'vision' ? t('common.saving') : t('common.save') }}</button>
@@ -54,7 +54,7 @@
       </div>
 
       <!-- Video sidecar (reserved; renders dimmer to set expectations) -->
-      <div class="sidecar-card sidecar-card--reserved">
+      <div class="sidecar-card sidecar-card--reserved mc-surface-card">
         <div class="sidecar-card__head">
           <div class="sidecar-card__icon" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -83,7 +83,7 @@
         <div class="sidecar-card__actions">
           <span v-if="savedTip === 'video'" class="sidecar-saved">✓ {{ t('common.saved') }}</span>
           <button
-            class="card-btn save-btn"
+            class="mc-btn mc-btn--primary save-btn"
             :disabled="saving === 'video' || !videoDirty"
             @click="onSaveVideo"
           >{{ saving === 'video' ? t('common.saving') : t('common.save') }}</button>
@@ -98,6 +98,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { modelApi, settingsApi } from '@/api'
 import ModelPicker from '@/components/common/ModelPicker.vue'
+import McStateView from '@/components/common/McStateView.vue'
 
 interface ModelOption {
   id: string | number
@@ -229,14 +230,6 @@ defineExpose({ refresh: loadAll })
   color: var(--mc-text-tertiary);
   margin-left: 4px;
 }
-.loading-state {
-  padding: 32px;
-  text-align: center;
-  color: var(--mc-text-tertiary);
-  background: var(--mc-bg-sunken);
-  border-radius: 8px;
-}
-
 .sidecar-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
@@ -245,14 +238,13 @@ defineExpose({ refresh: loadAll })
 
 .sidecar-card {
   padding: 16px;
-  background: var(--mc-bg-elevated);
-  border: 1px solid var(--mc-border);
-  border-radius: 8px;
   display: flex;
   flex-direction: column;
   gap: 14px;
   transition: border-color 120ms ease;
 }
+/* 非交互静态卡，不跟随 hover 抬升。 */
+.sidecar-card:hover { box-shadow: var(--mc-shadow-soft); }
 .sidecar-card.is-configured {
   border-color: color-mix(in srgb, var(--mc-primary) 35%, var(--mc-border));
 }
@@ -272,7 +264,7 @@ defineExpose({ refresh: loadAll })
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
+  border-radius: var(--mc-radius-sm);
   background: var(--mc-bg-sunken);
   color: var(--mc-text-secondary);
 }
@@ -303,23 +295,23 @@ defineExpose({ refresh: loadAll })
   flex-shrink: 0;
   font-size: 11px;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--mc-radius-full);
   font-weight: 600;
   letter-spacing: 0.02em;
 }
 .status--ok {
-  background: color-mix(in srgb, var(--mc-primary) 12%, transparent);
+  background: var(--mc-primary-bg);
   color: var(--mc-primary);
 }
 .status--idle {
-  background: var(--mc-bg-sunken);
+  background: var(--mc-bg-muted);
   color: var(--mc-text-tertiary);
 }
 .reserved-badge {
   font-size: 10px;
   padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--mc-bg-sunken);
+  border-radius: var(--mc-radius-sm);
+  background: var(--mc-bg-muted);
   color: var(--mc-text-tertiary);
   font-weight: 600;
   text-transform: uppercase;
@@ -342,30 +334,17 @@ defineExpose({ refresh: loadAll })
 }
 .sidecar-saved {
   font-size: 12px;
-  color: var(--mc-success, #22c55e);
+  color: var(--mc-success);
   animation: fade-in 160ms ease;
 }
 @keyframes fade-in {
   from { opacity: 0; transform: translateY(-2px); }
   to { opacity: 1; transform: translateY(0); }
 }
-.card-btn {
-  padding: 6px 16px;
-  font-size: 12px;
-  border-radius: 4px;
-  border: 1px solid var(--mc-primary);
-  background: var(--mc-primary-bg);
-  color: var(--mc-primary);
-  cursor: pointer;
-  font-weight: 600;
-  transition: opacity 120ms ease, background 120ms ease, color 120ms ease;
-}
-.card-btn:hover:not(:disabled) {
-  background: var(--mc-primary);
-  color: #fff;
-}
-.card-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+.save-btn {
+  flex-shrink: 0;
+  min-height: 32px;
+  padding: 0 14px;
+  font-size: 13px;
 }
 </style>

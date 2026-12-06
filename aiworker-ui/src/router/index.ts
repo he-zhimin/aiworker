@@ -3,6 +3,7 @@ import { ElMessage } from 'element-plus'
 import type { Capability } from '@/composables/capabilities'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import { i18n } from '@/i18n'
+import { STORAGE_KEYS } from '@/utils/storageKeys'
 
 // Augment vue-router's RouteMeta so each route can declare its capability gate.
 declare module 'vue-router' {
@@ -61,6 +62,28 @@ const router = createRouter({
           meta: { title: 'Task Board', requiredCapability: 'manage:agents' },
         },
         {
+          // Read-only run workbench: snapshot graph, events, attempts,
+          // checkpoints, files, SCM and (admin) sandbox terminal.
+          path: 'runs/:runId',
+          name: 'RunWorkbench',
+          component: () => import('@/views/workbench/RunWorkbench.vue'),
+          meta: { title: 'Run Workbench' },
+        },
+        {
+          path: 'requirements',
+          name: 'Requirements',
+          component: () => import('@/views/Requirements.vue'),
+          // Read is any member (backend enforces viewer); writes are gated
+          // per requirement owner/admin server-side.
+          meta: { title: 'Requirements' },
+        },
+        {
+          path: 'notifications',
+          name: 'Notifications',
+          component: () => import('@/views/Notifications.vue'),
+          meta: { title: 'Notifications' },
+        },
+        {
           // Live runtime view folded into the Agents page as a sub-view.
           // Kept as a redirect so old links / bookmarks still resolve.
           path: 'backstage',
@@ -110,6 +133,12 @@ const router = createRouter({
           name: 'Skills',
           component: () => import('@/views/SkillMarket.vue'),
           meta: { title: 'Skills', requiredCapability: 'manage:skills' },
+        },
+        {
+          path: 'sops',
+          name: 'Sops',
+          component: () => import('@/views/Sop/index.vue'),
+          meta: { title: 'SOPs', requiredCapability: 'manage:skills' },
         },
         {
           path: 'content-calendar',
@@ -294,6 +323,12 @@ const router = createRouter({
               meta: { title: 'Settings - Feature Flags', requiredCapability: 'manage:settings' },
             },
             {
+              path: 'code-projects',
+              name: 'SettingsCodeProjects',
+              component: () => import('@/views/Settings/CodeProjects/index.vue'),
+              meta: { title: 'Settings - Code Projects', requiredCapability: 'manage:settings' },
+            },
+            {
               path: 'about',
               name: 'SettingsAbout',
               component: () => import('@/views/Settings/About/index.vue'),
@@ -397,8 +432,10 @@ const router = createRouter({
 // to a protected route (the store enforces default-deny while accessLoaded is
 // false; we await refreshAccess so the decision is made on real data).
 router.beforeEach(async (to) => {
-  if (import.meta.env.VITE_SKIP_AUTH === 'true') return true
-  const token = localStorage.getItem('token')
+  // Dev-only auth bypass (VITE_SKIP_AUTH). Hard-gated to DEV builds so a
+  // production bundle can never be shipped with the router unguarded.
+  if (import.meta.env.DEV && import.meta.env.VITE_SKIP_AUTH === 'true') return true
+  const token = localStorage.getItem(STORAGE_KEYS.token)
 
   if (to.name === 'Login' && token) return { path: '/' }
   if (to.name !== 'Login' && !token) return { name: 'Login' }

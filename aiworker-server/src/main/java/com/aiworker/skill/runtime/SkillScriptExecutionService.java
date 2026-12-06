@@ -83,7 +83,24 @@ public class SkillScriptExecutionService {
      * @return 执行结果
      */
     public ScriptResult execute(Path scriptPath, List<String> args, Map<String, String> envVars) {
-        return executeResolved(scriptPath, args, envVars, DEFAULT_TIMEOUT_SECONDS, false);
+        return execute(scriptPath, args, envVars, null);
+    }
+
+    /**
+     * 执行脚本，允许调用方覆盖超时（长任务用）。
+     *
+     * @param timeoutSeconds 超时秒数；null 或 ≤0 用默认 30 秒，>600 收紧到 600 秒
+     */
+    public ScriptResult execute(Path scriptPath, List<String> args, Map<String, String> envVars,
+                                Long timeoutSeconds) {
+        return executeResolved(scriptPath, args, envVars, clampTimeout(timeoutSeconds), false);
+    }
+
+    static long clampTimeout(Long timeoutSeconds) {
+        if (timeoutSeconds == null || timeoutSeconds <= 0) {
+            return DEFAULT_TIMEOUT_SECONDS;
+        }
+        return Math.min(timeoutSeconds, MAX_TIMEOUT_SECONDS);
     }
 
     /**
@@ -123,10 +140,7 @@ public class SkillScriptExecutionService {
             return ScriptResult.error(-1, "Working directory does not exist: " + workingDir);
         }
 
-        long timeout = DEFAULT_TIMEOUT_SECONDS;
-        if (timeoutSeconds != null && timeoutSeconds > 0) {
-            timeout = Math.min(timeoutSeconds, MAX_TIMEOUT_SECONDS);
-        }
+        long timeout = clampTimeout(timeoutSeconds);
 
         // No caller-supplied directory (e.g. an agent with no workspace base path):
         // run in a private scratch directory and remove it afterward. Mirrors the

@@ -3,6 +3,7 @@ import { ref, computed } from 'vue'
 import { workspaceTeamApi } from '@/api/index'
 import type { Capability, WorkspaceRole } from '@/composables/capabilities'
 import { ROLE_LEVEL } from '@/composables/capabilities'
+import { STORAGE_KEYS } from '@/utils/storageKeys'
 
 export interface Workspace {
   // Backend-issued Snowflake id — kept as a string for its whole lifecycle so a
@@ -30,7 +31,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   // coercion here would corrupt every non-default workspace id and the reloaded
   // value would match no workspace, silently snapping back to Default.
   const currentWorkspaceId = ref<string | null>(
-    localStorage.getItem('mc-workspace-id') || null
+    localStorage.getItem(STORAGE_KEYS.workspaceId) || null
   )
   const loading = ref(false)
 
@@ -130,7 +131,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   async function switchWorkspace(id: string) {
     currentWorkspaceId.value = id
-    localStorage.setItem('mc-workspace-id', id)
+    localStorage.setItem(STORAGE_KEYS.workspaceId, id)
     accessLoaded.value = false
     currentCapabilities.value = new Set()
     await refreshAccess()

@@ -47,8 +47,12 @@ import java.util.Optional;
  *   <li>Decode {@code action.value} → null check</li>
  *   <li>Look up {@code PendingApproval} by id</li>
  *   <li>Identity check: clicker (open_id) vs original requester</li>
- *   <li>Inject synthetic {@code /approve} or {@code /deny} command —
- *       router does the resolve + replay</li>
+ *   <li>{@code wf-} approvals: ack immediately, then resolve on the
+ *       adapter's async worker (DB transaction + event fan-out exceeds
+ *       Feishu's ~3s callback window) and report failures as a chat
+ *       message</li>
+ *   <li>Agent approvals: inject synthetic {@code /approve} or
+ *       {@code /deny} command — router does the resolve + replay</li>
  *   <li>Build {@link P2CardActionTriggerResponse} with the resolved
  *       card JSON + toast and return it</li>
  * </ol>
@@ -125,7 +129,8 @@ public class ToolGuardCardHandler implements FeishuCardHandler {
         // workflow:run:{runId}, which no IM conversation matches, so the
         // router's findPendingByConversation would miss it).
         if (pendingId.startsWith("wf-")) {
-            return handleWorkflowApproval(pendingId, decoded.toolName(), act, clickerOpenId);
+            return handleWorkflowApproval(adapter, pending, decoded.toolName(), act,
+                    clickerOpenId, context);
         }
 
         // Agent/cron ("system") or unattributed (null) approvals have no human
@@ -174,46 +179,99 @@ public class ToolGuardCardHandler implements FeishuCardHandler {
     // ------------------------------------------------------------------
 
     /**
-     * Resolve a {@code wf-} workflow approval directly from the card click,
-     * bypassing the synthetic /approve injection. Workflow approvals live
-     * under a synthetic {@code workflow:run:{runId}} conversationId that no
-     * IM conversation matches, so the router path is a dead end. Instead we
-     * resolve inline (mirroring the Web / WebChat path); the
-     * {@link com.aiworker.workflow.runtime.ApprovalResumeBridge} then picks up
-     * the {@code WorkflowApprovalResolvedEvent} published inside
-     * {@code ApprovalWorkflowService.resolve} and resumes the paused run.
+     * Resolve a {@code wf-} workflow approval from the card click.
      *
-     * <p>No tool-call replay is needed — a workflow {@code await_approval}
-     * step is a declarative gate, not a tool invocation; resume simply
-     * advances to the next step.
+     * <p><b>3-second callback window</b>: Feishu kills a callback response
+     * that takes longer than ~3s. {@code ApprovalWorkflowService.resolve}
+     * does a DB transaction plus a post-commit event/SSE fan-out, so it runs
+     * on the adapter's async worker after we have already acked. The clicker
+     * sees an "已受理，正在处理" card immediately; the final outcome arrives
+     * as a plain text message so it is never lost.
+     *
+     * <p>Workflow approvals live under a synthetic
+     * {@code workflow:run:{runId}} conversationId that no IM conversation
+     * matches, so the synthetic /approve injection is a dead end here; we
+     * resolve inline (mirroring the Web / WebChat path) and let
+     * {@link com.aiworker.workflow.runtime.ApprovalResumeBridge} pick up the
+     * {@code WorkflowApprovalResolvedEvent}.
      *
      * <p>Identity: any audience member may resolve. The card only reaches
      * the channels declared in {@code await_approval.approverChannels}
      * (pushed by {@code AwaitApprovalStepAdapter}'s notify step), so whoever
      * can see it is a designated approver.
      */
-    private P2CardActionTriggerResponse handleWorkflowApproval(String pendingId, String toolName,
-                                                                ToolGuardButtonValue.Action act,
-                                                                String clickerOpenId) {
+    private P2CardActionTriggerResponse handleWorkflowApproval(
+            FeishuChannelAdapter adapter, PendingApproval pending, String toolName,
+            ToolGuardButtonValue.Action act, String clickerOpenId, CallBackContext context) {
+        String pendingId = pending.getPendingId();
         if (approvalWorkflowService == null) {
             log.warn("[feishu-toolguard] ApprovalWorkflowService unavailable, cannot resolve wf- {} "
                     + "(use the admin console)", pendingId);
             return buildErrorResponse("⚠️ 工作流审批需在管理端处理");
         }
         String decision = act == ToolGuardButtonValue.Action.APPROVE ? "approved" : "denied";
+        String fallbackChatId = resolveFallbackChatId(pending, context);
+
+        adapter.runAsync(() -> resolveWorkflowApprovalAndNotify(
+                adapter, pendingId, decision, fallbackChatId, clickerOpenId));
+        log.info("[feishu-toolguard] Accepted wf- {} ({}) from {}, resolving async",
+                pendingId, decision, abbrev(clickerOpenId));
+        return buildAcceptedResponse(toolName, act);
+    }
+
+    /**
+     * Async half of {@link #handleWorkflowApproval} — runs off the callback
+     * thread. Success needs no extra message（卡片已显示受理）; failures and
+     * races are reported back into the chat with the approval id baked in,
+     * otherwise the clicker would never learn the click did nothing.
+     */
+    private void resolveWorkflowApprovalAndNotify(FeishuChannelAdapter adapter, String pendingId,
+                                                   String decision, String chatId,
+                                                   String clickerOpenId) {
         try {
             ResolveOutcome outcome = approvalWorkflowService.resolve(pendingId, clickerOpenId, decision);
             if (!outcome.dbSynced()) {
-                // already resolved / superseded — not an error, but tell the clicker.
                 log.info("[feishu-toolguard] wf- {} already resolved: {}", pendingId, outcome.decision());
-                return buildExpiredResponse(toolName);
+                notifyFallback(adapter, chatId, pendingId,
+                        "未能" + ("approved".equals(decision) ? "批准" : "拒绝")
+                                + "：当前状态为 " + outcome.decision() + "（已失效或已被他人处理）");
+                return;
             }
             log.info("[feishu-toolguard] Resolved wf- {} as {} by {} (run resume delegated to bridge)",
                     pendingId, decision, abbrev(clickerOpenId));
-            return buildResolvedResponse(toolName, act, clickerOpenId);
         } catch (Exception e) {
             log.error("[feishu-toolguard] Failed to resolve wf- {}: {}", pendingId, e.getMessage(), e);
-            return buildErrorResponse("⚠️ 工作流审批未生效，请重试或在管理端处理");
+            notifyFallback(adapter, chatId, pendingId,
+                    "未能" + ("approved".equals(decision) ? "批准" : "拒绝")
+                            + "：审批未生效（" + e.getMessage() + "），请在管理端处理");
+        }
+    }
+
+    /**
+     * Best-effort chat target for the async outcome message. The card context
+     * carries the chat even for 1:1 bot chats; {@code replyTarget} is the
+     * stored fallback for cards sent before this field existed.
+     */
+    private static String resolveFallbackChatId(PendingApproval pending, CallBackContext context) {
+        String chatId = context != null ? context.getOpenChatId() : null;
+        if (chatId != null && !chatId.isBlank()) {
+            return chatId;
+        }
+        String replyTarget = pending.getReplyTarget();
+        return replyTarget != null && !replyTarget.isBlank() ? replyTarget : null;
+    }
+
+    private static void notifyFallback(FeishuChannelAdapter adapter, String chatId,
+                                       String pendingId, String reason) {
+        if (chatId == null || chatId.isBlank()) {
+            log.warn("[feishu-toolguard] No chat target for fallback notice (pending={})", pendingId);
+            return;
+        }
+        try {
+            adapter.sendMessage(chatId, "⚠️ 审批单号 " + pendingId + " " + reason);
+        } catch (Exception e) {
+            log.warn("[feishu-toolguard] Fallback notice failed (pending={}): {}",
+                    pendingId, e.getMessage());
         }
     }
 
@@ -232,6 +290,20 @@ public class ToolGuardCardHandler implements FeishuCardHandler {
 
         P2CardActionTriggerResponse resp = new P2CardActionTriggerResponse();
         resp.setToast(buildToast(approve ? "info" : "warning", title));
+        resp.setCard(wrapCard(card));
+        return resp;
+    }
+
+    private static P2CardActionTriggerResponse buildAcceptedResponse(
+            String toolName, ToolGuardButtonValue.Action act) {
+        boolean approve = act == ToolGuardButtonValue.Action.APPROVE;
+        String title = approve ? "⏳ 已受理，正在批准" : "⏳ 已受理，正在拒绝";
+        String desc = "**工具**: `" + (toolName == null ? "" : toolName) + "`\n"
+                + "*结果稍后同步到本会话*";
+        Map<String, Object> card = ToolGuardCardRenderer.buildResolvedCard(title, desc, "grey");
+
+        P2CardActionTriggerResponse resp = new P2CardActionTriggerResponse();
+        resp.setToast(buildToast("info", title));
         resp.setCard(wrapCard(card));
         return resp;
     }
@@ -351,6 +423,9 @@ public class ToolGuardCardHandler implements FeishuCardHandler {
                 .inputMode("text")
                 .timestamp(LocalDateTime.now())
                 .replyToken(replyToken)
+                // 卡片点击是已授权的显式操作：标记为 @bot，避免被路由层
+                // 「群聊必须 @ 才唤醒」的二级闸误杀。
+                .botMentioned(true)
                 .rawPayload(Map.of(
                         "feishu_button_click", true,
                         "feishu_pending_id", pending.getPendingId()

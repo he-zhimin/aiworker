@@ -9,7 +9,7 @@
 
 ## 一、现象
 
-在 SRM 域工作区（`2093966369445474305`）打开/继续某团队任务对话时，前端报错：
+在 Demo 域工作区（`<workspace-id>`）打开/继续某团队任务对话时，前端报错：
 
 ```
 发生了未知错误
@@ -19,10 +19,10 @@
 后端日志对应：
 
 ```
-[Conversation] Cross-workspace conversationId collision: id=team-task-<uuid> owner=1 requested=2093966369445474305
+[Conversation] Cross-workspace conversationId collision: id=team-task-<uuid> owner=1 requested=<workspace-id>
 ```
 
-`owner=1`（通用工作区）而 `requested` 是 SRM 域工作区 → `ConversationService` 判定跨工作区冲突，拒绝写入。
+`owner=1`（通用工作区）而 `requested` 是 Demo 域工作区 → `ConversationService` 判定跨工作区冲突，拒绝写入。
 
 ## 二、根因（代码链）
 
@@ -46,14 +46,14 @@
    ```
    （`ConversationService.java:345`）
 
-**结论**：任何 `team-task-*` 子会话新建时，`workspaceId=null` → 落进 workspace 1。若团队本体在其它工作区（如 SRM 域），子会话与团队工作区不一致；一旦会话已存在且归属 1，在其它工作区继续对话即撞跨工作区拒绝逻辑（`ConversationService.java:350-362`）。
+**结论**：任何 `team-task-*` 子会话新建时，`workspaceId=null` → 落进 workspace 1。若团队本体在其它工作区（如 Demo 域），子会话与团队工作区不一致；一旦会话已存在且归属 1，在其它工作区继续对话即撞跨工作区拒绝逻辑（`ConversationService.java:350-362`）。
 
 > 注：`team-task-` 前缀每次用 UUID 新建，因此每次任务子会话都是新 ID，不会跟「别的工作区的同名旧会话」撞——但**同一个** `team-task-*` 会话，在错误工作区继续对话就会撞。
 
 ## 三、影响范围
 
-- 在非 workspace 1 的团队（如 SRM 域团队）发起任务时，成员执行会话落在 workspace 1。
-- 用户在团队所属工作区（SRM 域）查看/继续任务 → 报「会话不属于当前工作区」。
+- 在非 workspace 1 的团队（如 Demo 域团队）发起任务时，成员执行会话落在 workspace 1。
+- 用户在团队所属工作区（Demo 域）查看/继续任务 → 报「会话不属于当前工作区」。
 - 若切回 workspace 1 可见成员进展（会话实际在 1），但团队本体归属被割裂，体验混乱。
 
 ## 四、修 bug 建议（最小改动）
@@ -72,10 +72,10 @@ conversationService.createChildConversation(childConvId, memberId, "system",
 
 ## 五、复现
 
-1. 建一个归属 SRM 域（`2093966369445474305`）的团队。
+1. 建一个归属 Demo 域（`<workspace-id>`）的团队。
 2. 由 lead（或 admin 从 dashboard）发起一个任务。
 3. 成员执行会话生成 `team-task-<uuid>`（落 workspace 1）。
-4. 在 SRM 域工作区打开该任务 → 报错。
+4. 在 Demo 域工作区打开该任务 → 报错。
 
 ## 六、本次临时缓解（未经修复前的绕开方案）
 

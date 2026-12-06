@@ -38,7 +38,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class DingTalkMediaUploader {
 
-    private static final String UPLOAD_URL = "https://oapi.dingtalk.com/media/upload";
+    private static final String UPLOAD_URL = com.aiworker.channel.config.ChannelApiUrls.dingTalkOapi() + "/media/upload";
 
     /** 钉钉单文件大小上限 20 MB —— 不是我们的政策，是钉钉服务端拒绝上传更大的，提前拦下省一次失败往返 */
     public static final int MAX_FILE_BYTES = 20 * 1024 * 1024;

@@ -1,4 +1,8 @@
-// @vitest-environment happy-dom
+// jsdom, not happy-dom: under happy-dom 20 DOMPurify 3.x reads tags through a
+// cached Node.prototype getter that yields '' and unwraps every root element,
+// so `.product-cards` wrappers (and the attribute hooks keyed on them) vanish.
+// jsdom implements the getters DOMPurify expects, matching real browsers.
+// @vitest-environment jsdom
 import { describe, it, expect } from 'vitest'
 import { useMarkdownRenderer } from '../useMarkdownRenderer'
 

@@ -38,6 +38,20 @@ public class AvailableToolDTO {
     /** Human-readable provider label — server display name for MCP, empty for builtin. */
     private String providerName;
 
+    /**
+     * Provider kind for MCP rows: {@code "external"} for operator-configured
+     * servers, {@code "datasource"} for datasource-backed servers. Null for
+     * non-MCP sources.
+     */
+    private String providerType;
+
+    /**
+     * {@code true} when the provider is scoped to a single business resource
+     * (currently datasource MCP) and must only be granted via an explicit
+     * per-agent binding — it is never auto-inherited by unrestricted agents.
+     */
+    private boolean exclusive;
+
     /** What the UI saves into {@code aiworker_agent_tool.tool_name}. */
     private String name;
 

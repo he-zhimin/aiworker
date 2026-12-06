@@ -218,14 +218,14 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: rgba(20, 14, 10, 0.42);
+  background: var(--live-focus-panel-focus-backdrop-bg);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   overflow-y: auto;
 }
 
 html.dark .focus-backdrop {
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--live-focus-panel-focus-backdrop-bg);
 }
 
 .focus-fade-enter-active,
@@ -261,8 +261,8 @@ html.dark .focus-backdrop {
   overflow-y: auto;
   padding: 36px 32px 28px;
   border-radius: 24px;
-  box-shadow: 0 32px 80px -20px rgba(0, 0, 0, 0.35),
-              0 8px 24px -8px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 32px 80px -20px var(--live-focus-panel-focus-panel-shadow),
+              0 8px 24px -8px var(--live-focus-panel-focus-panel-shadow-2);
 }
 
 .focus-close {
@@ -373,9 +373,9 @@ html.dark .focus-backdrop {
 }
 
 html.dark .focus-tool-chip {
-  background: rgba(92, 166, 157, 0.14);
+  background: var(--live-focus-panel-focus-tool-chip-bg);
   color: hsl(170, 35%, 72%);
-  border-color: rgba(92, 166, 157, 0.2);
+  border-color: var(--live-focus-panel-focus-tool-chip-border);
 }
 
 .focus-callout {
@@ -417,7 +417,7 @@ html.dark .focus-callout {
   background: radial-gradient(
     circle at center,
     var(--mc-accent-soft) 0%,
-    rgba(220, 232, 228, 0) 72%
+    var(--live-focus-panel-time-ring-before-bg) 72%
   );
   pointer-events: none;
   transition: background 0.3s ease;
@@ -435,16 +435,16 @@ html.dark .focus-callout {
 html.dark .time-ring::before {
   background: radial-gradient(
     circle at center,
-    rgba(92, 166, 157, 0.14) 0%,
-    rgba(92, 166, 157, 0) 72%
+    var(--live-focus-panel-time-ring-before-bg) 0%,
+    var(--live-focus-panel-time-ring-before-bg-2) 72%
   );
 }
 
 html.dark .time-ring-warn::before {
   background: radial-gradient(
     circle at center,
-    rgba(235, 143, 101, 0.16) 0%,
-    rgba(235, 143, 101, 0) 72%
+    var(--live-focus-panel-time-ring-warn-before-bg) 0%,
+    var(--live-focus-panel-time-ring-warn-before-bg-2) 72%
   );
 }
 
@@ -455,7 +455,7 @@ html.dark .time-ring-warn::before {
   transform: rotate(-90deg); /* start from 12 o'clock */
   display: block;
   z-index: 1;
-  filter: drop-shadow(0 1px 2px rgba(28, 20, 16, 0.05));
+  filter: drop-shadow(0 1px 2px var(--live-focus-panel-ring-svg-filter));
 }
 
 .ring-track,
@@ -539,7 +539,7 @@ html.dark .time-ring-warn::before {
 }
 
 html.dark .focus-tile {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--live-focus-panel-focus-tile-bg);
 }
 
 .focus-tile-value {
@@ -657,7 +657,7 @@ html.dark .focus-tile-warn {
   padding: 4px 10px;
   border-radius: 999px;
   border: 1px solid var(--mc-border-light);
-  background: rgba(255, 255, 255, 0.6);
+  background: var(--live-focus-panel-focus-sub-stop-bg);
   font-size: 11px;
   cursor: pointer;
   color: var(--mc-text-secondary);
@@ -670,7 +670,7 @@ html.dark .focus-tile-warn {
 }
 
 html.dark .focus-sub-stop {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--live-focus-panel-focus-sub-stop-bg);
 }
 
 /* ===== Action footer ===== */
@@ -794,13 +794,13 @@ html.dark .agent-avatar-wrap.ring-thinking::before {
   font-weight: 700;
   letter-spacing: -0.02em;
   flex-shrink: 0;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5),
-              0 1px 2px rgba(0, 0, 0, 0.04);
+  box-shadow: inset 0 0 0 1px var(--live-focus-panel-agent-avatar-shadow),
+              0 1px 2px var(--live-focus-panel-agent-avatar-shadow-2);
   overflow: hidden;
 }
 
 html.dark .agent-avatar {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px var(--live-focus-panel-agent-avatar-shadow);
 }
 
 .agent-avatar :deep(.skill-icon) {

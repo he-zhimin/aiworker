@@ -120,14 +120,14 @@
       <div class="modal-footer">
         <button
           v-if="editing"
-          class="btn-danger"
+          class="mc-btn mc-btn--danger"
           @click="onDelete"
         >
           {{ t('common.delete') }}
         </button>
         <div class="footer-spacer" />
-        <button class="btn-secondary" @click="close">{{ t('common.cancel') }}</button>
-        <button class="btn-primary" :disabled="!canSave" @click="onSave">
+        <button class="mc-btn mc-btn--ghost" @click="close">{{ t('common.cancel') }}</button>
+        <button class="mc-btn mc-btn--primary" :disabled="!canSave" @click="onSave">
           {{ t('common.save') }}
         </button>
       </div>
@@ -267,7 +267,7 @@ function onDelete() {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.45);
+  background: var(--mcp-form-modal-modal-overlay-bg);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -275,14 +275,14 @@ function onDelete() {
   padding: 20px;
 }
 .modal {
-  background: var(--mc-bg-elevated);
+  background: var(--mc-card-bg);
   border: 1px solid var(--mc-border);
-  border-radius: 14px;
+  border-radius: var(--mc-radius-xl);
   width: 100%;
   max-height: 90vh;
   display: flex;
   flex-direction: column;
-  box-shadow: var(--mc-shadow-medium);
+  box-shadow: var(--mc-shadow-strong);
 }
 .modal-wide { max-width: 580px; }
 .modal-header {
@@ -308,15 +308,15 @@ function onDelete() {
   padding: 2px 8px;
   background: var(--mc-primary-bg);
   color: var(--mc-primary);
-  border-radius: 999px;
+  border-radius: var(--mc-radius-full);
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 .modal-close {
-  width: 28px;
-  height: 28px;
+  width: var(--mc-icon-button-size);
+  height: var(--mc-icon-button-size);
   border: none;
   background: none;
   cursor: pointer;
@@ -325,9 +325,10 @@ function onDelete() {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
+  border-radius: var(--mc-radius-sm);
 }
-.modal-close:hover { background: var(--mc-bg-sunken); }
+.modal-close:hover { background: var(--mc-bg-sunken); color: var(--mc-text-primary); }
+.modal-close:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 .modal-body { flex: 1; overflow-y: auto; padding: 18px 22px; }
 
 .credential-hint {
@@ -336,14 +337,14 @@ function onDelete() {
   gap: 8px;
   margin: 0 0 14px;
   padding: 9px 12px;
-  background: rgba(252, 211, 77, 0.14);
-  border: 1px solid rgba(252, 211, 77, 0.35);
+  background: var(--mcp-form-modal-credential-hint-bg);
+  border: 1px solid var(--mcp-form-modal-credential-hint-border);
   color: var(--mc-text-primary);
-  border-radius: 8px;
+  border-radius: var(--mc-radius-sm);
   font-size: 12px;
   line-height: 1.5;
 }
-.credential-hint svg { flex-shrink: 0; color: #d97706; margin-top: 1px; }
+.credential-hint svg { flex-shrink: 0; color: var(--mcp-form-modal-credential-hint-text); margin-top: 1px; }
 
 .modal-footer {
   display: flex;
@@ -353,46 +354,6 @@ function onDelete() {
   border-top: 1px solid var(--mc-border-light);
 }
 .footer-spacer { flex: 1; }
-
-.btn-primary {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 9px 16px;
-  background: var(--mc-primary);
-  color: #fff;
-  border: none;
-  border-radius: 10px;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.btn-primary:hover { background: var(--mc-primary-hover); }
-.btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
-.btn-secondary {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 9px 16px;
-  background: var(--mc-bg-elevated);
-  color: var(--mc-text-primary);
-  border: 1px solid var(--mc-border);
-  border-radius: 10px;
-  font-size: 14px;
-  cursor: pointer;
-}
-.btn-secondary:hover { background: var(--mc-bg-sunken); }
-.btn-danger {
-  padding: 9px 14px;
-  background: transparent;
-  color: var(--mc-danger, #ef4444);
-  border: 1px solid var(--mc-danger, #ef4444);
-  border-radius: 10px;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}
-.btn-danger:hover { background: rgba(239, 68, 68, 0.08); }
 
 .form-grid {
   display: grid;
@@ -411,26 +372,32 @@ function onDelete() {
   color: var(--mc-text-secondary);
 }
 .form-input {
-  padding: 8px 12px;
+  min-height: var(--mc-control-height);
+  padding: 0 12px;
   border: 1px solid var(--mc-border);
-  border-radius: 8px;
+  border-radius: var(--mc-radius-sm);
   font-size: 14px;
   color: var(--mc-text-primary);
   outline: none;
-  background: var(--mc-bg-sunken);
+  background: var(--mc-card-bg);
   width: 100%;
+  box-sizing: border-box;
 }
 .form-input:focus {
   border-color: var(--mc-primary);
-  box-shadow: 0 0 0 2px var(--mc-primary-bg);
+}
+.form-input:focus-visible {
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 1px;
 }
 .form-textarea {
   resize: vertical;
   min-height: 40px;
-  font-family: 'SF Mono', 'Fira Code', monospace;
+  padding: 8px 12px;
+  font-family: var(--mc-font-mono);
 }
 .mono {
-  font-family: 'SF Mono', 'Fira Code', monospace;
+  font-family: var(--mc-font-mono);
   font-size: 13px;
 }
 .toggle-inline {

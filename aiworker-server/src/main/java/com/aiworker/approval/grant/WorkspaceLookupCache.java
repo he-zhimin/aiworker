@@ -70,6 +70,18 @@ public class WorkspaceLookupCache {
         }
     }
 
+    /**
+     * Bulk invalidation for conversations whose workspace changed (agent
+     * workspace rebind). The cache normally assumes this mapping is immutable,
+     * so a tenant move must explicitly evict the affected ids.
+     */
+    public void invalidateAll(java.util.Collection<String> conversationIds) {
+        if (conversationIds == null) return;
+        for (String id : conversationIds) {
+            invalidate(id);
+        }
+    }
+
     /** Test hook. */
     long estimatedSize() {
         return cache.estimatedSize();

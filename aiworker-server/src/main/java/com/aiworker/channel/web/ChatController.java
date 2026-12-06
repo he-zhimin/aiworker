@@ -15,6 +15,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import com.aiworker.channel.ChatConcurrencyGuard;
+import com.aiworker.common.observability.TraceContext;
 import com.aiworker.common.result.R;
 import com.aiworker.workspace.core.service.ChatUploadLocationResolver;
 import com.aiworker.workspace.core.service.MemberFileAccess;
@@ -48,6 +50,9 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.time.Duration;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Web 渠道聊天接口
@@ -68,11 +73,16 @@ public class ChatController {
     private final ConversationService conversationService;
     private final ApprovalWorkflowService approvalService;
     private final ChatStreamTracker streamTracker;
+    private final ChatConcurrencyGuard concurrencyGuard;
     private final ObjectMapper objectMapper;
     private final ConversationCompletionPublisher completionPublisher;
     private final com.aiworker.memory.identity.MemoryOwnerResolver memoryOwnerResolver;
     private final com.aiworker.workspace.core.service.ChatUploadLocationResolver uploadLocationResolver;
     private final com.aiworker.tool.document.preview.OfficePreviewService officePreviewService;
+
+    /** How long a Web turn may wait for a global admission slot before being rejected. */
+    @org.springframework.beans.factory.annotation.Value("${aiworker.chat.concurrency.queue-wait-ms:3000}")
+    private long queueWaitMs;
 
     // Virtual thread per SSE task: matches the app-wide virtual-thread model
     // (spring.threads.virtual.enabled=true) and, unlike a cached platform-thread
@@ -91,6 +101,7 @@ public class ChatController {
     public SseEmitter chatStream(
             @RequestBody ChatStreamRequest request,
             @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId,
+            @RequestHeader(value = "Last-Event-ID", required = false) String lastEventIdHeader,
             Authentication auth) {
 
         String conversationId = request.getConversationId() != null ? request.getConversationId() : "default";
@@ -105,6 +116,9 @@ public class ChatController {
         // tool-generated download links carry an absolute host on the streaming,
         // approval-replay, and queued-message paths alike.
         final String requestBaseUrl = resolveRequestBaseUrl();
+        // MDC is thread-local; sseExecutor runs each task on a fresh virtual
+        // thread, so the request's trace id has to be carried over explicitly.
+        final String traceId = TraceContext.current();
 
         // ---- 分支 A：断线重连 ----
         if (Boolean.TRUE.equals(request.getReconnect())) {
@@ -129,9 +143,14 @@ public class ChatController {
             // without sticky session)". They look identical from attach()'s
             // boolean return, but the user-facing remediation is different.
             boolean existsLocally = streamTracker.streamExistsOnThisNode(conversationId);
-            long lastEventId = request.getLastEventId() == null ? 0L : request.getLastEventId();
+            long lastEventId = resolveLastEventId(request.getLastEventId(), lastEventIdHeader);
             boolean attached = streamTracker.attach(conversationId, emitter, lastEventId);
             if (!attached) {
+                // Multi-node / aged-out recovery: replay from the persisted
+                // event store when available (aiworker.stream.event-store).
+                if (streamTracker.attachFromStore(conversationId, emitter, lastEventId)) {
+                    return emitter;
+                }
                 try {
                     if (existsLocally) {
                         // RunState exists here but is done — stream finished normally
@@ -183,7 +202,7 @@ public class ChatController {
         if (agentId != null) {
             AgentEntity agent = agentService.getAgent(agentId);
             if (agent != null && agent.getWorkspaceId() != null) {
-                long wsId = workspaceId != null ? workspaceId : 1L;
+                long wsId = WorkspaceDefaults.orDefault(workspaceId);
                 if (!agent.getWorkspaceId().equals(wsId)) {
                     log.warn("Chat workspace mismatch: agent {} belongs to workspace {}, request workspace {}",
                             agentId, agent.getWorkspaceId(), wsId);
@@ -229,12 +248,18 @@ public class ChatController {
         boolean isDenyCommand = "/deny".equals(normalizedMsg) || "deny".equals(normalizedMsg);
 
         if (isApprovalCommand || isDenyCommand) {
+            ChatConcurrencyGuard.Permit approvalPermit = concurrencyGuard.tryAcquire(username);
+            if (approvalPermit == null) {
+                sendErrorDoneAndComplete(emitter, "当前并发请求过多，请稍后重试");
+                return emitter;
+            }
             PendingApproval pending = approvalService.findPendingByConversation(conversationId);
             if (pending == null) {
                 try {
                     sendEvent(emitter, "error", Map.of("message", "当前没有待审批的工具调用"));
                     sendEvent(emitter, "done", Map.of("status", "completed"));
                 } catch (IOException e) { /* ignore */ }
+                approvalPermit.close();
                 emitter.complete();
                 return emitter;
             }
@@ -257,6 +282,7 @@ public class ChatController {
                         sendEvent(emitter, "error", Map.of("message", "审批记录已过期或已被处理"));
                         sendEvent(emitter, "done", Map.of("status", "completed"));
                     } catch (IOException e2) { /* ignore */ }
+                    approvalPermit.close();
                     emitter.complete();
                     return emitter;
                 }
@@ -271,15 +297,19 @@ public class ChatController {
             final PendingApproval finalConsumed = consumed;
             final String decision = isApprovalCommand ? "approved" : "denied";
 
+            // Approval replay may legitimately run on a node other than the one that
+            // parked the turn — take the lease over instead of contending for it.
+            streamTracker.adoptRunLease(conversationId);
             streamTracker.register(conversationId);
             Long approvalAgentId = parseLongOrNull(pending.getAgentId());
             streamTracker.bindRunMeta(conversationId, approvalAgentId, username);
-            registerEmitterCallbacks(emitter, conversationId);
+            registerEmitterCallbacks(emitter, conversationId, approvalPermit);
             streamTracker.attach(conversationId, emitter);
             AtomicBoolean approvalEmitterDone = new AtomicBoolean(false);
 
             sseExecutor.execute(() -> {
-                AgentStreamAccumulator accumulator = newAccumulator();
+                if (traceId != null) TraceContext.set(traceId);
+                AgentStreamAccumulator accumulator = newAccumulator(conversationId);
                 AtomicBoolean finalized = new AtomicBoolean(false);
                 try {
                     // 广播 approval_resolved 事件
@@ -343,6 +373,7 @@ public class ChatController {
                         replayOrigin = com.aiworker.agent.context.ChatOrigin.web(
                                 conversationId, username, workspaceId, null);
                     }
+                    replayOrigin = finalConsumed.restoreProvenance(replayOrigin);
                     // Carry the request-thread base URL so any file a replayed
                     // tool generates gets an absolute download link.
                     replayOrigin = replayOrigin.withBaseUrl(requestBaseUrl);
@@ -576,30 +607,61 @@ public class ChatController {
                 ? (regenerateSeed.content() != null ? regenerateSeed.content() : "")
                 : requestMessage;
 
-        // ---- 正常请求：注册流状态并附着首个订阅者 ----
-        streamTracker.register(conversationId);
-        streamTracker.bindRunMeta(conversationId, agentId, username);
-        registerEmitterCallbacks(emitter, conversationId);
-        streamTracker.attach(conversationId, emitter);
+        // ---- 正常请求：先返回 emitter，准入排队与流注册放到执行线程 ----
+        // Emitter 必须尽早交还容器，且排队位置事件只有在控制器返回后才会真正
+        // 推给客户端；把可能等待数秒的准入挪进 sseExecutor，避免占用请求线程。
+        AtomicBoolean emitterDone = new AtomicBoolean(false);
+        AtomicBoolean clientGone = new AtomicBoolean(false);
+        AtomicReference<ChatConcurrencyGuard.Permit> permitRef = new AtomicReference<>();
+        registerEmitterCallbacks(emitter, conversationId, permitRef, clientGone);
 
-        // Per-emitter "the SSE channel is open and you should reset any
-        // pending placeholder UI". Sent directly to the emitter rather than
-        // broadcast so reconnecting subscribers don't see a duplicate marker
-        // for an already-open conversation.
-        try {
-            sendEvent(emitter, "stream_started", Map.of(
+        sseExecutor.execute(() -> {
+            if (traceId != null) TraceContext.set(traceId);
+            ChatConcurrencyGuard.Permit permit;
+            try {
+                permit = concurrencyGuard.acquire(username, Duration.ofMillis(queueWaitMs),
+                        clientGone::get, status -> sendQueuedEvent(emitter, conversationId, status));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                completeEmitterQuietly(emitter, emitterDone);
+                return;
+            }
+            if (permit == null) {
+                if (clientGone.get()) {
+                    completeEmitterQuietly(emitter, emitterDone);
+                } else {
+                    sendErrorDoneAndComplete(emitter, "当前排队人数较多，请稍后重试");
+                }
+                return;
+            }
+            if (clientGone.get()) {
+                // 排队期间客户端已断开：不注册流，不在 DB 落任何东西。
+                permit.close();
+                completeEmitterQuietly(emitter, emitterDone);
+                return;
+            }
+            permitRef.set(permit);
+            // Cross-node lease (off by default): a duplicate send that landed
+            // on another node must not start a second run for this conversation.
+            if (!streamTracker.acquireRunLease(conversationId)) {
+                permit.close();
+                sendRunElsewhereAndComplete(emitter);
+                return;
+            }
+            streamTracker.register(conversationId);
+            streamTracker.bindRunMeta(conversationId, agentId, username);
+            streamTracker.attach(conversationId, emitter);
+
+            // Per-emitter "the SSE channel is open and you should reset any
+            // pending placeholder UI". Sent to this emitter only (not
+            // broadcast) so reconnecting subscribers don't see a duplicate
+            // marker; routed through the subscriber queue when attached.
+            sendOrdered(emitter, "stream_started", Map.of(
                     "conversationId", conversationId,
                     "timestamp", System.currentTimeMillis()
             ));
-        } catch (IOException e) {
-            log.debug("Failed to send stream_started event for {}: {}", conversationId, e.getMessage());
-        }
 
-        // 标记 emitter 是否已结束，防止 Flux 回调再次写入已关闭的 emitter
-        AtomicBoolean emitterDone = new AtomicBoolean(false);
-
-        sseExecutor.execute(() -> {
-            AgentStreamAccumulator accumulator = newAccumulator();
+            AgentStreamAccumulator accumulator = newAccumulator(conversationId);
             AtomicBoolean finalized = new AtomicBoolean(false);
             try {
                 conversationService.getOrCreateConversation(conversationId, agentId, username, workspaceId);
@@ -612,10 +674,13 @@ public class ChatController {
                         ? regenerateSeed.parts()
                         : normalizeRequestParts(request);
                 String promptText = buildPromptText(message, requestParts);
+                Long entryUserMessageId = regenerateSeed != null ? regenerateSeed.seedMessageId() : null;
                 if (regenerateSeed == null) {
                     // Regenerate reuses the already-persisted seed user row —
                     // inserting again would duplicate it (issue #547).
-                    conversationService.saveMessage(conversationId, "user", message, requestParts);
+                    MessageEntity savedUserMessage =
+                            conversationService.saveMessage(conversationId, "user", message, requestParts);
+                    entryUserMessageId = savedUserMessage != null ? savedUserMessage.getId() : null;
                 }
                 conversationService.updateStreamStatus(conversationId, "running");
 
@@ -633,7 +698,8 @@ public class ChatController {
                 // is enriched with workspaceBasePath in StateGraph buildInitialState).
                 com.aiworker.agent.context.ChatOrigin webOrigin =
                         memoryOrigin(conversationId, username, requesterUserIdOf(auth), workspaceId, request.getEndUserId())
-                                .withBaseUrl(requestBaseUrl);
+                                .withBaseUrl(requestBaseUrl)
+                                .withUserMessageId(entryUserMessageId);
                 Disposable disposable = agentService.chatStructuredStream(agentId, promptText, conversationId, username, request.getThinkingLevel(), webOrigin)
                         .doOnNext(delta -> {
                             if (emitterDone.get()) return;
@@ -777,6 +843,7 @@ public class ChatController {
                                         conversationService.updateStreamStatus(conversationId, "idle");
                                         // 延迟关闭 emitter，确保最后的事件都已发送
                                         sseExecutor.execute(() -> {
+                                            if (traceId != null) TraceContext.set(traceId);
                                             try {
                                                 Thread.sleep(100);
                                             } catch (InterruptedException ignored) {}
@@ -1153,13 +1220,15 @@ public class ChatController {
             return R.fail(409, "Agent 已下线，无法对话: " + agent.getName());
         }
         conversationService.getOrCreateConversation(request.getConversationId(), agentId, username, workspaceId);
-        conversationService.saveMessage(request.getConversationId(), "user", request.getMessage(), request.getContentParts());
+        MessageEntity savedUserMessage = conversationService.saveMessage(
+                request.getConversationId(), "user", request.getMessage(), request.getContentParts());
 
         String promptText = buildPromptText(request.getMessage(), request.getContentParts());
         // Carry the web origin so per-owner memory recall (read) and the
         // post-conversation memory write below agree on the same owner key.
         com.aiworker.agent.context.ChatOrigin webOrigin =
-                memoryOrigin(request.getConversationId(), username, requesterUserIdOf(auth), workspaceId, request.getEndUserId());
+                memoryOrigin(request.getConversationId(), username, requesterUserIdOf(auth), workspaceId, request.getEndUserId())
+                        .withUserMessageId(savedUserMessage != null ? savedUserMessage.getId() : null);
         AgentService.ChatResult result = agentService.chatWithUsage(agentId, promptText, request.getConversationId(), webOrigin);
         String response = result.content();
         conversationService.saveMessage(request.getConversationId(), "assistant", response, null, "completed",
@@ -1441,6 +1510,7 @@ public class ChatController {
     private void startQueuedMessage(String conversationId, SseEmitter emitter, AtomicBoolean emitterDone,
                                     ChatStreamTracker.QueuedInput preConsumedInput, String requesterId,
                                     String baseUrl) {
+        final String queuedTraceId = TraceContext.current();
         if (preConsumedInput == null) {
             conversationService.updateStreamStatus(conversationId, "idle");
             completeEmitterQuietly(emitter, emitterDone);
@@ -1468,16 +1538,31 @@ public class ChatController {
         }
 
         String queuedMessage = preConsumedInput.message();
-        Long agentId = preConsumedInput.agentId() != null ? preConsumedInput.agentId() : 1L;
+        Long agentId = preConsumedInput.agentId();
+        if (agentId == null) {
+            // The queued entry may predate a restart; fall back to the agent the
+            // conversation was originally bound to rather than a seeded id.
+            var conv = conversationService.findByConversationId(conversationId);
+            agentId = conv != null ? conv.getAgentId() : null;
+        }
+        if (agentId == null) {
+            broadcastEvent(conversationId, "error", Map.of(
+                    "message", "会话未绑定智能体，无法继续排队消息"));
+            conversationService.updateStreamStatus(conversationId, "idle");
+            completeEmitterQuietly(emitter, emitterDone);
+            return;
+        }
         log.info("Starting queued message: conversationId={}, agentId={}, message={}",
                 conversationId, agentId, queuedMessage.substring(0, Math.min(30, queuedMessage.length())));
 
         // 持久化排队的用户消息（含 contentParts；幂等：如果 /interrupt 已提前持久化则跳过）。
         // 这里持久化是为了确保 user 消息在 assistant 消息（doOnError/doOnCancel 已写入）之后落库，
         // 让 listMessages ORDER BY create_time ASC 后顺序正确：Q1 → Asst1 → Q2 → Asst2。
+        Long queuedUserMessageId = null;
         if (queuedMessage != null && !queuedMessage.isBlank() && !preConsumedInput.persisted()) {
-            conversationService.saveMessage(conversationId, "user", queuedMessage,
+            MessageEntity savedUserMessage = conversationService.saveMessage(conversationId, "user", queuedMessage,
                     preConsumedInput.contentParts(), "queued");
+            queuedUserMessageId = savedUserMessage != null ? savedUserMessage.getId() : null;
         }
 
         // 广播 queued_input_started 事件
@@ -1491,7 +1576,7 @@ public class ChatController {
         streamTracker.attach(conversationId, emitter);
 
         // 启动新的流（复用现有 sseExecutor.execute 的逻辑模式）
-        AgentStreamAccumulator accumulator = newAccumulator();
+        AgentStreamAccumulator accumulator = newAccumulator(conversationId);
         AtomicBoolean finalized = new AtomicBoolean(false);
 
         broadcastEvent(conversationId, "message_start", Map.of("role", "assistant"));
@@ -1502,7 +1587,8 @@ public class ChatController {
         // turn keeps a consistent (null-channel) binding.
         com.aiworker.agent.context.ChatOrigin queuedOrigin =
                 com.aiworker.agent.context.ChatOrigin.web(conversationId, requesterId, null, null)
-                        .withBaseUrl(baseUrl);
+                        .withBaseUrl(baseUrl)
+                        .withUserMessageId(queuedUserMessageId);
         Disposable disposable = agentService.chatStructuredStream(agentId, queuedMessage, conversationId, requesterId, null, queuedOrigin)
                 .doOnNext(delta -> {
                     if (emitterDone.get()) return;
@@ -1569,6 +1655,7 @@ public class ChatController {
                             } else {
                                 conversationService.updateStreamStatus(conversationId, "idle");
                                 sseExecutor.execute(() -> {
+                                    if (queuedTraceId != null) TraceContext.set(queuedTraceId);
                                     try { Thread.sleep(100); } catch (InterruptedException ignored) {}
                                     completeEmitterQuietly(emitter, emitterDone);
                                 });
@@ -1644,14 +1731,64 @@ public class ChatController {
         try {
             Map<String, Object> payload = new java.util.LinkedHashMap<>();
             payload.put("message", errorMessage);
+            String traceId = TraceContext.current();
+            if (traceId != null) payload.put("traceId", traceId);
             String et = errorTypeFor(errorMessage);
             if (et != null) payload.put("errorType", et);
-            sendEvent(emitter, "error", payload);
-            sendEvent(emitter, "done", Map.of("status", "completed"));
+            if (!sendOrdered(emitter, "error", payload)) {
+                sendEvent(emitter, "error", payload);
+            }
+            Map<String, Object> done = Map.of("status", "completed");
+            if (!sendOrdered(emitter, "done", done)) {
+                sendEvent(emitter, "done", done);
+            }
         } catch (IOException e) {
             log.warn("SSE pre-stream error send failed: {}", e.getMessage());
         }
-        emitter.complete();
+        if (!streamTracker.completeAfterDrain(emitter)) {
+            emitter.complete();
+        }
+    }
+
+    /**
+     * Another node holds a live run lease for this conversation. Tell the
+     * client explicitly (instead of a generic error) so it can re-subscribe to
+     * the existing run via the reconnect endpoint.
+     */
+    private void sendRunElsewhereAndComplete(SseEmitter emitter) {
+        Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("message", "该会话正在其他节点生成回复，正在为你重连");
+        payload.put("errorType", "run_elsewhere");
+        String traceId = TraceContext.current();
+        if (traceId != null) payload.put("traceId", traceId);
+        try {
+            if (!sendOrdered(emitter, "error", payload)) {
+                sendEvent(emitter, "error", payload);
+            }
+            Map<String, Object> done = Map.of("status", "run_elsewhere");
+            if (!sendOrdered(emitter, "done", done)) {
+                sendEvent(emitter, "done", done);
+            }
+        } catch (IOException e) {
+            log.warn("SSE run_elsewhere send failed: {}", e.getMessage());
+        }
+        if (!streamTracker.completeAfterDrain(emitter)) {
+            emitter.complete();
+        }
+    }
+
+    /**
+     * Send through the subscriber queue when the emitter is attached (keeps
+     * ordering with broadcast events); false tells the caller to send directly.
+     */
+    private boolean sendOrdered(SseEmitter emitter, String name, Object data) {
+        String payload;
+        try {
+            payload = objectMapper.writeValueAsString(data);
+        } catch (Exception e) {
+            payload = "{\"message\":\"serialization_error\"}";
+        }
+        return streamTracker.sendToSubscriber(emitter, name, payload);
     }
 
     private void sendEvent(SseEmitter emitter, String name, Object data) throws IOException {
@@ -1946,18 +2083,46 @@ public class ChatController {
      * 注册 SseEmitter 的完整生命周期回调
      */
     private void registerEmitterCallbacks(SseEmitter emitter, String conversationId) {
+        registerEmitterCallbacks(emitter, conversationId, null);
+    }
+
+    /**
+     * Variant that also releases the admitted-turn permit when the emitter
+     * finishes. Reconnect attaches pass {@code null} — they do not consume a
+     * new slot. Release is idempotent, so duplicate lifecycle callbacks are
+     * harmless.
+     */
+    private void registerEmitterCallbacks(SseEmitter emitter, String conversationId,
+                                          ChatConcurrencyGuard.Permit permit) {
+        AtomicReference<ChatConcurrencyGuard.Permit> ref = new AtomicReference<>(permit);
+        registerEmitterCallbacks(emitter, conversationId, ref, new AtomicBoolean(false));
+    }
+
+    /**
+     * Variant used by the queued Web path: the permit is not held yet when the
+     * callbacks are registered, so they release whatever the executor stores
+     * into {@code permitRef}. {@code clientGone} lets the executor abandon a
+     * still-waiting admission as soon as the browser disconnects.
+     */
+    private void registerEmitterCallbacks(SseEmitter emitter, String conversationId,
+                                          AtomicReference<ChatConcurrencyGuard.Permit> permitRef,
+                                          AtomicBoolean clientGone) {
         emitter.onCompletion(() -> {
             log.debug("SSE emitter completed: conversationId={}", conversationId);
             // Detach immediately so a subsequent broadcast (heartbeat / async_task_*)
             // doesn't waste a send call on the zombie emitter and emit
             // "Removing dead subscriber ... ResponseBodyEmitter has already completed".
+            clientGone.set(true);
             streamTracker.detach(conversationId, emitter);
+            releasePermit(permitRef.getAndSet(null));
         });
         emitter.onTimeout(() -> {
             log.debug("SSE emitter timeout: conversationId={}", conversationId);
+            clientGone.set(true);
             streamTracker.detach(conversationId, emitter);
             // 超时后显式 complete，防止 servlet 容器再抛 AsyncRequestTimeoutException
             emitter.complete();
+            releasePermit(permitRef.getAndSet(null));
         });
         emitter.onError(e -> {
             if (isClientDisconnect(e)) {
@@ -1965,17 +2130,47 @@ public class ChatController {
             } else {
                 log.warn("SSE emitter error: conversationId={}, cause={}", conversationId, e.getMessage());
             }
+            clientGone.set(true);
             streamTracker.detach(conversationId, emitter);
+            releasePermit(permitRef.getAndSet(null));
         });
     }
 
+    /** Push the current queue position to a turn that is still waiting for a slot. */
+    private void sendQueuedEvent(SseEmitter emitter, String conversationId,
+                                 ChatConcurrencyGuard.QueueStatus status) {
+        long now = System.currentTimeMillis();
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("conversationId", conversationId);
+        payload.put("ahead", status.ahead());
+        payload.put("queueSize", status.queueSize());
+        payload.put("estimatedWaitMs", status.estimatedWaitMs());
+        payload.put("timestamp", now);
+        try {
+            sendEvent(emitter, "queued", payload);
+        } catch (IOException e) {
+            log.debug("Failed to send queued event for {}: {}", conversationId, e.getMessage());
+        }
+    }
+
+    private static void releasePermit(ChatConcurrencyGuard.Permit permit) {
+        if (permit != null) {
+            permit.close();
+        }
+    }
+
     /**
-     * 安全地完成 emitter，防止重复调用和已关闭连接引发的异常
+     * 安全地完成 emitter，防止重复调用和已关闭连接引发的异常。
+     * <p>
+     * Attached emitters complete only after their subscriber queue drains —
+     * otherwise a queued {@code done} can be swallowed by the completion.
      */
     private void completeEmitterQuietly(SseEmitter emitter, AtomicBoolean emitterDone) {
         if (!emitterDone.compareAndSet(false, true)) return;
         try {
-            emitter.complete();
+            if (!streamTracker.completeAfterDrain(emitter)) {
+                emitter.complete();
+            }
         } catch (Exception e) {
             log.debug("Emitter already completed: {}", e.getMessage());
         }
@@ -1998,8 +2193,9 @@ public class ChatController {
      * broadcast and phase tracking. Kept as a factory so every stream gets
      * its own instance while the fan-out semantics stay in one place.
      */
-    private AgentStreamAccumulator newAccumulator() {
-        return new AgentStreamAccumulator(objectMapper, new AgentStreamAccumulator.Sink() {
+    private AgentStreamAccumulator newAccumulator(String conversationId) {
+        AgentStreamAccumulator accumulator = new AgentStreamAccumulator(objectMapper,
+                new AgentStreamAccumulator.Sink() {
             @Override
             public void broadcast(String conversationId, String eventName, Object payload) {
                 broadcastEvent(conversationId, eventName, payload);
@@ -2010,10 +2206,29 @@ public class ChatController {
                 streamTracker.updatePhase(conversationId, phase);
             }
         });
+        // 委派事件不经 AgentService 的 StreamDelta 通道，旁路订阅一次，
+        // 让子 Agent 段也能写进 agent 消息的 metadata.segments（刷新后不丢）。
+        if (conversationId != null && !conversationId.isBlank()) {
+            streamTracker.addDelegationConsumer(conversationId, accumulator::acceptDelegationEvent);
+        }
+        return accumulator;
     }
 
     private static Long parseLongOrNull(String s) {
         if (s == null || s.isBlank()) return null;
         try { return Long.parseLong(s.trim()); } catch (NumberFormatException e) { return null; }
+    }
+
+    /**
+     * Body {@code lastEventId} wins (the web UI sends it explicitly); otherwise
+     * fall back to the standard SSE {@code Last-Event-ID} header so browser and
+     * proxy level auto-reconnect dedup works without app changes.
+     */
+    static long resolveLastEventId(Long bodyValue, String headerValue) {
+        if (bodyValue != null) {
+            return Math.max(0L, bodyValue);
+        }
+        Long parsed = parseLongOrNull(headerValue);
+        return parsed == null ? 0L : Math.max(0L, parsed);
     }
 }

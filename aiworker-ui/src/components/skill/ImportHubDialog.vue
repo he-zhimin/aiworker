@@ -3,7 +3,7 @@
     <div class="import-modal">
       <div class="modal-header">
         <h2>{{ t('skills.import.title') }}</h2>
-        <button class="modal-close" @click="handleClose" :disabled="installing">
+        <button class="modal-close" @click="handleClose" :disabled="installing" :title="t('common.cancel')" :aria-label="t('common.cancel')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
           </svg>
@@ -46,7 +46,7 @@
               {{ t('skills.import.overwrite') }}
             </label>
           </div>
-          <button class="btn-primary install-btn" @click="startUrlInstall"
+          <button class="mc-btn mc-btn--primary install-btn" @click="startUrlInstall"
             :disabled="!urlInput.trim() || installing">
             <svg v-if="!installing" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
@@ -61,7 +61,7 @@
             <input v-model="searchQuery" class="form-input" :placeholder="t('skills.import.searchPlaceholder')"
               @keyup.enter="doSearch" :disabled="searching" />
           </div>
-          <button class="btn-secondary search-btn" @click="doSearch" :disabled="!searchQuery.trim() || searching">
+          <button class="mc-btn mc-btn--secondary search-btn" @click="doSearch" :disabled="!searchQuery.trim() || searching">
             {{ searching ? t('skills.import.searching') : t('skills.import.search') }}
           </button>
 
@@ -78,7 +78,7 @@
                   </div>
                 </div>
               </div>
-              <button class="btn-primary btn-sm" @click="installFromHub(item)" :disabled="installing">
+              <button class="mc-btn mc-btn--primary btn-sm" @click="installFromHub(item)" :disabled="installing">
                 {{ t('skills.import.install') }}
               </button>
             </div>
@@ -107,7 +107,7 @@
               <span class="file-icon">📦</span>
               <span class="file-name">{{ zipFile.name }}</span>
               <span class="file-size">{{ formatSize(zipFile.size) }}</span>
-              <button class="file-remove" @click.stop="zipFile = null">&times;</button>
+              <button class="file-remove" @click.stop="zipFile = null" :title="t('common.cancel')" :aria-label="t('common.cancel')">&times;</button>
             </div>
           </div>
           <div class="form-options">
@@ -120,7 +120,7 @@
               {{ t('skills.import.overwrite') }}
             </label>
           </div>
-          <button class="btn-primary install-btn" @click="uploadZip" :disabled="!zipFile || installing">
+          <button class="mc-btn mc-btn--primary install-btn" @click="uploadZip" :disabled="!zipFile || installing">
             {{ installing ? t('skills.import.uploading') : t('skills.import.install') }}
           </button>
         </div>
@@ -131,7 +131,7 @@
             <span class="progress-status" :class="'status-' + currentTask.status.toLowerCase()">
               {{ getStatusLabel(currentTask.status) }}
             </span>
-            <button v-if="currentTask.status === 'INSTALLING'" class="btn-cancel" @click="cancelInstall">
+            <button v-if="currentTask.status === 'INSTALLING'" class="mc-btn mc-btn--ghost btn-cancel" @click="cancelInstall">
               {{ t('skills.import.cancel') }}
             </button>
           </div>
@@ -347,47 +347,43 @@ function getStatusLabel(status: string): string {
 </script>
 
 <style scoped>
-.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
-.import-modal { background: var(--mc-bg-elevated); border: 1px solid var(--mc-border); border-radius: 16px; width: 100%; max-width: 520px; max-height: 85vh; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0,0,0,0.15); }
+.modal-overlay { position: fixed; inset: 0; background: var(--import-hub-dialog-modal-overlay-bg); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
+.import-modal { background: var(--mc-card-bg); border: 1px solid var(--mc-border); border-radius: var(--mc-radius-xl); width: 100%; max-width: 520px; max-height: 85vh; display: flex; flex-direction: column; box-shadow: var(--mc-shadow-strong); }
 .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px; border-bottom: 1px solid var(--mc-border-light); }
 .modal-header h2 { font-size: 18px; font-weight: 600; color: var(--mc-text-primary); margin: 0; }
-.modal-close { width: 32px; height: 32px; border: none; background: none; cursor: pointer; color: var(--mc-text-tertiary); display: flex; align-items: center; justify-content: center; border-radius: 6px; }
+.modal-close { width: var(--mc-icon-button-size); height: var(--mc-icon-button-size); border: none; background: none; cursor: pointer; color: var(--mc-text-tertiary); display: flex; align-items: center; justify-content: center; border-radius: var(--mc-radius-sm); }
 .modal-close:hover { background: var(--mc-bg-sunken); color: var(--mc-text-primary); }
 .modal-close:disabled { opacity: 0.5; cursor: not-allowed; }
+.modal-close:focus-visible, .import-tab:focus-visible, .upload-zone:focus-visible, .file-remove:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 .modal-body { flex: 1; overflow-y: auto; padding: 20px 24px; }
 
-.import-tabs { display: flex; gap: 4px; margin-bottom: 16px; background: var(--mc-bg-sunken); border-radius: 8px; padding: 3px; }
-.import-tab { flex: 1; padding: 8px 12px; border: none; background: none; border-radius: 6px; font-size: 13px; font-weight: 500; color: var(--mc-text-secondary); cursor: pointer; transition: all 0.15s; }
-.import-tab.active { background: var(--mc-bg-elevated); color: var(--mc-text-primary); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+.import-tabs { display: flex; gap: 4px; margin-bottom: 16px; background: var(--mc-bg-sunken); border-radius: var(--mc-radius-sm); padding: 3px; }
+.import-tab { flex: 1; padding: 8px 12px; border: none; background: none; border-radius: var(--mc-radius-sm); font-size: 13px; font-weight: 500; color: var(--mc-text-secondary); cursor: pointer; transition: background 0.15s, color 0.15s; }
+.import-tab.active { background: var(--mc-card-bg); color: var(--mc-text-primary); box-shadow: 0 1px 3px var(--import-hub-dialog-import-tab-active-shadow); }
 
 .tab-content { display: flex; flex-direction: column; gap: 12px; }
 .form-group { display: flex; flex-direction: column; gap: 4px; }
-.form-input { padding: 10px 12px; border: 1px solid var(--mc-border); border-radius: 8px; font-size: 14px; color: var(--mc-text-primary); outline: none; background: var(--mc-bg-sunken); transition: border-color 0.15s; }
-.form-input:focus { border-color: var(--mc-primary); box-shadow: 0 0 0 2px rgba(217,119,87,0.1); }
+.form-input { min-height: var(--mc-control-height); padding: 0 12px; border: 1px solid var(--mc-border); border-radius: var(--mc-radius-sm); font-size: 14px; color: var(--mc-text-primary); outline: none; background: var(--mc-card-bg); transition: border-color 0.15s; }
+.form-input:focus { border-color: var(--mc-primary); }
+.form-input:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 1px; }
 .form-input:disabled { opacity: 0.6; cursor: not-allowed; }
 .form-hint-text { font-size: 12px; color: var(--mc-text-tertiary); margin: 0; }
 
 .url-examples { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .example-label { font-size: 12px; color: var(--mc-text-tertiary); }
-.example-url { font-size: 11px; padding: 2px 6px; background: var(--mc-bg-sunken); border-radius: 4px; color: var(--mc-text-secondary); font-family: 'JetBrains Mono', monospace; }
+.example-url { font-size: 11px; padding: 2px 6px; background: var(--mc-bg-sunken); border-radius: var(--mc-radius-sm); color: var(--mc-text-secondary); font-family: var(--mc-font-mono); }
 
 .form-options { display: flex; gap: 16px; }
 .checkbox-label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--mc-text-secondary); cursor: pointer; }
 .checkbox-label input { accent-color: var(--mc-primary); }
 
-.install-btn { width: 100%; justify-content: center; padding: 10px; }
-.search-btn { width: 100%; justify-content: center; padding: 8px; }
-.btn-primary { display: flex; align-items: center; gap: 6px; padding: 8px 16px; background: var(--mc-primary); color: white; border: none; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; transition: background 0.15s; }
-.btn-primary:hover { background: var(--mc-primary-hover); }
-.btn-primary:disabled { background: var(--mc-border); cursor: not-allowed; }
-.btn-secondary { display: flex; align-items: center; gap: 6px; padding: 8px 16px; background: var(--mc-bg-elevated); color: var(--mc-text-primary); border: 1px solid var(--mc-border); border-radius: 8px; font-size: 14px; cursor: pointer; }
-.btn-secondary:hover { background: var(--mc-bg-sunken); }
-.btn-secondary:disabled { opacity: 0.6; cursor: not-allowed; }
-.btn-sm { padding: 5px 12px; font-size: 12px; border-radius: 6px; flex-shrink: 0; }
+.install-btn { width: 100%; }
+.search-btn { width: 100%; }
+.btn-sm { min-height: 28px; padding: 0 12px; font-size: 12px; flex-shrink: 0; }
 
 .search-results { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; max-height: 300px; overflow-y: auto; }
-.search-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--mc-border); border-radius: 8px; background: var(--mc-bg); }
-.search-item:hover { border-color: var(--mc-primary-light); }
+.search-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--mc-border); border-radius: var(--mc-radius-md); background: var(--mc-card-bg); }
+.search-item:hover { border-color: var(--mc-border-strong); }
 .search-item-info { display: flex; gap: 10px; align-items: flex-start; overflow: hidden; }
 .search-item-icon { font-size: 20px; flex-shrink: 0; }
 .search-item-name { font-size: 14px; font-weight: 600; color: var(--mc-text-primary); }
@@ -395,24 +391,23 @@ function getStatusLabel(status: string): string {
 .search-item-meta { display: flex; gap: 8px; margin-top: 2px; font-size: 11px; color: var(--mc-text-tertiary); }
 .search-empty { text-align: center; padding: 20px; color: var(--mc-text-tertiary); font-size: 14px; }
 
-.install-progress { margin-top: 16px; padding: 12px; border: 1px solid var(--mc-border); border-radius: 8px; background: var(--mc-bg); }
+.install-progress { margin-top: 16px; padding: 12px; border: 1px solid var(--mc-border); border-radius: var(--mc-radius-md); background: var(--mc-bg-sunken); }
 .progress-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
-.progress-status { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+.progress-status { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: var(--mc-radius-full); }
 .status-pending { background: var(--mc-bg-sunken); color: var(--mc-text-secondary); }
 .status-installing { background: var(--mc-primary-bg); color: var(--mc-primary); }
-.status-completed { background: #e6f9e6; color: #2d8c2d; }
+.status-completed { background: var(--import-hub-dialog-status-completed-bg); color: var(--import-hub-dialog-status-completed-text); }
 .status-failed { background: var(--mc-danger-bg); color: var(--mc-danger); }
 .status-cancelled { background: var(--mc-bg-sunken); color: var(--mc-text-tertiary); }
-.btn-cancel { padding: 4px 10px; border: 1px solid var(--mc-border); background: none; border-radius: 6px; font-size: 12px; color: var(--mc-text-secondary); cursor: pointer; }
-.btn-cancel:hover { background: var(--mc-bg-sunken); }
-.progress-url { font-size: 11px; color: var(--mc-text-tertiary); font-family: monospace; word-break: break-all; margin-bottom: 4px; }
+.btn-cancel { min-height: 28px; padding: 0 10px; font-size: 12px; }
+.progress-url { font-size: 11px; color: var(--mc-text-tertiary); font-family: var(--mc-font-mono); word-break: break-all; margin-bottom: 4px; }
 .progress-error { font-size: 12px; color: var(--mc-danger); margin-top: 4px; }
 .progress-result { font-size: 13px; color: var(--mc-text-primary); margin-top: 4px; }
 
 /* ZIP upload zone */
-.upload-zone { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 140px; border: 2px dashed var(--mc-border); border-radius: 12px; padding: 24px; cursor: pointer; transition: all 0.2s; text-align: center; }
+.upload-zone { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 140px; border: 1.5px dashed var(--mc-border); border-radius: var(--mc-radius-lg); padding: 24px; cursor: pointer; transition: border-color 0.2s, background 0.2s; text-align: center; }
 .upload-zone:hover { border-color: var(--mc-primary); background: var(--mc-bg-muted); }
-.upload-zone.drag-over { border-color: var(--mc-primary); background: var(--mc-primary-light, rgba(217,119,87,0.06)); }
+.upload-zone.drag-over { border-color: var(--mc-primary); background: var(--mc-primary-light); }
 .upload-zone.has-file { border-style: solid; border-color: var(--mc-primary); }
 .upload-hint { font-size: 14px; color: var(--mc-text-secondary); margin: 0; }
 .upload-sub { font-size: 12px; color: var(--mc-text-tertiary); margin: 4px 0 0; }
@@ -421,6 +416,6 @@ function getStatusLabel(status: string): string {
 .file-icon { font-size: 20px; }
 .file-name { font-weight: 500; color: var(--mc-text-primary); }
 .file-size { font-size: 12px; color: var(--mc-text-tertiary); }
-.file-remove { border: none; background: none; color: var(--mc-text-tertiary); font-size: 18px; cursor: pointer; padding: 0 4px; }
-.file-remove:hover { color: var(--mc-danger); }
+.file-remove { width: var(--mc-icon-button-size); height: var(--mc-icon-button-size); display: flex; align-items: center; justify-content: center; border: none; background: none; color: var(--mc-text-tertiary); font-size: 18px; border-radius: var(--mc-radius-sm); cursor: pointer; }
+.file-remove:hover { background: var(--mc-bg-sunken); color: var(--mc-danger); }
 </style>

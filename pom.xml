@@ -71,12 +71,19 @@
         <jgrapht.version>1.5.3</jgrapht.version>
         <pdfbox.version>3.0.7</pdfbox.version>
         <pebble.version>4.1.1</pebble.version>
+        <docker-java.version>3.4.2</docker-java.version>
 
         <!-- Build plugin versions -->
         <maven-compiler-plugin.version>3.14.1</maven-compiler-plugin.version>
         <maven-dependency-plugin.version>3.8.1</maven-dependency-plugin.version>
         <maven-surefire-plugin.version>3.5.5</maven-surefire-plugin.version>
         <flatten-maven-plugin.version>1.7.3</flatten-maven-plugin.version>
+        <jacoco-maven-plugin.version>0.8.12</jacoco-maven-plugin.version>
+        <!-- Coverage floor for aiworker-server, pinned just under the measured
+             full-verify baseline (46.0% lines on 2026-11-26) so regressions fail
+             CI while normal refactors keep headroom.
+             See docs/superpowers/plans/2026-11-26-aiworker-optimization-roadmap.md Task 0.1. -->
+        <jacoco.line.coverage.minimum>0.44</jacoco.line.coverage.minimum>
     </properties>
 
     <dependencyManagement>
@@ -337,6 +344,17 @@
                 <artifactId>pebble</artifactId>
                 <version>${pebble.version}</version>
             </dependency>
+
+            <dependency>
+                <groupId>com.github.docker-java</groupId>
+                <artifactId>docker-java-core</artifactId>
+                <version>${docker-java.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.github.docker-java</groupId>
+                <artifactId>docker-java-transport-httpclient5</artifactId>
+                <version>${docker-java.version}</version>
+            </dependency>
         </dependencies>
     </dependencyManagement>
 
@@ -363,6 +381,17 @@
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
                     <version>${maven-surefire-plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.jacoco</groupId>
+                    <artifactId>jacoco-maven-plugin</artifactId>
+                    <version>${jacoco-maven-plugin.version}</version>
+                    <!-- Write the agent args to a dedicated property so module
+                         surefire configurations can keep their own -javaagent
+                         flags instead of clobbering jacoco's. -->
+                    <configuration>
+                        <propertyName>jacocoArgLine</propertyName>
+                    </configuration>
                 </plugin>
             </plugins>
         </pluginManagement>

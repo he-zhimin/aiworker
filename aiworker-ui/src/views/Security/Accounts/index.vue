@@ -1,23 +1,23 @@
 <template>
   <div class="settings-section">
-    <div class="section-header">
-      <div>
-        <h2 class="section-title">{{ t('security.accounts.title') }}</h2>
-        <p class="section-desc">{{ t('security.accounts.desc') }}</p>
+    <div class="mc-page-header">
+      <div class="mc-page-header__main">
+        <h2 class="mc-page-title">{{ t('security.accounts.title') }}</h2>
+        <p class="mc-page-desc">{{ t('security.accounts.desc') }}</p>
       </div>
-      <div class="header-actions">
-        <button class="btn-primary" type="button" @click="openCreate">
+      <div class="mc-page-header__actions">
+        <button class="mc-btn mc-btn--primary" type="button" @click="openCreate">
           + {{ t('security.accounts.addAccount') }}
         </button>
-        <button class="btn-secondary" type="button" @click="load">
+        <button class="mc-btn mc-btn--secondary" type="button" @click="load">
           {{ t('common.reset') }}
         </button>
       </div>
     </div>
 
     <div class="rules-table-wrapper">
-      <div v-if="loading" class="empty-state">{{ t('common.loading') }}</div>
-      <div v-else-if="users.length === 0" class="empty-state">{{ t('security.accounts.empty') }}</div>
+      <McStateView v-if="loading" state="loading" :title="t('common.loading')" />
+      <McStateView v-else-if="users.length === 0" state="empty" :title="t('security.accounts.empty')" />
       <table v-else class="rules-table">
         <thead>
           <tr>
@@ -88,7 +88,7 @@
         <div class="modal modal--wide">
           <div class="modal-header">
             <h3>{{ t('security.accounts.editTitle', { name: editingUser.nickname || editingUser.username }) }}</h3>
-            <button class="modal-close" type="button" @click="closeEdit">&times;</button>
+            <button class="modal-close" type="button" :aria-label="t('common.close')" :title="t('common.close')" @click="closeEdit">&times;</button>
           </div>
           <div class="modal-body">
             <div class="form-group">
@@ -119,7 +119,7 @@
                   :placeholder="t('security.accounts.resetPasswordPlaceholder')"
                 />
                 <button
-                  class="btn-secondary password-icon-btn"
+                  class="mc-btn mc-btn--secondary password-icon-btn"
                   type="button"
                   :title="showPassword ? t('security.accounts.hidePassword') : t('security.accounts.showPassword')"
                   @click="showPassword = !showPassword"
@@ -135,12 +135,12 @@
                   </svg>
                 </button>
                 <button
-                  class="btn-secondary"
+                  class="mc-btn mc-btn--secondary"
                   type="button"
                   @click="generatePassword"
                 >{{ t('security.accounts.generatePassword') }}</button>
                 <button
-                  class="btn-primary"
+                  class="mc-btn mc-btn--primary"
                   type="button"
                   :disabled="resetting || !newPassword"
                   @click="resetPassword"
@@ -186,8 +186,8 @@
             </div>
           </div>
           <div class="modal-footer">
-            <button class="btn-secondary" type="button" @click="closeEdit">{{ t('common.cancel') }}</button>
-            <button class="btn-primary" type="button" :disabled="saving" @click="save">
+            <button class="mc-btn mc-btn--secondary" type="button" @click="closeEdit">{{ t('common.cancel') }}</button>
+            <button class="mc-btn mc-btn--primary" type="button" :disabled="saving" @click="save">
               {{ saving ? t('common.processing') : t('common.confirm') }}
             </button>
           </div>
@@ -200,7 +200,7 @@
         <div class="modal">
           <div class="modal-header">
             <h3>{{ t('security.accounts.createTitle') }}</h3>
-            <button class="modal-close" type="button" @click="showCreate = false">&times;</button>
+            <button class="modal-close" type="button" :aria-label="t('common.close')" :title="t('common.close')" @click="showCreate = false">&times;</button>
           </div>
           <div class="modal-body">
             <div class="form-group">
@@ -224,8 +224,8 @@
             </div>
           </div>
           <div class="modal-footer">
-            <button class="btn-secondary" type="button" @click="showCreate = false">{{ t('common.cancel') }}</button>
-            <button class="btn-primary" type="button" :disabled="creating" @click="submitCreate">
+            <button class="mc-btn mc-btn--secondary" type="button" @click="showCreate = false">{{ t('common.cancel') }}</button>
+            <button class="mc-btn mc-btn--primary" type="button" :disabled="creating" @click="submitCreate">
               {{ creating ? t('common.processing') : t('security.accounts.createAccount') }}
             </button>
           </div>
@@ -244,6 +244,7 @@ import { agentAvatarRoleText } from '@/utils/agentAvatars'
 import { mcToast } from '@/composables/useMcToast'
 import { mcConfirm } from '@/components/common/useConfirm'
 import { copyToClipboard } from '@/utils/clipboard'
+import McStateView from '@/components/common/McStateView.vue'
 import type { Agent } from '@/types/index'
 
 interface AccountUser {
@@ -435,11 +436,6 @@ onMounted(load)
 <style scoped>
 @import '../shared.css';
 
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 .row-actions {
   display: flex;
   align-items: center;
@@ -457,14 +453,14 @@ onMounted(load)
   border-radius: 50%;
   object-fit: cover;
   flex-shrink: 0;
-  background: #fff;
+  background: var(--accounts-account-user-avatar-bg);
 }
 .account-user__avatar--initial {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   background: var(--mc-primary);
-  color: #fff;
+  color: var(--accounts-account-user-avatar-initial-text);
   font-size: 13px;
   font-weight: 600;
 }
@@ -554,9 +550,8 @@ onMounted(load)
   cursor: pointer;
 }
 .scope-option.active {
-  background: var(--mc-bg-elevated);
+  background: var(--mc-card-bg);
   color: var(--mc-primary);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
 }
 .assign-toolbar {
   display: flex;
@@ -600,7 +595,7 @@ onMounted(load)
   border-radius: 50%;
   overflow: hidden;
   flex-shrink: 0;
-  background: #fff;
+  background: var(--accounts-assign-item-avatar-bg);
 }
 .assign-item__name {
   flex: 1;
@@ -617,5 +612,17 @@ onMounted(load)
   color: var(--mc-primary);
   font-size: 12px;
   font-weight: 700;
+}
+
+/* Narrow viewports: scroll the table inside its container. */
+.rules-table-wrapper { overflow-x: auto; }
+.rules-table { min-width: 640px; }
+
+/* Keyboard focus stays visible on the raw buttons in this page. */
+.scope-option:focus-visible,
+.assign-item:focus-visible,
+.password-result__copy:focus-visible {
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 2px;
 }
 </style>

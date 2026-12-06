@@ -167,10 +167,10 @@ const nodeTypes = {
 const defaultEdgeOptions = {
   type: 'smoothstep' as const,
   animated: false,
-  style: { stroke: 'var(--mc-edge, #999999)', strokeWidth: 1.5 },
+  style: { stroke: 'var(--mc-edge)', strokeWidth: 1.5 },
 }
 
-const dotColor = 'var(--mc-canvas-dot, rgba(0, 0, 0, 0.16))'
+const dotColor = 'var(--mc-canvas-dot)'
 const miniNodeColor = (node: Node<StepNodeData>) => {
   switch (node.data?.modeType) {
     case 'fan_out': return '#b388ff'
@@ -278,9 +278,9 @@ onBeforeUnmount(() => {
   width: 100%;
   min-height: 320px;
   flex: 1;
-  border: 1px solid var(--mc-border, rgba(0, 0, 0, 0.1));
+  border: 1px solid var(--mc-border);
   border-radius: 8px;
-  background: var(--mc-bg-sunken, rgba(0, 0, 0, 0.02));
+  background: var(--mc-bg-sunken);
   color: var(--mc-text-primary, inherit);
   overflow: hidden;
 }
@@ -291,7 +291,7 @@ onBeforeUnmount(() => {
   border-radius: 0;
   border: none;
   min-height: 100vh;
-  background: var(--mc-bg, #ffffff);
+  background: var(--mc-bg);
 }
 .icon-btn {
   display: inline-flex;
@@ -308,16 +308,16 @@ onBeforeUnmount(() => {
 .canvas-add-select {
   padding: 4px 8px;
   border-radius: 6px;
-  border: 1px solid var(--mc-primary, #4084ff);
-  background: var(--mc-primary-bg, rgba(64, 132, 255, 0.14));
-  color: var(--mc-primary, #4084ff);
+  border: 1px solid var(--mc-primary);
+  background: var(--mc-primary-bg);
+  color: var(--mc-primary);
   font-size: 12px;
   cursor: pointer;
   font-weight: 500;
 }
 .canvas-add-select:hover {
-  background: var(--mc-primary, #4084ff);
-  color: var(--mc-text-inverse, #ffffff);
+  background: var(--mc-primary);
+  color: var(--mc-text-inverse);
 }
 .visually-hidden {
   position: absolute;
@@ -336,7 +336,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 12px;
   padding: 6px 10px;
-  border-bottom: 1px solid var(--mc-border-light, rgba(0, 0, 0, 0.08));
+  border-bottom: 1px solid var(--mc-border-light);
   font-size: 12px;
   background: var(--mc-bg-elevated, transparent);
 }
@@ -349,22 +349,22 @@ onBeforeUnmount(() => {
 .canvas-btn {
   padding: 4px 10px;
   border-radius: 6px;
-  border: 1px solid var(--mc-border, rgba(0, 0, 0, 0.12));
+  border: 1px solid var(--mc-border);
   background: transparent;
   color: inherit;
   font-size: 12px;
   cursor: pointer;
 }
 .canvas-btn.active {
-  background: var(--mc-primary, #4084ff);
-  border-color: var(--mc-primary, #4084ff);
-  color: #ffffff;
+  background: var(--mc-primary);
+  border-color: var(--mc-primary);
+  color: var(--workflow-canvas-canvas-btn-active-text);
 }
 .canvas-stat {
   opacity: 0.75;
 }
 .canvas-stat.err {
-  color: #c0392b;
+  color: var(--workflow-canvas-canvas-stat-err-text);
   font-family: 'JetBrains Mono', Consolas, monospace;
 }
 .canvas-empty {
@@ -376,12 +376,12 @@ onBeforeUnmount(() => {
   gap: 12px;
   font-size: 13px;
   padding: 32px 24px;
-  color: var(--mc-text-secondary, #666);
+  color: var(--mc-text-secondary);
   background: var(--mc-bg-sunken, transparent);
   min-height: 280px;
 }
 .canvas-empty-illustration {
-  color: var(--mc-text-tertiary, #999);
+  color: var(--mc-text-tertiary);
   opacity: 0.85;
 }
 .canvas-empty-text {
@@ -397,8 +397,8 @@ onBeforeUnmount(() => {
   justify-content: center;
   gap: 12px;
   padding: 32px 24px;
-  background: var(--mc-danger-bg, rgba(255, 80, 80, 0.08));
-  color: var(--mc-danger, #c0392b);
+  background: var(--mc-danger-bg);
+  color: var(--mc-danger);
   min-height: 280px;
 }
 .canvas-error-icon {
@@ -418,14 +418,14 @@ onBeforeUnmount(() => {
   min-height: 280px;
 }
 .canvas-flow :deep(.vue-flow__edge-path) {
-  stroke: var(--mc-edge, rgba(74, 85, 104, 0.78));
+  stroke: var(--mc-edge);
   stroke-width: 2;
 }
 .canvas-flow :deep(.vue-flow__edge-textbg) {
-  fill: var(--mc-bg-elevated, #ffffff);
+  fill: var(--mc-bg-elevated);
 }
 .canvas-flow :deep(.vue-flow__edge-text) {
-  fill: var(--mc-text-secondary, #666666);
+  fill: var(--mc-text-secondary);
   font-size: 11px;
 }
 .canvas-panel-slot {
@@ -441,7 +441,7 @@ onBeforeUnmount(() => {
   height: 100%;
   max-height: none;
   pointer-events: auto;
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 18px 40px var(--workflow-canvas-canvas-panel-slot-step-panel-shadow);
 }
 @media (max-width: 760px) {
   .canvas-panel-slot {

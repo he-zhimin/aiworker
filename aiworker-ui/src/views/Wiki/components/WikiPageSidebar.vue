@@ -474,7 +474,7 @@ function onPageListScroll() {
   border: 1px solid transparent;
 }
 .page-item:hover { background: var(--mc-bg-muted); }
-.page-item.active { background: var(--mc-primary-bg); border-color: rgba(51, 112, 255, 0.10); }
+.page-item.active { background: var(--mc-primary-bg); border-color: var(--wiki-page-sidebar-page-item-active-border); }
 .page-item-body { flex: 1; min-width: 0; }
 .page-item-title { font-size: 12px; color: var(--mc-text-primary); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .page-item-meta { display: flex; align-items: center; gap: 4px; margin-top: 2px; }
@@ -570,8 +570,8 @@ function onPageListScroll() {
 .batch-bar { display: flex; justify-content: space-between; align-items: center; padding: 5px 8px; background: var(--mc-bg-muted); border-radius: 8px; }
 .batch-check-all { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--mc-text-secondary); cursor: pointer; }
 .batch-check-all input { cursor: pointer; }
-.batch-delete-btn { padding: 3px 10px; border: none; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer; background: rgba(245, 108, 108, 0.1); color: var(--el-color-danger, #f56c6c); }
-.batch-delete-btn:hover:not(:disabled) { background: rgba(245, 108, 108, 0.2); }
+.batch-delete-btn { padding: 3px 10px; border: none; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer; background: var(--wiki-page-sidebar-batch-delete-btn-bg); color: var(--el-color-danger); }
+.batch-delete-btn:hover:not(:disabled) { background: var(--wiki-page-sidebar-batch-delete-btn-hover-disabled-bg); }
 .batch-delete-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
 .empty-hint { font-size: 13px; color: var(--mc-text-tertiary); padding: 12px 4px; }
@@ -582,7 +582,7 @@ function onPageListScroll() {
   gap: 5px;
   padding: 5px 10px;
   background: var(--mc-primary-bg);
-  border: 1px solid rgba(217,109,70,0.2);
+  border: 1px solid var(--wiki-page-sidebar-filter-banner-border);
   border-radius: 8px;
   font-size: 11px;
   color: var(--mc-primary);

@@ -220,7 +220,7 @@ const detailStatus = computed<'running' | 'completed' | 'error'>(() => {
 .seg-tool:hover {
   background: var(--mc-bg-muted);
   transform: translateX(2px);
-  box-shadow: 0 2px 8px rgba(51, 112, 255, 0.06);
+  box-shadow: 0 2px 8px var(--tool-call-segment-seg-tool-hover-shadow);
 }
 .seg-tool.is-running {
   border-left-color: var(--mc-primary);
@@ -283,7 +283,7 @@ const detailStatus = computed<'running' | 'completed' | 'error'>(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  background: rgba(51, 112, 255, 0.04);
+  background: var(--tool-call-segment-seg-tool-args-bg);
   padding: 1px 5px;
   border-radius: 3px;
 }
@@ -332,7 +332,7 @@ const detailStatus = computed<'running' | 'completed' | 'error'>(() => {
 }
 .seg-tool__stale {
   flex-shrink: 0;
-  color: var(--mc-warning, #e6a23c);
+  color: var(--mc-warning);
 }
 .seg-tool__async {
   flex-shrink: 0;
@@ -366,7 +366,7 @@ const detailStatus = computed<'running' | 'completed' | 'error'>(() => {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--mc-text-quaternary, #c0c0c0);
+  background: var(--mc-text-quaternary);
   flex-shrink: 0;
   margin: 0 3px;
 }
@@ -415,7 +415,7 @@ const detailStatus = computed<'running' | 'completed' | 'error'>(() => {
 }
 .seg-tool__progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, var(--mc-primary), var(--mc-primary-light, #f0a070));
+  background: linear-gradient(90deg, var(--mc-primary), var(--mc-primary-light));
   border-radius: 3px;
   transition: width 0.3s ease;
 }

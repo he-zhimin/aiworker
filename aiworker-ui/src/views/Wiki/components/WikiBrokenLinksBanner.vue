@@ -117,18 +117,18 @@ async function onScan() {
   margin-bottom: 12px;
 }
 .lint-banner--has-broken {
-  border-color: var(--el-color-warning-light-5, #f0c78a);
-  background: var(--el-color-warning-light-9, #fdf6ec);
-  color: var(--el-color-warning-dark-2, #b88230);
+  border-color: var(--el-color-warning-light-5);
+  background: var(--el-color-warning-light-9);
+  color: var(--el-color-warning-dark-2);
 }
 .lint-banner--clean {
-  border-color: var(--el-color-success-light-5, #b3e19d);
-  background: var(--el-color-success-light-9, #f0f9eb);
-  color: var(--el-color-success-dark-2, #529b2e);
+  border-color: var(--el-color-success-light-5);
+  background: var(--el-color-success-light-9);
+  color: var(--el-color-success-dark-2);
 }
 .lint-banner--running {
   border-color: var(--mc-primary);
-  background: var(--mc-primary-bg, #fff5f0);
+  background: var(--mc-primary-bg);
   color: var(--mc-primary);
 }
 .lint-icon { display: inline-flex; align-items: center; }

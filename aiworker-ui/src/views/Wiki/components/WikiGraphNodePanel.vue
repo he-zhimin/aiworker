@@ -57,7 +57,7 @@ const emit = defineEmits<{
   border: 1px solid var(--mc-border);
   border-radius: 14px;
   padding: 14px;
-  box-shadow: 0 8px 32px rgba(0,0,0,0.12);
+  box-shadow: 0 8px 32px var(--wiki-graph-node-panel-node-panel-shadow);
   display: flex;
   flex-direction: column;
   gap: 8px;

@@ -147,18 +147,14 @@ public class AuthController {
     }
 
     @Operation(summary = "修改密码")
-    @PutMapping("/users/{id}/password")
+    @PutMapping("/password")
     public R<Void> changePassword(
-            @PathVariable Long id,
             @RequestParam String oldPassword,
             @RequestParam String newPassword,
             Authentication auth) {
-        // Resolve user from the JWT principal — the {id} path segment is
-        // informational. A user may only change their own password.
-        UserEntity me = authService.findByUsername(auth.getName());
-        if (me == null) {
-            throw new aiworkerException("err.auth.user_not_found", "用户不存在");
-        }
+        // Always resolve the user from the JWT principal — clients must not be
+        // able to name a target account id here.
+        UserEntity me = currentUser(auth);
         authService.changePassword(me.getId(), oldPassword, newPassword);
         return R.ok();
     }

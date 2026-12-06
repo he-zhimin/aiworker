@@ -907,10 +907,10 @@ public class DingTalkChannelAdapter extends AbstractChannelAdapter implements St
                 String endpoint;
                 if (isGroup) {
                     body.put("openConversationId", ctx.convId);
-                    endpoint = "https://api.dingtalk.com/v1.0/robot/groupMessages/send";
+                    endpoint = com.aiworker.channel.config.ChannelApiUrls.dingTalkApi() + "/v1.0/robot/groupMessages/send";
                 } else {
                     body.put("userIds", List.of(ctx.userId));
-                    endpoint = "https://api.dingtalk.com/v1.0/robot/oToMessages/batchSend";
+                    endpoint = com.aiworker.channel.config.ChannelApiUrls.dingTalkApi() + "/v1.0/robot/oToMessages/batchSend";
                 }
 
                 HttpRequest request = HttpRequest.newBuilder()
@@ -982,7 +982,7 @@ public class DingTalkChannelAdapter extends AbstractChannelAdapter implements St
                     "robotCode", robotCode
             ));
             HttpRequest infoReq = HttpRequest.newBuilder()
-                    .uri(URI.create("https://api.dingtalk.com/v1.0/robot/messageFiles/download"))
+                    .uri(URI.create(com.aiworker.channel.config.ChannelApiUrls.dingTalkApi() + "/v1.0/robot/messageFiles/download"))
                     .header("Content-Type", "application/json")
                     .header("x-acs-dingtalk-access-token", accessToken)
                     .timeout(Duration.ofSeconds(10))
@@ -1126,7 +1126,7 @@ public class DingTalkChannelAdapter extends AbstractChannelAdapter implements St
             ));
 
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create("https://api.dingtalk.com/v1.0/robot/oToMessages/batchSend"))
+                    .uri(URI.create(com.aiworker.channel.config.ChannelApiUrls.dingTalkApi() + "/v1.0/robot/oToMessages/batchSend"))
                     .header("Content-Type", "application/json")
                     .header("x-acs-dingtalk-access-token", accessToken)
                     .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
@@ -1161,7 +1161,7 @@ public class DingTalkChannelAdapter extends AbstractChannelAdapter implements St
             ));
 
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create("https://api.dingtalk.com/v1.0/oauth2/accessToken"))
+                    .uri(URI.create(com.aiworker.channel.config.ChannelApiUrls.dingTalkApi() + "/v1.0/oauth2/accessToken"))
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
                     .build();

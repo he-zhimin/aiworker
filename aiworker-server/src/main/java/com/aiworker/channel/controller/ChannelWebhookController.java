@@ -13,6 +13,7 @@ import com.aiworker.channel.dingtalk.DingTalkChannelAdapter;
 import com.aiworker.channel.discord.DiscordChannelAdapter;
 import com.aiworker.channel.feishu.FeishuAppRegistrationService;
 import com.aiworker.channel.feishu.FeishuChannelAdapter;
+import com.aiworker.channel.feishu.FeishuWebhookAuthException;
 import com.aiworker.channel.qrcode.util.QrCodeImageEncoder;
 import com.aiworker.channel.telegram.TelegramChannelAdapter;
 import com.aiworker.channel.weixin.ILinkClient;
@@ -112,21 +113,39 @@ public class ChannelWebhookController {
 
     @Operation(summary = "飞书消息回调")
     @PostMapping("/feishu")
-    public ResponseEntity<Map<String, Object>> feishuWebhook(@RequestBody Map<String, Object> payload) {
+    public ResponseEntity<Map<String, Object>> feishuWebhook(
+            @RequestBody(required = false) String rawBody,
+            @RequestHeader(value = "X-Lark-Request-Timestamp", required = false) String timestamp,
+            @RequestHeader(value = "X-Lark-Request-Nonce", required = false) String nonce,
+            @RequestHeader(value = "X-Lark-Signature", required = false) String signature) {
         log.debug("[webhook] Feishu callback received");
         Optional<ChannelAdapter> adapter = channelManager.getAdapterByType("feishu");
         if (adapter.isPresent() && adapter.get() instanceof FeishuChannelAdapter feishu) {
-            Map<String, Object> result = feishu.handleWebhook(payload);
-            return ResponseEntity.ok(result);
+            try {
+                // 原始报文由适配器做签名校验 / AES 解密；@RequestBody Map 会因重新
+                // 序列化改变字节而让签名必然失配，所以这里必须收 String。
+                Map<String, Object> result = feishu.handleWebhookRaw(rawBody, timestamp, nonce, signature);
+                return ResponseEntity.ok(result);
+            } catch (FeishuWebhookAuthException e) {
+                log.warn("[webhook] Feishu request rejected: {}", e.getMessage());
+                return ResponseEntity.status(401).body(Map.of("code", 401, "msg", e.getMessage()));
+            }
         }
-        // 即使渠道未激活，也需要响应 URL 验证
-        String type = (String) payload.get("type");
-        if ("url_verification".equals(type)) {
-            String challenge = (String) payload.get("challenge");
+        // 即使渠道未激活，也需要响应 URL 验证（渠道未配置时无从验签）
+        if (rawBody != null && rawBody.contains("\"url_verification\"")) {
+            String challenge = extractChallenge(rawBody);
             return ResponseEntity.ok(Map.of("challenge", challenge != null ? challenge : ""));
         }
         log.warn("[webhook] Feishu channel not active, ignoring callback");
         return ResponseEntity.ok(Map.of("code", 0));
+    }
+
+    /** 未激活渠道的 URL 验证兜底：从原始 JSON 里轻量取 challenge，不引入完整解析。 */
+    private static String extractChallenge(String rawBody) {
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("\"challenge\"\\s*:\\s*\"([^\"]*)\"")
+                .matcher(rawBody);
+        return m.find() ? m.group(1) : null;
     }
 
     // ==================== 飞书一键应用注册（oapi-sdk 2.6+） ====================
@@ -245,7 +264,7 @@ public class ChannelWebhookController {
 
     /** 微信扫码深链接模板 */
     private static final String WEIXIN_SCAN_URL_TEMPLATE =
-            "https://liteapp.weixin.qq.com/q/7GiQu1?qrcode=%s&bot_type=3";
+            com.aiworker.channel.config.ChannelApiUrls.weixinScan() + "/q/7GiQu1?qrcode=%s&bot_type=3";
 
     /**
      * 创建临时 ILinkClient 用于 QR 码操作（不依赖渠道是否已启动）

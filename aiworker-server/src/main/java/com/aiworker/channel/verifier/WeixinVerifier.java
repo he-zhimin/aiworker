@@ -35,7 +35,7 @@ public class WeixinVerifier implements ChannelVerifier {
 
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(3);
-    private static final String DEFAULT_BASE_URL = "https://ilinkai.weixin.qq.com";
+    private static final String DEFAULT_BASE_URL = com.aiworker.channel.config.ChannelApiUrls.weixin();
 
     private final ObjectMapper objectMapper;
 

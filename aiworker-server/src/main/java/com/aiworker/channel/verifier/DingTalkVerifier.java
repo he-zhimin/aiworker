@@ -29,7 +29,7 @@ import java.util.Map;
 public class DingTalkVerifier implements ChannelVerifier {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
-    private static final String API_URL = "https://api.dingtalk.com/v1.0/oauth2/accessToken";
+    private static final String API_URL = com.aiworker.channel.config.ChannelApiUrls.dingTalkApi() + "/v1.0/oauth2/accessToken";
 
     private final ObjectMapper objectMapper;
 

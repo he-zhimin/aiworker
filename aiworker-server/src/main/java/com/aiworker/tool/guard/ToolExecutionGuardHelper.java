@@ -42,6 +42,19 @@ public final class ToolExecutionGuardHelper {
             ApprovalWorkflowService approvalService, ChatStreamTracker streamTracker,
             List<GraphEventPublisher.GraphEvent> events,
             List<AssistantMessage.ToolCall> remainingToolCalls) {
+        return handleToolApproval(toolCall, toolName, arguments, evaluation, conversationId, agentId,
+                requesterId, approvalService, streamTracker, events, remainingToolCalls,
+                com.aiworker.agent.context.ChatOriginHolder.get(), null, toolCall.id());
+    }
+
+    public static ApprovalRequest handleToolApproval(
+            AssistantMessage.ToolCall toolCall, String toolName, String arguments,
+            GuardEvaluation evaluation, String conversationId, String agentId,
+            String requesterId,
+            ApprovalWorkflowService approvalService, ChatStreamTracker streamTracker,
+            List<GraphEventPublisher.GraphEvent> events,
+            List<AssistantMessage.ToolCall> remainingToolCalls,
+            com.aiworker.agent.context.ChatOrigin origin, String traceId, String toolCallId) {
 
         if (approvalService == null) {
             log.warn("[GuardHelper] ApprovalService not available, falling back to BLOCK for tool={}", toolName);
@@ -60,7 +73,7 @@ public final class ToolExecutionGuardHelper {
         // 使用增强版 createPending，内部自动处理 findings 增强 + DB 持久化
         String pendingId = approvalService.createPending(
                 conversationId, userId, toolName, arguments, reason,
-                toolCallPayload, siblingPayload, agentId, evaluation);
+                toolCallPayload, siblingPayload, agentId, evaluation, origin, traceId, toolCallId);
 
         // SSE 直推审批事件（增强版，包含 findings）
         if (streamTracker != null) {
@@ -113,7 +126,9 @@ public final class ToolExecutionGuardHelper {
         String userId = (requesterId != null && !requesterId.isEmpty()) ? requesterId : "system";
         String pendingId = approvalService.createPending(
                 conversationId, userId, toolName, arguments, guardResult.reason(),
-                toolCallPayload, siblingPayload, agentId);
+                toolCallPayload, siblingPayload, agentId, null,
+                com.aiworker.agent.context.ChatOriginHolder.get(),
+                com.aiworker.common.observability.TraceContext.current(), toolCall.id());
 
         if (streamTracker != null) {
             streamTracker.broadcastObject(conversationId, "tool_approval_requested", Map.of(

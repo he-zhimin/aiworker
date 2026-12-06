@@ -8,6 +8,7 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 
 /**
@@ -54,6 +55,30 @@ public class WorkflowRunEntity {
 
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;
+
+    @TableField(value = "runtime_version", updateStrategy = FieldStrategy.ALWAYS)
+    private String runtimeVersion;
+
+    @TableField(value = "snapshot_ref", updateStrategy = FieldStrategy.ALWAYS)
+    private String snapshotRef;
+
+    @TableField(value = "lease_owner", updateStrategy = FieldStrategy.ALWAYS)
+    private String leaseOwner;
+
+    @TableField(value = "lease_expires_at", updateStrategy = FieldStrategy.ALWAYS)
+    private Instant leaseExpiresAt;
+
+    @TableField(value = "lease_generation", updateStrategy = FieldStrategy.ALWAYS)
+    private long leaseGeneration;
+
+    @TableField(value = "event_seq", updateStrategy = FieldStrategy.ALWAYS)
+    private long eventSeq;
+
+    @TableField(value = "current_rework_no", updateStrategy = FieldStrategy.ALWAYS)
+    private int currentReworkNo;
+
+    @TableField(value = "cancel_requested_at", updateStrategy = FieldStrategy.ALWAYS)
+    private Instant cancelRequestedAt;
 
     // Hard-delete only (project convention); column kept for schema compat.
     private Integer deleted;

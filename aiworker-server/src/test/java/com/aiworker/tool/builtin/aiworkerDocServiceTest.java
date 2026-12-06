@@ -30,6 +30,26 @@ class aiworkerDocServiceTest {
     }
 
     @Test
+    @DisplayName("实时画布操作手册登记在使用分组且可读取")
+    void liveCanvasRunbookIsListedAndReadable() {
+        List<aiworkerDocService.DocMeta> docs = service.list("zh");
+
+        assertThat(docs)
+                .filteredOn(d -> d.slug().equals("workflow-live-runbook"))
+                .singleElement()
+                .satisfies(d -> {
+                    assertThat(d.group()).isEqualTo("使用");
+                    assertThat(d.title()).contains("实时画布");
+                });
+
+        String body = service.read("zh", "workflow-live-runbook");
+        assertThat(body).isNotNull()
+                .contains("完整实时画布")
+                .contains("PENDING")
+                .contains("禁止向 dev、prd");
+    }
+
+    @Test
     @DisplayName("list 对非法语言返回空")
     void listRejectsInvalidLang() {
         assertThat(service.list("fr")).isEmpty();

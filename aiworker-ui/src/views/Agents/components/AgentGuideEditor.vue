@@ -188,13 +188,13 @@ async function addSection() {
 
 /* Nested modal — sits above the edit-agent modal (z-index 1000). */
 .guide-overlay {
-  position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: flex;
+  position: fixed; inset: 0; background: var(--agent-guide-editor-guide-overlay-bg); display: flex;
   align-items: center; justify-content: center; z-index: 1100; padding: 20px;
 }
 .guide-modal {
   background: var(--mc-bg-elevated); border: 1px solid var(--mc-border); border-radius: 16px;
   width: 100%; max-width: 640px; max-height: 85vh; display: flex; flex-direction: column;
-  box-shadow: 0 20px 60px rgba(0,0,0,0.15);
+  box-shadow: 0 20px 60px var(--agent-guide-editor-guide-modal-shadow);
 }
 .guide-modal__header {
   display: flex; align-items: center; justify-content: space-between;
@@ -216,7 +216,7 @@ async function addSection() {
 .guide-empty__text { margin: 0; font-size: 13px; color: var(--mc-text-secondary); }
 .guide-create-btn {
   padding: 6px 14px; border-radius: 8px; font-size: 12px; font-weight: 500;
-  background: var(--mc-primary); color: #fff; border: 1px solid var(--mc-primary);
+  background: var(--mc-primary); color: var(--agent-guide-editor-guide-create-btn-text); border: 1px solid var(--mc-primary);
   cursor: pointer; transition: all 0.12s;
 }
 .guide-create-btn:disabled { opacity: 0.4; cursor: not-allowed; }

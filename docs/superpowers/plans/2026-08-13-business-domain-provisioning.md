@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 新增 `BusinessDomainService.provision(...)`,一次调用为某业务域(SRM/TMS/WMS)建好 workspace + 代码资产知识库 + 需求知识库 + 4 个域员工 + 员工知识库绑定,并预置 SRM/TMS/WMS 三域,作为「SRM 单域先行验证」的底座。
+**Goal:** 新增 `BusinessDomainService.provision(...)`,一次调用为某业务域(域A/域B/域C)建好 workspace + 代码资产知识库 + 需求知识库 + 4 个域员工 + 员工知识库绑定,并预置 域A/域B/域C 三域,作为「单域先行验证」的底座。
 
 **Architecture:** 复用现有 service(WorkspaceService / WikiKnowledgeBaseService / AgentService / AgentBindingService),`BusinessDomainService` 只做编排(仿 `TemplateService.applyTemplate` 风格),整体 `@Transactional`。新增 `BusinessDomainEntity` 持久化域配置。启动时用 `BusinessDomainSeeder`(ApplicationRunner)幂等预置三域。
 
@@ -419,9 +419,9 @@ public class BusinessDomainSeeder implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        seed("SRM", "srm", "供应商管理域", 1, new BigDecimal("10.00"));
-        seed("TMS", "tms", "运输管理域", 1, new BigDecimal("10.00"));
-        seed("WMS", "wms", "仓库管理域", 1, new BigDecimal("10.00"));
+        seed("域A", "domain-a", "示例业务域", 1, new BigDecimal("10.00"));
+        seed("域B", "domain-b", "示例运输域", 1, new BigDecimal("10.00"));
+        seed("域C", "domain-c", "示例仓储域", 1, new BigDecimal("10.00"));
     }
 
     private void seed(String name, String slug, String desc, int concurrency, BigDecimal unitPrice) {
@@ -429,7 +429,7 @@ public class BusinessDomainSeeder implements ApplicationRunner {
             if (businessDomainService.findBySlug(slug) != null) {
                 return; // 已存在,幂等跳过
             }
-            // codeDir / gitRepoUrl 留空占位,SRM 验证时由用户通过接口补全或手动更新
+            // codeDir / gitRepoUrl 留空占位,域 A 验证时由用户通过接口补全或手动更新
             businessDomainService.provision(
                     name, slug, desc, "", "", "main", concurrency, unitPrice, 1L);
         } catch (Exception e) {
@@ -455,7 +455,7 @@ Expected: BUILD SUCCESS。
 
 ```bash
 git add aiworker-server/src/main/java/com/aiworker/domain/config/BusinessDomainSeeder.java
-git commit -m "feat(domain): seed SRM/TMS/WMS domains on startup"
+git commit -m "feat(domain): seed 域A/域B/域C domains on startup"
 ```
 
 ---
@@ -489,9 +489,9 @@ Expected: 返回含 `token` 的 JSON,记录 token 到 `$TOKEN`。
 curl -s -X POST http://localhost:18088/api/v1/business-domains/provision \
   -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
-  -d '{"name":"SRM","slug":"srm","description":"供应商管理域","codeDir":"","gitRepoUrl":"","baseBranch":"main","concurrency":1,"unitPricePerM":10.00}'
+  -d '{"name":"域A","slug":"domain-a","description":"示例业务域","codeDir":"","gitRepoUrl":"","baseBranch":"main","concurrency":1,"unitPricePerM":10.00}'
 ```
-Expected: 返回 `code:200` + 域配置(含 workspaceId/codeKbId/requirementKbId)。confirmed SRM 域已可被一键重复调用(幂等抛错)。
+Expected: 返回 `code:200` + 域配置(含 workspaceId/codeKbId/requirementKbId)。confirmed 域 A 已可被一键重复调用(幂等抛错)。
 
 - [ ] **Step 4: 验证幂等(重复调用应报 slug 已存在)**
 
@@ -499,7 +499,7 @@ Expected: 返回 `code:200` + 域配置(含 workspaceId/codeKbId/requirementKbId
 curl -s -X POST http://localhost:18088/api/v1/business-domains/provision \
   -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
-  -d '{"name":"SRM","slug":"srm","description":"dup","codeDir":"","gitRepoUrl":"","baseBranch":"main","concurrency":1,"unitPricePerM":10.00}'
+  -d '{"name":"域A","slug":"domain-a","description":"dup","codeDir":"","gitRepoUrl":"","baseBranch":"main","concurrency":1,"unitPricePerM":10.00}'
 ```
 Expected: 返回错误(slug_exists)。
 
@@ -509,7 +509,7 @@ Expected: 返回错误(slug_exists)。
 curl -s http://localhost:18088/api/v1/business-domains \
   -H "Authorization: Bearer $TOKEN"
 ```
-Expected: 返回 SRM/TMS/WMS 三域 + 刚刚 provision 的 SRM(若 seed 与手动重复,列表应含去重后的域)。
+Expected: 返回 域A/域B/域C 三域 + 刚刚 provision 的域 A(若 seed 与手动重复,列表应含去重后的域)。
 
 - [ ] **Step 6: 提交(如验证发现问题则先修复再提交)**
 
@@ -528,7 +528,7 @@ git commit -m "feat(domain): verify one-click domain provisioning end-to-end"
 | 幂等(同名域跳过/报错) | Task 2 findBySlug + Task 4 seed 跳过 |
 | 业务域配置持久化 | Task 1 实体 + Task 2 写库 |
 | REST 端点 | Task 3 |
-| 启动预置 SRM/TMS/WMS | Task 4 |
+| 启动预置 域A/域B/域C | Task 4 |
 | 端到端可运行验证 | Task 5 |
 
 **本计划范围外(后续计划):** 需求实体状态机、DomainScheduler 并发队列、token 成本聚合、需求 KB 自动沉淀、Git tool 扩展、ACP 异步化。这些已按《AI-Coding研发平台-需求域改造设计.md》Part B/C/D 归入后续计划。

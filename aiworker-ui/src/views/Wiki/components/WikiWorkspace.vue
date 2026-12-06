@@ -54,12 +54,13 @@
 
           <div v-if="activeTab === 'pages'" class="tab-content">
             <WikiPageViewer v-if="store.currentPage" />
-            <div v-else class="empty-state">
-              <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
-              </svg>
-              <p>{{ t('wiki.selectPage') }}</p>
-            </div>
+            <McStateView v-else state="empty" :title="t('wiki.selectPage')">
+              <template #icon>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
+                </svg>
+              </template>
+            </McStateView>
           </div>
 
           <div v-if="activeTab === 'graph'" class="tab-content tab-content--graph">
@@ -81,6 +82,10 @@
           <div v-if="activeTab === 'advanced'" class="tab-content">
             <WikiAdvancedPanel />
           </div>
+
+          <div v-if="activeTab === 'okf'" class="tab-content">
+            <OkfPanel />
+          </div>
         </div>
       </div>
     </div>
@@ -99,10 +104,12 @@ import WikiGraphView from './WikiGraphView.vue'
 import HotCachePanel from './HotCachePanel.vue'
 import TransformationsPanel from './TransformationsPanel.vue'
 import WikiAdvancedPanel from './WikiAdvancedPanel.vue'
+import OkfPanel from './OkfPanel.vue'
 import WikiWorkspaceHeader from './WikiWorkspaceHeader.vue'
 import WikiPageSidebar from './WikiPageSidebar.vue'
 import WikiBrokenLinksBanner from './WikiBrokenLinksBanner.vue'
 import WikiBrokenLinksPanel from './WikiBrokenLinksPanel.vue'
+import McStateView from '@/components/common/McStateView.vue'
 
 defineProps<{ kb: WikiKB }>()
 
@@ -119,7 +126,7 @@ const canManageWiki = computed(() => workspace.can('manage:wiki'))
 // the reading toggle for read-only viewers, and in the management tab strip for
 // managers — so the union spans every key activeTab can take.
 type ReadingTab = 'pages' | 'graph' | 'raw' | 'hotCache'
-type WikiTab = ReadingTab | 'config' | 'transformations' | 'advanced'
+type WikiTab = ReadingTab | 'config' | 'transformations' | 'advanced' | 'okf'
 
 const activeTab = ref<WikiTab>('pages')
 const brokenPanelOpen = ref(false)
@@ -151,6 +158,7 @@ const tabs = computed<{ key: WikiTab; label: string }[]>(() => {
     { key: 'config', label: t('wiki.config') },
     { key: 'transformations', label: t('wiki.transformations.tab') },
     { key: 'advanced', label: t('wiki.adv.tab') },
+    { key: 'okf', label: t('wiki.okf.tab') },
     { key: 'hotCache', label: t('wiki.hotCache.tab') },
   ]
 })
@@ -192,13 +200,11 @@ async function onOpenPage(slug: string) {
 .content-tabs { display: inline-flex; gap: 4px; padding: 4px; background: var(--mc-bg-muted); border-radius: 14px; margin-bottom: 14px; border: 1px solid var(--mc-border-light); align-self: flex-start; }
 .tab-btn { padding: 7px 14px; border: none; background: none; cursor: pointer; font-size: 13px; color: var(--mc-text-secondary); border-radius: 10px; transition: all 0.15s; font-weight: 500; }
 .tab-btn:hover { color: var(--mc-text-primary); }
-.tab-btn.active { color: var(--mc-primary); background: var(--mc-bg-elevated); box-shadow: 0 1px 4px rgba(0,0,0,0.08); font-weight: 600; }
+.tab-btn:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
+.tab-btn.active { color: var(--mc-primary); background: var(--mc-bg-elevated); box-shadow: 0 1px 4px var(--wiki-workspace-tab-btn-active-shadow); font-weight: 600; }
 .tab-content { flex: 1; min-height: 0; overflow-y: auto; padding-right: 2px; }
 .tab-content--config { overflow-y: auto; padding-right: 0; }
 .tab-content--graph { overflow: hidden; padding: 0; }
-
-.empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 200px; color: var(--mc-text-tertiary); text-align: center; }
-.empty-state p { font-size: 14px; }
 
 @media (max-width: 980px) {
   .wiki-layout { flex-direction: column; overflow: visible; }

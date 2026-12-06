@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Proactive one-way message push to an IM channel conversation.
@@ -186,7 +187,7 @@ public class ChannelMessageTool {
      */
     private Map<Long, ChannelEntity> workspaceChannels(@Nullable ToolContext ctx) {
         ChatOrigin origin = ChatOrigin.from(ctx);
-        Long workspaceId = origin != null && origin.workspaceId() != null ? origin.workspaceId() : 1L;
+        Long workspaceId = WorkspaceDefaults.orDefault(origin != null ? origin.workspaceId() : null);
         return channelService.listChannelsByWorkspace(workspaceId).stream()
                 .collect(Collectors.toMap(ChannelEntity::getId, Function.identity(), (a, b) -> a));
     }

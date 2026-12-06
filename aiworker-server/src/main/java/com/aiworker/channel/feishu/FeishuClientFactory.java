@@ -128,6 +128,9 @@ public class FeishuClientFactory {
                 : BaseUrlEnum.FeiShu;
         return Client.newBuilder(appId, appSecret)
                 .openBaseUrl(baseUrl)
+                // Uploads / resource downloads / CardKit updates flow through the
+                // SDK; give them the same 30s ceiling as the hand-rolled transfer path.
+                .requestTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
                 .build();
     }
 

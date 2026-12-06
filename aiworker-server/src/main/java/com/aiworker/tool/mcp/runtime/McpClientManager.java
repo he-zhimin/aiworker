@@ -9,6 +9,7 @@ import io.modelcontextprotocol.client.transport.StdioClientTransport;
 import io.modelcontextprotocol.client.transport.HttpClientSseClientTransport;
 import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
 import io.modelcontextprotocol.json.McpJsonMapper;
+import io.modelcontextprotocol.json.jackson2.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.spec.McpClientTransport;
 import io.modelcontextprotocol.spec.McpSchema;
 import lombok.extern.slf4j.Slf4j;
@@ -359,6 +360,10 @@ public class McpClientManager {
     // ==================== Internal ====================
 
     private ConnectionResult doConnect(McpServerEntity server) {
+        if (McpServerEntity.isManaged(server)) {
+            return ConnectionResult.failure(
+                    "数据源 MCP 为进程内服务，不支持客户端连接", 0L);
+        }
         long start = System.currentTimeMillis();
         McpSyncClient newClient = null;
         try {
@@ -446,7 +451,8 @@ public class McpClientManager {
             // publish so McpProgressRelay can forward to the SSE stream.
             spec.progressConsumer(progressNotification -> {
                 if (progressNotification == null || progressNotification.progressToken() == null) return;
-                McpProgressContext.ProgressEntry entry = progressContext.lookup(progressNotification.progressToken());
+                McpProgressContext.ProgressEntry entry =
+                        progressContext.lookup(String.valueOf(progressNotification.progressToken()));
                 if (entry == null) return;
                 try {
                     McpProgressEvent event = new McpProgressEvent(
@@ -491,7 +497,7 @@ public class McpClientManager {
 
         CwdAwareStdioClientTransport transport = new CwdAwareStdioClientTransport(
                 builder.build(),
-                McpJsonMapper.createDefault(),
+                new JacksonMcpJsonMapper(objectMapper),
                 expandEnvVars(server.getCwd()));
         transport.setStdErrorHandler(line -> log.info("MCP stdio stderr [{}]: {}", server.getName(), line));
         if (managed) {

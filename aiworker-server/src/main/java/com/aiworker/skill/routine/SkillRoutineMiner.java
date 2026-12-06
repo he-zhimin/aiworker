@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Detects requests the user makes habitually, by clustering the opening
@@ -153,7 +154,7 @@ public class SkillRoutineMiner {
                 .distinct()
                 .toList();
         if (workspaceIds.isEmpty()) {
-            workspaceIds = List.of(1L);
+            workspaceIds = List.of(WorkspaceDefaults.id());
         }
         int written = 0;
         for (Long workspaceId : workspaceIds) {
@@ -171,7 +172,7 @@ public class SkillRoutineMiner {
      * closed to the legacy default workspace instead of widening to all tenants.
      */
     public int mine(Long workspaceId) {
-        long scopedWorkspaceId = workspaceId != null && workspaceId > 0 ? workspaceId : 1L;
+        long scopedWorkspaceId = WorkspaceDefaults.orDefault(workspaceId);
         return mineInternal(scopedWorkspaceId);
     }
 

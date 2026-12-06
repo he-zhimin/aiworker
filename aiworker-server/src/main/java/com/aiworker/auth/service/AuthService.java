@@ -33,8 +33,9 @@ public class AuthService {
 
     private final UserMapper userMapper;
     private final BCryptPasswordEncoder passwordEncoder;
+    private final AuthUserCache userCache;
 
-    @Value("${aiworker.jwt.secret:aiworker-Secret-Key-2024-Very-Long-String}")
+    @Value("${aiworker.jwt.secret:}")
     private String jwtSecret;
 
     @Value("${aiworker.jwt.expiration:86400000}")
@@ -90,13 +91,18 @@ public class AuthService {
             user.setAgentScope("all");
         }
         userMapper.insert(user);
+        userCache.invalidate(user.getUsername());
         user.setPassword(null);
         return user;
     }
 
     /** 删除账号（仅全局管理员通过接口调用）。 */
     public void deleteUser(Long userId) {
+        UserEntity existing = userMapper.selectById(userId);
         userMapper.deleteById(userId);
+        if (existing != null) {
+            userCache.invalidate(existing.getUsername());
+        }
     }
 
     /** 已启用管理员数量，用于避免删掉最后一个管理员。 */
@@ -120,6 +126,7 @@ public class AuthService {
         }
         user.setPassword(passwordEncoder.encode(newPassword.trim()));
         userMapper.updateById(user);
+        userCache.invalidate(user.getUsername());
     }
 
     /**
@@ -130,6 +137,7 @@ public class AuthService {
         UserEntity user = userMapper.selectById(userId);
         user.setPassword(passwordEncoder.encode(newPassword));
         userMapper.updateById(user);
+        userCache.invalidate(user.getUsername());
     }
 
     /**
@@ -145,6 +153,7 @@ public class AuthService {
                 .eq(UserEntity::getId, userId)
                 .set(UserEntity::getAvatar, avatar));
         user.setAvatar(avatar);
+        userCache.invalidate(user.getUsername());
         return user;
     }
 
@@ -232,10 +241,14 @@ public class AuthService {
 
     /**
      * 根据用户名查询用户
+     *
+     * <p>走 60s 进程内缓存：鉴权链路每个请求都会解析用户，且一次请求往往
+     * 解析多次（过滤器/拦截器/控制器）。写入口（本类、AgentAccessService、
+     * SSO 建号）会主动失效，TTL 只是兜底。
      */
     public UserEntity findByUsername(String username) {
-        return userMapper.selectOne(new LambdaQueryWrapper<UserEntity>()
-                .eq(UserEntity::getUsername, username));
+        return userCache.get(username, name -> userMapper.selectOne(new LambdaQueryWrapper<UserEntity>()
+                .eq(UserEntity::getUsername, name)));
     }
 
     /**

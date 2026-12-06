@@ -438,12 +438,12 @@ WHERE NOT EXISTS (SELECT 1 FROM aiworker_system_setting WHERE setting_key = 'stt
 -- Built-in tool: Date & Time
 MERGE INTO aiworker_tool (id, name, display_name, description, tool_type, bean_name, icon, enabled, builtin, create_time, update_time, deleted)
 KEY (id)
-VALUES (1000000001, 'DateTimeTool', 'Date & Time', 'Get current date and time information', 'builtin', 'dateTimeTool', '🕐', TRUE, TRUE, NOW(), NOW(), 0);
+VALUES (1000000001, 'DateTimeTool', 'Date & Time', 'Get the current date, time, timezone and timestamp. Use for "now / today" questions, time-based filtering, or timestamped filenames; never changes the system clock.', 'builtin', 'dateTimeTool', '🕐', TRUE, TRUE, NOW(), NOW(), 0);
 
 -- Built-in tool: Web Search
 MERGE INTO aiworker_tool (id, name, display_name, description, tool_type, bean_name, icon, enabled, builtin, create_time, update_time, deleted)
 KEY (id)
-VALUES (1000000002, 'WebSearchTool', 'Web Search', 'Search the internet for real-time information', 'builtin', 'webSearchTool', '🔍', TRUE, TRUE, NOW(), NOW(), 0);
+VALUES (1000000002, 'WebSearchTool', 'Web Search', 'Search the internet for real-time information (news, prices, recent docs after the training cutoff). Use when the answer depends on fresh external data or the internal knowledge base has no coverage; returns summaries and source links, so judge authority yourself.', 'builtin', 'webSearchTool', '🔍', TRUE, TRUE, NOW(), NOW(), 0);
 
 -- Built-in tool: Shell Execute (enabled by default, dangerous ops controlled by ToolGuard)
 MERGE INTO aiworker_tool (id, name, display_name, description, tool_type, bean_name, icon, enabled, builtin, create_time, update_time, deleted)
@@ -552,6 +552,11 @@ VALUES (1000000020, 'XlsxRenderTool', 'XLSX Render', 'Render Markdown directly i
 MERGE INTO aiworker_tool (id, name, display_name, description, tool_type, bean_name, icon, enabled, builtin, create_time, update_time, deleted)
 KEY (id)
 VALUES (1000000021, 'PptxRenderTool', 'PPTX Render', 'Render Marp-style Markdown directly into a .pptx deck and return a one-time download link. In-process Apache POI; --- separates slides, # / ## titles, - bullets, <!-- speaker notes -->.', 'builtin', 'pptxRenderTool', '🎞️', TRUE, TRUE, NOW(), NOW(), 0);
+
+-- Built-in tool: HTML Deck Render (browser extraction, then native editable PPTX via deck-studio)
+MERGE INTO aiworker_tool (id, name, display_name, description, tool_type, bean_name, icon, enabled, builtin, create_time, update_time, deleted)
+KEY (id)
+VALUES (1000000029, 'HtmlDeckRenderTool', 'HTML Deck Render', 'Render constrained 1280x720 HTML slides to a manifest and PNG previews. Run scripts/build_html_deck.py from the deck-studio skill afterward to create a native editable PPTX. Remote resources are blocked.', 'builtin', 'htmlDeckRenderTool', 'HTML', TRUE, TRUE, NOW(), NOW(), 0);
 
 -- Built-in tool: PDF Render (dual backend: LibreOffice subprocess preferred, OpenPDF + Flying Saucer fallback)
 MERGE INTO aiworker_tool (id, name, display_name, description, tool_type, bean_name, icon, enabled, builtin, create_time, update_time, deleted)

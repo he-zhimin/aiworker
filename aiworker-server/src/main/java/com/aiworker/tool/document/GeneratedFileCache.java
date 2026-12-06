@@ -10,12 +10,12 @@ import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import com.aiworker.agent.context.ChatOrigin;
+import com.aiworker.config.StorageLocations;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.Collections;
@@ -31,7 +31,7 @@ import java.util.stream.Stream;
 /**
  * Store of bytes produced by tools (e.g. {@code DocxRenderTool}) and served by
  * {@link GeneratedFileController}. Each entry is written to disk under
- * {@link #DEFAULT_STORAGE_DIR} and mirrored in an in-memory map for fast reads.
+ * {@link StorageLocations#resolve} and mirrored in an in-memory map for fast reads.
  *
  * <p>Persistence is what makes download links durable: the bytes survive both
  * cache eviction and a JVM restart, so a link a user clicks minutes — or days —
@@ -45,9 +45,6 @@ public class GeneratedFileCache {
 
     /** How long a generated file remains downloadable after creation. */
     public static final Duration TTL = Duration.ofDays(7);
-
-    /** Default on-disk location for persisted generated files. */
-    public static final Path DEFAULT_STORAGE_DIR = Paths.get("data", "generated-files");
 
     /** Path prefix under which {@link GeneratedFileController} serves files. */
     public static final String DOWNLOAD_PATH_PREFIX = "/api/v1/files/generated/";
@@ -120,7 +117,7 @@ public class GeneratedFileCache {
             });
 
     public GeneratedFileCache() {
-        this(DEFAULT_STORAGE_DIR);
+        this(StorageLocations.resolve("generated-files"));
     }
 
     public GeneratedFileCache(Path storageDir) {

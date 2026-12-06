@@ -14,6 +14,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.Comparator;
 import java.util.List;
 import java.util.regex.Pattern;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Persists lifecycle sweep reports to
@@ -40,7 +41,7 @@ public class SkillCuratorReportStore {
     private final ObjectMapper objectMapper;
 
     private Path curatorRoot(Long workspaceId) {
-        long scoped = workspaceId != null && workspaceId > 0 ? workspaceId : 1L;
+        long scoped = WorkspaceDefaults.orDefault(workspaceId);
         return workspaceManager.getWorkspaceRoot().resolve(String.valueOf(scoped)).resolve(".curator");
     }
 
@@ -49,7 +50,7 @@ public class SkillCuratorReportStore {
      * symlink. The report's {@code path} is populated on success.
      */
     public SkillCuratorReport write(SkillCuratorReport report) {
-        return write(report, 1L);
+        return write(report, WorkspaceDefaults.id());
     }
 
     public SkillCuratorReport write(SkillCuratorReport report, Long workspaceId) {
@@ -78,7 +79,7 @@ public class SkillCuratorReportStore {
 
     /** Most recent run ids, newest first, capped at {@code limit}. */
     public List<String> listRunIds(int limit) {
-        return listRunIds(1L, limit);
+        return listRunIds(WorkspaceDefaults.id(), limit);
     }
 
     public List<String> listRunIds(Long workspaceId, int limit) {
@@ -102,7 +103,7 @@ public class SkillCuratorReportStore {
 
     /** Newest run id, or {@code null} when no run has been recorded yet. */
     public String latestRunId() {
-        return latestRunId(1L);
+        return latestRunId(WorkspaceDefaults.id());
     }
 
     public String latestRunId(Long workspaceId) {
@@ -116,7 +117,7 @@ public class SkillCuratorReportStore {
      * before being resolved as a path component.
      */
     public Object readRun(String runId) {
-        return readRun(1L, runId);
+        return readRun(WorkspaceDefaults.id(), runId);
     }
 
     public Object readRun(Long workspaceId, String runId) {

@@ -3,7 +3,7 @@
     <div class="preflight-modal">
       <div class="modal-header">
         <h2>{{ t('skills.preflight.title') }}: {{ skillName }}</h2>
-        <button class="modal-close" @click="handleClose">
+        <button class="modal-close" @click="handleClose" :title="t('common.cancel')" :aria-label="t('common.cancel')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
           </svg>
@@ -65,8 +65,8 @@
       </div>
 
       <div class="modal-footer">
-        <button class="btn-secondary" @click="handleClose">{{ t('common.close') }}</button>
-        <button v-if="!allMet" class="btn-secondary" @click="reload" :disabled="loading">
+        <button class="mc-btn mc-btn--secondary" @click="handleClose">{{ t('common.close') }}</button>
+        <button v-if="!allMet" class="mc-btn mc-btn--secondary" @click="reload" :disabled="loading">
           {{ loading ? t('common.loading') : t('skills.preflight.recheck') }}
         </button>
       </div>
@@ -174,58 +174,56 @@ function formatPlatform(platform: string): string {
 </script>
 
 <style scoped>
-.modal-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; z-index: 1100; padding: 20px; }
-.preflight-modal { background: var(--mc-bg-elevated); border: 1px solid var(--mc-border); border-radius: 16px; width: 100%; max-width: 720px; max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.18); }
+.modal-overlay { position: fixed; inset: 0; background: var(--preflight-install-dialog-modal-overlay-bg); display: flex; align-items: center; justify-content: center; z-index: 1100; padding: 20px; }
+.preflight-modal { background: var(--mc-card-bg); border: 1px solid var(--mc-border); border-radius: var(--mc-radius-xl); width: 100%; max-width: 720px; max-height: 90vh; display: flex; flex-direction: column; box-shadow: var(--mc-shadow-strong); }
 .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 18px 22px; border-bottom: 1px solid var(--mc-border-light); }
 .modal-header h2 { font-size: 17px; font-weight: 600; margin: 0; color: var(--mc-text-primary); }
-.modal-close { width: 30px; height: 30px; border: none; background: none; cursor: pointer; color: var(--mc-text-tertiary); border-radius: 6px; display: flex; align-items: center; justify-content: center; }
-.modal-close:hover { background: var(--mc-bg-sunken); }
+.modal-close { width: var(--mc-icon-button-size); height: var(--mc-icon-button-size); border: none; background: none; cursor: pointer; color: var(--mc-text-tertiary); border-radius: var(--mc-radius-sm); display: flex; align-items: center; justify-content: center; }
+.modal-close:hover { background: var(--mc-bg-sunken); color: var(--mc-text-primary); }
+.modal-close:focus-visible, .copy-btn:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 .modal-body { flex: 1; overflow-y: auto; padding: 18px 22px; display: flex; flex-direction: column; gap: 14px; }
 .modal-footer { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 22px; border-top: 1px solid var(--mc-border-light); }
-.btn-secondary { padding: 8px 14px; background: var(--mc-bg-elevated); color: var(--mc-text-primary); border: 1px solid var(--mc-border); border-radius: 10px; font-size: 13px; cursor: pointer; }
-.btn-secondary:hover { background: var(--mc-bg-sunken); }
-.btn-secondary:disabled { opacity: 0.6; cursor: not-allowed; }
 
 .loading { color: var(--mc-text-tertiary); }
 .empty-msg { color: var(--mc-text-tertiary); font-size: 13px; }
 
-.status-banner { display: flex; align-items: flex-start; gap: 12px; padding: 14px; border-radius: 12px; }
-.banner-ok { background: rgba(34, 197, 94, 0.08); border: 1px solid rgba(34, 197, 94, 0.2); }
-.banner-needs-setup { background: var(--mc-primary-bg); border: 1px solid rgba(51, 112, 255, 0.14); }
+.status-banner { display: flex; align-items: flex-start; gap: 12px; padding: 14px; border-radius: var(--mc-radius-lg); }
+.banner-ok { background: var(--preflight-install-dialog-banner-ok-bg); border: 1px solid var(--preflight-install-dialog-banner-ok-border); }
+.banner-needs-setup { background: var(--mc-primary-bg); border: 1px solid var(--preflight-install-dialog-banner-needs-setup-border); }
 .status-icon { font-size: 22px; line-height: 1; }
 .status-text strong { display: block; font-size: 14px; font-weight: 600; color: var(--mc-text-primary); margin-bottom: 2px; }
 .status-text p { margin: 0; font-size: 12px; color: var(--mc-text-secondary); line-height: 1.5; }
 
 .req-list h3, .feat-section h3 { font-size: 12px; font-weight: 700; color: var(--mc-text-secondary); text-transform: uppercase; letter-spacing: 0.06em; margin: 0 0 6px; }
-.req-item { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--mc-border-light); margin-bottom: 6px; background: var(--mc-bg-muted); }
-.req-item.req-ok { border-color: rgba(34, 197, 94, 0.2); }
-.req-item.req-missing { border-color: rgba(51, 112, 255, 0.2); }
+.req-item { padding: 10px 12px; border-radius: var(--mc-radius-md); border: 1px solid var(--mc-border-light); margin-bottom: 6px; background: var(--mc-bg-muted); }
+.req-item.req-ok { border-color: var(--preflight-install-dialog-req-item-req-ok-border); }
+.req-item.req-missing { border-color: var(--preflight-install-dialog-req-item-req-missing-border); }
 .req-head { display: flex; align-items: center; gap: 8px; }
 .req-icon { font-weight: 700; }
-.req-ok .req-icon { color: #16a34a; }
+.req-ok .req-icon { color: var(--preflight-install-dialog-req-ok-req-icon-text); }
 .req-missing .req-icon { color: var(--mc-danger); }
 .req-optional .req-icon { color: var(--mc-text-tertiary); }
-.req-name { font-family: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace; font-size: 13px; font-weight: 600; color: var(--mc-text-primary); }
-.req-type { font-size: 10px; padding: 1px 6px; background: var(--mc-bg-sunken); color: var(--mc-text-tertiary); border-radius: 999px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
-.req-optional-tag { font-size: 10px; padding: 1px 6px; background: var(--mc-bg-sunken); color: var(--mc-text-tertiary); border-radius: 999px; font-weight: 600; }
+.req-name { font-family: var(--mc-font-mono); font-size: 13px; font-weight: 600; color: var(--mc-text-primary); }
+.req-type { font-size: 10px; padding: 1px 6px; background: var(--mc-bg-sunken); color: var(--mc-text-tertiary); border-radius: var(--mc-radius-full); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.req-optional-tag { font-size: 10px; padding: 1px 6px; background: var(--mc-bg-sunken); color: var(--mc-text-tertiary); border-radius: var(--mc-radius-full); font-weight: 600; }
 .req-desc { margin: 6px 0 0; font-size: 12px; color: var(--mc-text-secondary); line-height: 1.5; }
 .install-cmds { margin-top: 8px; }
 .install-cmds-head { font-size: 11px; font-weight: 700; color: var(--mc-text-tertiary); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 4px; }
 .install-cmd-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
-.platform-tag { font-size: 10px; padding: 1px 6px; border-radius: 4px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; min-width: 64px; text-align: center; }
-.platform-mac { background: rgba(99, 102, 241, 0.12); color: #6366f1; }
-.platform-linux { background: rgba(34, 197, 94, 0.12); color: #16a34a; }
-.platform-win { background: rgba(59, 130, 246, 0.12); color: #3b82f6; }
+.platform-tag { font-size: 10px; padding: 1px 6px; border-radius: var(--mc-radius-sm); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; min-width: 64px; text-align: center; }
+.platform-mac { background: var(--preflight-install-dialog-platform-mac-bg); color: var(--preflight-install-dialog-platform-mac-text); }
+.platform-linux { background: var(--preflight-install-dialog-platform-linux-bg); color: var(--preflight-install-dialog-platform-linux-text); }
+.platform-win { background: var(--preflight-install-dialog-platform-win-bg); color: var(--preflight-install-dialog-platform-win-text); }
 .platform-other { background: var(--mc-bg-sunken); color: var(--mc-text-tertiary); }
-.install-cmd { flex: 1; font-family: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace; font-size: 12px; padding: 4px 8px; background: var(--mc-bg-sunken); border-radius: 4px; color: var(--mc-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.copy-btn { width: 26px; height: 26px; border: none; background: none; cursor: pointer; border-radius: 4px; font-size: 14px; }
+.install-cmd { flex: 1; font-family: var(--mc-font-mono); font-size: 12px; padding: 4px 8px; background: var(--mc-bg-sunken); border-radius: var(--mc-radius-sm); color: var(--mc-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.copy-btn { width: 28px; height: 28px; border: none; background: none; cursor: pointer; border-radius: var(--mc-radius-sm); font-size: 14px; }
 .copy-btn:hover { background: var(--mc-bg-sunken); }
 
 .feat-section { display: flex; flex-direction: column; gap: 4px; }
-.feat-item { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; background: var(--mc-bg-muted); border-radius: 8px; font-size: 12px; }
-.feat-id { font-family: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace; color: var(--mc-text-primary); }
-.feat-status { font-size: 10px; padding: 1px 6px; border-radius: 999px; font-weight: 700; letter-spacing: 0.04em; }
-.feat-ready { background: rgba(34, 197, 94, 0.12); color: #16a34a; }
+.feat-item { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; background: var(--mc-bg-muted); border-radius: var(--mc-radius-sm); font-size: 12px; }
+.feat-id { font-family: var(--mc-font-mono); color: var(--mc-text-primary); }
+.feat-status { font-size: 10px; padding: 1px 6px; border-radius: var(--mc-radius-full); font-weight: 700; letter-spacing: 0.04em; }
+.feat-ready { background: var(--preflight-install-dialog-feat-ready-bg); color: var(--preflight-install-dialog-feat-ready-text); }
 .feat-setup_needed { background: var(--mc-primary-bg); color: var(--mc-primary-hover); }
 .feat-unsupported { background: var(--mc-bg-sunken); color: var(--mc-text-tertiary); }
 .feat-unknown { background: var(--mc-bg-sunken); color: var(--mc-text-tertiary); }

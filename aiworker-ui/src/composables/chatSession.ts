@@ -13,6 +13,8 @@ export interface ChatSessionState {
   messages: Ref<Message[]>
   isGenerating: Ref<boolean>
   agentType: ComputedRef<string | undefined>
+  /** Active conversation id — lets the rail hold its visibility per session. */
+  conversationId: ComputedRef<string>
 }
 
 /**
@@ -47,4 +49,15 @@ export function hasRunOverviewContent(messages: Message[]): boolean {
     )
   }
   return false
+}
+
+export function shouldShowTaskMonitor(
+  messages: Message[],
+  isGenerating: boolean,
+  stickyConversationId: string | null,
+  conversationId: string,
+): boolean {
+  return isGenerating
+    || hasRunOverviewContent(messages)
+    || (!!stickyConversationId && stickyConversationId === conversationId)
 }

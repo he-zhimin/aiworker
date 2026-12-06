@@ -43,7 +43,7 @@ onMounted(async () => {
 .docx-preview-wrap {
   height: 100%;
   overflow-y: auto;
-  background: var(--mc-bg-sunken, #ebe3db);
+  background: var(--mc-bg-sunken);
 }
 .docx-preview-wrap__body {
   padding: 20px 12px;
@@ -56,14 +56,14 @@ onMounted(async () => {
 }
 .docx-preview-wrap__body :deep(.docx-wrapper > section.docx) {
   max-width: 100%;
-  background: #fff;
-  box-shadow: var(--mc-shadow-soft, 0 10px 30px rgba(58, 32, 19, 0.08));
+  background: var(--docx-preview-docx-preview-wrap-body-docx-wrapper-bg);
+  box-shadow: var(--mc-shadow-soft, 0 10px 30px var(--docx-preview-docx-preview-wrap-body-docx-wrapper-shadow));
   border-radius: var(--mc-radius-sm, 6px);
   margin: 0 auto 16px;
 }
 .docx-preview-wrap__error {
   padding: 48px;
   text-align: center;
-  color: var(--mc-text-secondary, #665245);
+  color: var(--mc-text-secondary);
 }
 </style>

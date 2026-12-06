@@ -20,7 +20,6 @@ import com.aiworker.llm.model.ModelProtocol;
 import com.aiworker.llm.model.ModelProviderEntity;
 import com.aiworker.llm.service.ModelProviderService;
 
-import java.net.http.HttpClient;
 import java.time.Duration;
 
 /**
@@ -246,10 +245,7 @@ public class AnthropicChatModelBuilder implements ChatModelBuilder {
      * so unset model configs keep the historical 180s.
      */
     static RestClient.Builder applyHttpTimeouts(RestClient.Builder builder, Integer readTimeoutOverride) {
-        HttpClient httpClient = HttpClient.newBuilder()
-                .connectTimeout(com.aiworker.llm.chatmodel.HttpTimeouts.CONNECT_TIMEOUT)
-                .build();
-        JdkClientHttpRequestFactory rf = new JdkClientHttpRequestFactory(httpClient);
+        JdkClientHttpRequestFactory rf = new JdkClientHttpRequestFactory(LlmHttpClient.shared());
         rf.setReadTimeout(com.aiworker.llm.chatmodel.HttpTimeouts.resolveReadTimeout(readTimeoutOverride));
         return builder.requestFactory(rf);
     }
@@ -274,11 +270,8 @@ public class AnthropicChatModelBuilder implements ChatModelBuilder {
      * {@link #applyHttpTimeouts(RestClient.Builder, Integer)}.
      */
     static WebClient.Builder applyHttpTimeoutsToWebClient(WebClient.Builder builder, Integer readTimeoutOverride) {
-        HttpClient httpClient = HttpClient.newBuilder()
-                .connectTimeout(com.aiworker.llm.chatmodel.HttpTimeouts.CONNECT_TIMEOUT)
-                .build();
         org.springframework.http.client.reactive.JdkClientHttpConnector connector =
-                new org.springframework.http.client.reactive.JdkClientHttpConnector(httpClient);
+                new org.springframework.http.client.reactive.JdkClientHttpConnector(LlmHttpClient.shared());
         connector.setReadTimeout(com.aiworker.llm.chatmodel.HttpTimeouts.resolveReadTimeout(readTimeoutOverride));
         return builder.clientConnector(connector);
     }

@@ -28,6 +28,7 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Base64;
 import com.aiworker.channel.web.Utf8SseEmitter;
+import com.aiworker.channel.ChatConcurrencyGuard;
 import com.aiworker.agent.AgentService;
 import com.aiworker.channel.model.ChannelEntity;
 import com.aiworker.channel.service.ChannelService;
@@ -52,6 +53,7 @@ import reactor.core.Disposable;
 import com.aiworker.approval.PendingApproval;
 import com.aiworker.approval.ResolveOutcome;
 import com.aiworker.agent.context.ChatOrigin;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * WebChat 嵌入式对话接口
@@ -74,6 +76,7 @@ public class WebChatController {
     private final AgentService agentService;
     private final ConversationService conversationService;
     private final ChatStreamTracker streamTracker;
+    private final ChatConcurrencyGuard concurrencyGuard;
     private final ObjectMapper objectMapper;
     private final ConversationCompletionPublisher completionPublisher;
     private final com.aiworker.memory.identity.MemoryOwnerResolver memoryOwnerResolver;
@@ -100,10 +103,13 @@ public class WebChatController {
      * Server-only secret used to sign per-visitor tokens. Reuses the JWT secret so no extra
      * config/migration is needed; it is never sent to the client (unlike the public channel API key).
      */
-    @Value("${aiworker.jwt.secret:aiworker-JWT-Secret-Key-2024-Please-Change-In-Production}")
+    @Value("${aiworker.jwt.secret:}")
     private String visitorTokenSecret;
 
-    private final ExecutorService sseExecutor = Executors.newCachedThreadPool();
+    // Virtual threads: this endpoint is pure blocking IO (DB + model callbacks).
+    // A cached platform-thread pool grows one OS thread per waiting stream and
+    // becomes the first thing to fall over under a traffic spike.
+    private final ExecutorService sseExecutor = Executors.newVirtualThreadPerTaskExecutor();
 
     /**
      * WebChat SSE 流式对话
@@ -170,34 +176,48 @@ public class WebChatController {
             return emitter;
         }
 
+        ChatConcurrencyGuard.Permit permit = concurrencyGuard.tryAcquire(
+                "webchat:" + channel.getId() + ":" + visitorId);
+        if (permit == null) {
+            sendErrorAndComplete(emitter, "Too many concurrent requests, please retry shortly");
+            return emitter;
+        }
+
         log.info("[WebChat] Stream: agentId={}, conversationId={}, visitor={}", agentId, conversationId, visitorId);
 
         // 注册 emitter 回调
-        emitter.onCompletion(() -> log.debug("[WebChat] SSE completed: {}", conversationId));
+        emitter.onCompletion(() -> {
+            log.debug("[WebChat] SSE completed: {}", conversationId);
+            permit.close();
+        });
         emitter.onTimeout(() -> {
             log.debug("[WebChat] SSE timeout: {}", conversationId);
             streamTracker.complete(conversationId);
+            permit.close();
         });
         emitter.onError(e -> {
             log.debug("[WebChat] SSE error: {} - {}", conversationId, e.getMessage());
             streamTracker.complete(conversationId);
+            permit.close();
         });
 
         sseExecutor.execute(() -> {
             try {
                 // 创建或获取会话（workspace 从 agent 获取）
                 var webAgent = agentService.getAgent(resolvedAgentId);
-                Long webWsId = webAgent != null ? webAgent.getWorkspaceId() : 1L;
+                Long webWsId = WorkspaceDefaults.orDefault(webAgent != null ? webAgent.getWorkspaceId() : null);
                 var conv = conversationService.getOrCreateWebchatConversation(
                         conversationId, resolvedAgentId, webchatUsername(visitorId), webWsId, effectiveSessionId);
 
                 // 保存用户消息（含访客本轮引用的附件）。附件元数据一律服务端按 fileId 回查，
                 // 不信客户端传入；path 用于 Agent 侧工具读取，对外消息视图会被剥离。
                 List<MessageContentPart> userParts = buildUserParts(conversationId, message, request.getAttachmentIds());
+                Long entryUserMessageId = request.getInternalUserMessageId();
                 if (!request.getInternalSkipUserPersist()) {
                     // Regenerate reuses the already-persisted seed user row —
                     // inserting again would duplicate it.
-                    conversationService.saveMessage(conversationId, "user", message, userParts);
+                    var savedUserMessage = conversationService.saveMessage(conversationId, "user", message, userParts);
+                    entryUserMessageId = savedUserMessage != null ? savedUserMessage.getId() : null;
                 }
 
                 // 初始化 SSE 流跟踪
@@ -226,7 +246,8 @@ public class WebChatController {
                 // (publish) paths below.
                 com.aiworker.agent.context.ChatOrigin webchatOrigin =
                         com.aiworker.agent.context.ChatOrigin.web(conversationId, visitorId, webWsId, null)
-                                .withSender(null, "api", null);
+                                .withSender(null, "api", null)
+                                .withUserMessageId(entryUserMessageId);
                 String webchatOwnerKey = memoryOwnerResolver.resolve(webchatOrigin);
 
                 reactor.core.Disposable disposable = agentService.chatStructuredStream(resolvedAgentId, message, conversationId, visitorId, null, webchatOrigin)
@@ -300,12 +321,18 @@ public class WebChatController {
 
             } catch (Exception e) {
                 log.error("[WebChat] Error: {}", e.getMessage(), e);
-                try {
-                    emitter.send(SseEmitter.event().name("error")
-                            .data(Map.of("message", e.getMessage())));
+                String payload = "{\"message\":" + escapeJson(e.getMessage()) + "}";
+                boolean queued = streamTracker.sendToSubscriber(emitter, "error", payload);
+                if (!queued) {
+                    try {
+                        emitter.send(SseEmitter.event().name("error").data(payload));
+                    } catch (IOException ex) {
+                        emitter.completeWithError(ex);
+                        return;
+                    }
+                }
+                if (!streamTracker.completeAfterDrain(emitter)) {
                     emitter.complete();
-                } catch (IOException ex) {
-                    emitter.completeWithError(ex);
                 }
             }
         });
@@ -463,7 +490,7 @@ public class WebChatController {
             effectiveKbIds = wikiKbMapper.selectList(
                             new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.aiworker.wiki.model.WikiKnowledgeBaseEntity>()
                                     .eq(com.aiworker.wiki.model.WikiKnowledgeBaseEntity::getWorkspaceId,
-                                            workspaceId == null ? 1L : workspaceId))
+                                            WorkspaceDefaults.orDefault(workspaceId)))
                     .stream()
                     .map(com.aiworker.wiki.model.WikiKnowledgeBaseEntity::getId)
                     .filter(java.util.Objects::nonNull)
@@ -1273,10 +1300,12 @@ public class WebChatController {
                         approvalService.restoreChatOrigin(snapshot.getChatOrigin());
                 if (replayOrigin == ChatOrigin.EMPTY) {
                     var agent = agentService.getAgent(replayAgentId);
-                    Long wsId = agent != null ? agent.getWorkspaceId() : 1L;
+                    Long wsId = WorkspaceDefaults.orDefault(agent != null ? agent.getWorkspaceId() : null);
                     replayOrigin = ChatOrigin.web(
                             conversationId, actor, wsId, null).withSender(null, "api", null);
                 }
+
+                replayOrigin = snapshot.restoreProvenance(replayOrigin);
 
                 // Neutral replay prompt (aligned with IM + web channels — naming a
                 // tool here can mislead the LLM on fallthrough).
@@ -1453,6 +1482,7 @@ public class WebChatController {
         req.setVisitorId(visitorId);
         req.setSessionId(sid);
         req.setInternalSkipUserPersist(true);
+        req.setInternalUserMessageId(seed.seedMessageId());
         return chatStream(apiKey, req);
     }
 
@@ -1929,6 +1959,9 @@ public class WebChatController {
          */
         @JsonIgnore
         private boolean internalSkipUserPersist;
+        /** Internal-only persisted seed id used when regenerating without inserting a duplicate. */
+        @JsonIgnore
+        private Long internalUserMessageId;
     }
 
     /** Compact view of one of a visitor's conversation threads. */

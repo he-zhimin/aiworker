@@ -47,6 +47,24 @@ public interface ChannelAdapter {
     void onMessage(ChannelMessage message);
 
     /**
+     * 该渠道是否要求「群聊必须 @ 机器人才唤醒」。
+     * <p>默认 false。由支持 @ 提及的渠道覆写，供
+     * {@code ChannelMessageRouter} 做二级闸（防御纵深）：即使某个新入口
+     * 绕过了适配器自身的 {@code shouldProcess}，路由层仍会再拦一次。
+     */
+    default boolean requiresBotMention(com.aiworker.channel.model.ChannelEntity channelEntity) {
+        return false;
+    }
+
+    /**
+     * 群聊 @ 唤醒闸门的运行状态：{@code ok} / {@code degraded} / {@code off}。
+     * <p>默认 {@code null}（该渠道没有这个概念）。供管理接口做可观测性展示。
+     */
+    default String mentionGateStatus() {
+        return null;
+    }
+
+    /**
      * 向渠道发送消息（主动推送）
      * <p>
      * 用于 Agent 回复、定时任务结果推送等场景。

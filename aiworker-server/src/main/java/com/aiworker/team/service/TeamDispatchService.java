@@ -1,6 +1,8 @@
 package com.aiworker.team.service;
 
 import cn.hutool.core.util.IdUtil;
+import cn.hutool.json.JSONObject;
+import cn.hutool.json.JSONUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
@@ -8,6 +10,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import com.aiworker.team.event.TeamTasksDelegatedEvent;
 import com.aiworker.agent.AgentService;
+import com.aiworker.agent.context.ChatOrigin;
 import com.aiworker.channel.web.ChatStreamTracker;
 import com.aiworker.team.model.AgentTeamEntity;
 import com.aiworker.team.model.TeamTaskEntity;
@@ -26,6 +29,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.UUID;
 
 /**
  * Dispatches board tasks to their assigned member agents and closes the
@@ -193,9 +197,14 @@ public class TeamDispatchService {
             // and the persisted pair is what makes the run's transcript
             // reviewable from the task card.
             String dispatchContent = buildDispatchContent(task);
-            conversationService.saveMessage(childConvId, "user", dispatchContent);
+            var savedUserMessage = conversationService.saveMessage(childConvId, "user", dispatchContent);
+            ChatOrigin childOrigin = ChatOrigin.EMPTY
+                    .withConversationId(childConvId)
+                    .withWorkspace(teamWorkspaceId, null)
+                    .withUserMessageId(savedUserMessage != null ? savedUserMessage.getId() : null)
+                    .withRunId(childRunId(task));
             AgentService.ChatResult result = agentService.chatWithUsage(
-                    memberId, dispatchContent, childConvId);
+                    memberId, dispatchContent, childConvId, childOrigin);
             String reply = result == null ? null : result.content();
             if (reply != null && !reply.isBlank()) {
                 conversationService.saveMessage(childConvId, "assistant", reply);
@@ -223,6 +232,25 @@ public class TeamDispatchService {
             // Chain: dispatch released dependents and the member's next task.
             requestDispatch(teamId);
         }
+    }
+
+    /** Build a unique child run id, prefixed by the originating run when task creation captured it. */
+    private String childRunId(TeamTaskEntity task) {
+        String parentRunId = null;
+        if (task.getMetadata() != null && !task.getMetadata().isBlank()) {
+            try {
+                JSONObject metadata = JSONUtil.parseObj(task.getMetadata());
+                parentRunId = metadata.getStr(TeamTaskService.TASK_METADATA_PARENT_RUN_ID);
+            } catch (Exception e) {
+                log.debug("Could not read parent run id for team task {}: {}", task.getId(), e.getMessage());
+            }
+        }
+        String child = "team-task:" + task.getId() + ":" + UUID.randomUUID();
+        if (parentRunId == null || parentRunId.isBlank()) {
+            return child;
+        }
+        String lineage = parentRunId + ":" + child;
+        return lineage.length() <= 128 ? lineage : child;
     }
 
     /**

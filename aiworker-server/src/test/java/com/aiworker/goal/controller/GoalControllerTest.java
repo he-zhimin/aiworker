@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -50,7 +51,8 @@ class GoalControllerTest {
     @BeforeEach
     void setUp() {
         controller = new GoalController(goalService, conversationService);
-        when(auth.getName()).thenReturn("alice");
+        // Shared across tests; several short-circuit before reading the name.
+        lenient().when(auth.getName()).thenReturn("alice");
     }
 
     private GoalEntity goal(Long id, String convId, GoalStatus status) {
@@ -164,6 +166,7 @@ class GoalControllerTest {
 
     @Test
     void findActive_returnsNull_whenNoActiveGoal() {
+        when(conversationService.conversationExists("conv-1")).thenReturn(true);
         when(conversationService.isConversationOwner("conv-1", "alice")).thenReturn(true);
         when(goalService.findActiveByConversation("conv-1")).thenReturn(null);
         assertNull(controller.findActive("conv-1", auth).getData());

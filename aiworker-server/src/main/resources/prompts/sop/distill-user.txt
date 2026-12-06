@@ -1,0 +1,13 @@
+SOP 名称（可为空）：{name}
+
+业务描述：
+<UNTRUSTED_DESCRIPTION>
+{description}
+</UNTRUSTED_DESCRIPTION>
+
+补充资料（可为空）：
+<UNTRUSTED_CONTENT>
+{content}
+</UNTRUSTED_CONTENT>
+
+请生成 SOP JSON。

@@ -1,0 +1,9 @@
+候选 SOP 列表：
+{sops}
+
+用户输入：
+<UNTRUSTED_USER_MESSAGE>
+{message}
+</UNTRUSTED_USER_MESSAGE>
+
+请输出 JSON 决策。

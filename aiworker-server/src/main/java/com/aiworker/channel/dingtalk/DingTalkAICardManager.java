@@ -32,7 +32,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @Slf4j
 public class DingTalkAICardManager {
 
-    private static final String API_BASE = "https://api.dingtalk.com";
+    private static final String API_BASE = com.aiworker.channel.config.ChannelApiUrls.dingTalkApi();
 
     /** 创建并投放卡片 */
     private static final String CREATE_AND_DELIVER_URL = API_BASE + "/v1.0/card/instances/createAndDeliver";

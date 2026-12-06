@@ -63,8 +63,8 @@ public class QQChannelAdapter extends AbstractChannelAdapter {
     private static final int INTENT_DIRECT_MESSAGE = 1 << 12;
     private static final int INTENT_GROUP_AND_C2C = 1 << 25;
 
-    private static final String DEFAULT_API_BASE = "https://api.sgroup.qq.com";
-    private static final String TOKEN_URL = "https://bots.qq.com/app/getAppAccessToken";
+    private static final String DEFAULT_API_BASE = com.aiworker.channel.config.ChannelApiUrls.qq();
+    private static final String TOKEN_URL = com.aiworker.channel.config.ChannelApiUrls.qqToken() + "/app/getAppAccessToken";
 
     // 快速断连检测
     private static final int QUICK_DISCONNECT_THRESHOLD_SECONDS = 5;

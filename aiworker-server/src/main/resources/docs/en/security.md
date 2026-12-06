@@ -96,6 +96,8 @@ Frontend handles both uniformly — redirect to login, clear stored tokens.
 
 aiworker ships with `admin` / `admin123`. **Change this immediately in any deployment other than your laptop.**
 
+On startup, if `admin` still uses the shipped password: setting `AIWORKER_ADMIN_INITIAL_PASSWORD` replaces it with that value (re-encoded with BCrypt, applied once); leaving it unset logs a WARN. Once the password has been changed, the variable has no effect and never overwrites your own password.
+
 ### Spring Security config
 
 - **Stateless sessions** — no server-side session; all state in the JWT
@@ -438,43 +440,58 @@ Notes:
 
 ## Audit log
 
-Every security-relevant action is recorded in `aiworker_audit_event`. **Append-only** — you can't modify an entry, and rows are retained for the configured window (default 90 days).
+Security records serve different purposes and should not be conflated:
+
+| Type | Table | Contents |
+|------|-------|----------|
+| Operation audit | `aiworker_audit_event` | Login, configuration changes, actor, IP, outcome |
+| Tool Guard audit | `aiworker_tool_guard_audit_log` | Matched rules, final Guard decision, severity, approval and auto-approve outcome for each tool invocation |
+| Final approval decision | `aiworker_approval_resolution_log` | Final outcome of an approval chain and its source: `USER_MANUAL`, `AUTO_GRANT`, `HARD_BLOCK`, or `TIMEOUT` |
+
+Raw approval requests are stored separately in `aiworker_tool_approval`. Guard audit rows describe rule-evaluation facts; the resolution log avoids double-counting when reporting final decisions.
 
 ### What gets logged
 
 | Event type | Captured data |
 |------------|---------------|
 | **Tool calls** | Tool name, args, result summary, duration, agent, workspace |
-| **Tool Guard decisions** | Rule matched, action taken, rule ID |
-| **Approvals** | Who approved/rejected, when, notes |
+| **Tool Guard decisions** | Rule matched, action taken, rule ID, auto-approve outcome |
+| **Approvals** | Who approved/rejected, when, notes, final decision source |
 | **File Guard decisions** | Path, allow/deny, reason |
 | **Skill executions** | Skill name, parameters, agent |
 | **Login events** | User, IP, success/failure |
 | **Configuration changes** | Old and new values for security-relevant settings |
 
-### Entry schema
+### Locate the triggering message
+
+New tool security records carry these correlation identifiers:
 
 ```
-timestamp       When it happened
-user_id         Who did it (system for automated events)
-action          What they did
-resource        What it was done to
-details         JSON blob with the specifics
-result          success / failure / denied
-ip_address      Source IP when applicable
-workspace_id    Which workspace this belongs to
+user_message_id  The actual saved aiworker_message user-message ID
+run_id           Logical ID of one top-level Agent turn (preserved during approval replay)
+trace_id         Execution trace correlation ID
+tool_call_id      AssistantMessage.ToolCall.id returned by the model
+pending_id        Approval request ID when createPending was used
 ```
+
+Identifiers are captured when the user message is saved and propagated through Guard audit, pending approval, database recovery, and final resolution logging. Delegated child Agents save their own user message first and bind that actual ID, rather than pairing a parent message ID with a child conversation. The system never guesses provenance by querying the conversation's latest user message. Scheduled and team jobs use their own run identifiers, and nested team run IDs stay within the database column limit. Approval replay preserves the original message and run identifiers.
+
+Expand a row in `Settings → Security & Approval → Audit Log` to see its identifiers. When message, conversation, and Agent information are complete, **View triggering message** opens the conversation. If the message is outside the recent page, the UI loads older pages within a bounded limit, then scrolls to and briefly highlights it. The UI reports not-found, load-limit, or load-failure states instead of loading indefinitely.
+
+**Historical compatibility**: Records created before the upgrade, entry points without a persisted user message, and records with incomplete correlation data may have null fields. The UI labels these as historical records, does not guess or backfill a message ID, and does not offer exact navigation. Message IDs travel as strings so browser JavaScript does not lose Snowflake ID precision.
 
 ### Querying
 
-`Settings → Security & Approval → Audit Log`: filterable view by time range, event type, user, workspace, result. Export to CSV.
+`Settings → Security & Approval → Audit Log`: filter by time range, tool name, decision, and conversation. Export to CSV.
 
-Via API:
+Tool Guard audit API (requires workspace administrator permission):
 
 ```bash
-curl "http://localhost:18088/api/v1/audit/events?from=2026-04-01&to=2026-04-11&action=tool_call" \
+curl "http://localhost:18088/api/v1/security/audit/logs?page=1&size=20&decision=BLOCK" \
   -H "Authorization: Bearer <token>"
 ```
+
+This endpoint reads `aiworker_tool_guard_audit_log`, not the operation-audit endpoint `/api/v1/audit/events`.
 
 ---
 

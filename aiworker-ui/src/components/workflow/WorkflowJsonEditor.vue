@@ -257,7 +257,7 @@ onBeforeUnmount(() => {
   flex: 1;
   display: flex;
   min-height: 320px;
-  border: 1px solid var(--mc-border, rgba(0, 0, 0, 0.12));
+  border: 1px solid var(--mc-border);
   border-radius: 6px;
   overflow: hidden;
   background: var(--mc-bg, transparent);

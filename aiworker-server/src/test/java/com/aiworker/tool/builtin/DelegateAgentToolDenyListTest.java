@@ -55,10 +55,16 @@ class DelegateAgentToolDenyListTest {
         registry = new SubagentRegistry();
         AuditEventService auditEventService = mock(AuditEventService.class);
         com.aiworker.task.AsyncTaskService asyncTaskService = mock(com.aiworker.task.AsyncTaskService.class);
+        com.aiworker.agent.delegation.DelegationBoundaryService boundary =
+                mock(com.aiworker.agent.delegation.DelegationBoundaryService.class);
+        when(boundary.evaluate(any(), any()))
+                .thenReturn(com.aiworker.agent.delegation.DelegationBoundaryService.Decision.allow(
+                        com.aiworker.agent.delegation.DelegationBoundaryService.Outcome.SAME_TEAM, "test"));
+        when(boundary.filterVisible(any(), any())).thenAnswer(inv -> inv.getArgument(1));
 
         tool = new DelegateAgentTool(agentService, agentMapper, streamTracker, conversationService,
                 objectMapper, registry, auditEventService, asyncTaskService,
-                new com.aiworker.agent.delegation.DelegatedUsageAccumulator());
+                new com.aiworker.agent.delegation.DelegatedUsageAccumulator(), boundary);
     }
 
     @AfterEach
@@ -113,6 +119,30 @@ class DelegateAgentToolDenyListTest {
         assertThat(effective).contains("real_tool");
         assertThat(effective).doesNotContain("");
         assertThat(effective).doesNotContain("   ");
+    }
+
+    @Test
+    @DisplayName("sandbox-only trust mode denies both execution tools to children")
+    void sandboxOnlyDeniesExecutionToolsForChildren() {
+        com.aiworker.sandbox.SandboxProperties props = new com.aiworker.sandbox.SandboxProperties();
+        props.setTrustMode(com.aiworker.sandbox.SandboxProperties.TrustMode.SandboxOnly);
+        tool.sandboxProperties = props;
+
+        Set<String> effective = tool.deniedToolsForChild();
+
+        assertThat(effective).contains("execute_shell_command", "execute_code");
+        assertThat(DelegateAgentTool.DEFAULT_CHILD_DENIED_TOOLS)
+                .doesNotContain("execute_shell_command", "execute_code");
+    }
+
+    @Test
+    @DisplayName("local trust mode keeps execution tools available to children")
+    void localModeKeepsExecutionToolsForChildren() {
+        tool.sandboxProperties = new com.aiworker.sandbox.SandboxProperties();
+
+        Set<String> effective = tool.deniedToolsForChild();
+
+        assertThat(effective).doesNotContain("execute_shell_command", "execute_code");
     }
 
     @Test

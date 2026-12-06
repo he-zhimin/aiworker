@@ -6,7 +6,7 @@
           <h2 class="picker-title">{{ t('channels.newChannel') }}</h2>
           <p class="picker-subtitle">{{ t('channels.catalog.subtitle') }}</p>
         </div>
-        <button class="picker-close" @click="close" :title="t('common.cancel')">
+        <button class="picker-close" @click="close" :title="t('common.cancel')" :aria-label="t('common.cancel')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
           </svg>
@@ -70,13 +70,14 @@ function close() {
 </script>
 
 <style scoped>
-.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
-.picker { background: var(--mc-bg-elevated); border-radius: 18px; width: 100%; max-width: 640px; max-height: 88vh; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0,0,0,0.18); overflow: hidden; }
+.modal-overlay { position: fixed; inset: 0; background: var(--channel-type-picker-modal-overlay-bg); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
+.picker { background: var(--mc-card-bg); border: 1px solid var(--mc-border); border-radius: var(--mc-radius-xl); width: 100%; max-width: 640px; max-height: 88vh; display: flex; flex-direction: column; box-shadow: var(--mc-shadow-strong); overflow: hidden; }
 .picker-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 22px 26px 16px; border-bottom: 1px solid var(--mc-border-light); }
 .picker-title { font-size: 19px; font-weight: 700; color: var(--mc-text-primary); margin: 0; }
 .picker-subtitle { font-size: 13px; color: var(--mc-text-secondary); margin: 4px 0 0; line-height: 1.5; }
-.picker-close { width: 32px; height: 32px; border: none; background: none; cursor: pointer; color: var(--mc-text-tertiary); display: flex; align-items: center; justify-content: center; border-radius: 8px; flex-shrink: 0; }
+.picker-close { width: var(--mc-icon-button-size); height: var(--mc-icon-button-size); border: none; background: none; cursor: pointer; color: var(--mc-text-tertiary); display: flex; align-items: center; justify-content: center; border-radius: var(--mc-radius-sm); flex-shrink: 0; }
 .picker-close:hover { background: var(--mc-bg-sunken); color: var(--mc-text-primary); }
+.picker-close:focus-visible, .picker-card:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 
 .picker-scroll { flex: 1; overflow-y: auto; padding: 18px 22px 22px; }
 .picker-section { margin-top: 18px; }
@@ -84,9 +85,9 @@ function close() {
 .picker-section-title { font-size: 12px; font-weight: 700; color: var(--mc-text-tertiary); text-transform: uppercase; letter-spacing: 0.6px; margin: 0 4px 10px; }
 .picker-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
 
-.picker-card { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; background: var(--mc-bg-sunken); border: 1.5px solid transparent; border-radius: 12px; cursor: pointer; transition: all 0.15s; font-family: inherit; text-align: left; }
-.picker-card:hover { border-color: var(--mc-primary); background: var(--mc-primary-bg, rgba(217,119,87,0.06)); transform: translateY(-1px); }
-.picker-icon { width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0; }
+.picker-card { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; background: var(--mc-card-bg); border: 1px solid var(--mc-border); border-radius: var(--mc-radius-lg); cursor: pointer; transition: border-color 0.15s, background 0.15s; font-family: inherit; text-align: left; }
+.picker-card:hover { border-color: var(--mc-primary); background: var(--mc-primary-bg); }
+.picker-icon { width: 32px; height: 32px; border-radius: var(--mc-radius-sm); flex-shrink: 0; }
 .picker-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .picker-name { font-size: 14px; font-weight: 600; color: var(--mc-text-primary); line-height: 1.3; }
 .picker-desc { font-size: 12px; color: var(--mc-text-secondary); line-height: 1.4; }

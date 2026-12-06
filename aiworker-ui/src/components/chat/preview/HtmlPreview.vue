@@ -42,7 +42,7 @@ const html = computed(() => new TextDecoder().decode(props.data))
   flex-direction: column;
   /* Arbitrary HTML assumes an opaque white canvas; give it one so page
      content doesn't composite over the translucent glass behind it. */
-  background: #fff;
+  background: var(--html-preview-html-preview-bg);
 }
 .html-preview__notice {
   flex-shrink: 0;
@@ -51,14 +51,14 @@ const html = computed(() => new TextDecoder().decode(props.data))
   gap: 6px;
   padding: 8px 16px;
   font-size: var(--mc-text-xs, 11px);
-  color: var(--mc-text-secondary, #665245);
-  background: var(--mc-bg-muted, #f1e8df);
-  border-bottom: 1px solid var(--mc-border-light, #ebe3db);
+  color: var(--mc-text-secondary);
+  background: var(--mc-bg-muted);
+  border-bottom: 1px solid var(--mc-border-light);
 }
 .html-preview__frame {
   flex: 1;
   width: 100%;
   border: none;
-  background: #fff;
+  background: var(--html-preview-html-preview-frame-bg);
 }
 </style>

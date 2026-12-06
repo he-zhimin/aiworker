@@ -1,23 +1,23 @@
 <template>
   <div class="history-panel">
-    <div v-if="loading" class="state-block">
-      <span class="state-spinner" aria-hidden="true" />
-      <span>{{ t('common.loading') }}</span>
-    </div>
+    <McStateView v-if="loading" state="loading" :title="t('common.loading')" />
 
-    <div v-else-if="loadError" class="state-block state-block--error">
-      <span class="state-icon">!</span>
-      <p>{{ loadError }}</p>
-      <button class="btn-secondary" @click="refresh">{{ t('common.retry') }}</button>
-    </div>
+    <McStateView
+      v-else-if="loadError"
+      state="error"
+      :description="loadError"
+      :retry-text="t('common.retry')"
+      @retry="refresh"
+    />
 
-    <div v-else-if="!runs.length" class="state-block">
-      <span class="state-icon empty">&#9203;</span>
-      <p class="state-title">{{ t('scheduler.history.empty') }}</p>
-      <p class="state-desc">{{ t('scheduler.history.emptyDesc') }}</p>
-    </div>
+    <McStateView
+      v-else-if="!runs.length"
+      state="empty"
+      :title="t('scheduler.history.empty')"
+      :description="t('scheduler.history.emptyDesc')"
+    />
 
-    <div v-else class="table-wrap">
+    <div v-else class="table-wrap mc-table-container">
       <table class="data-table">
         <colgroup>
           <col style="width: 26%; min-width: 180px" />
@@ -70,6 +70,7 @@ import { onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { dashboardApi } from '@/api'
 import { useCronJobStore } from '@/stores/useCronJobStore'
+import McStateView from '@/components/common/McStateView.vue'
 
 /** One row of cron run history, mirroring the backend CronJobRunEntity. */
 interface CronJobRun {
@@ -169,64 +170,10 @@ defineExpose({ refresh })
   gap: 16px;
 }
 
-.btn-secondary {
-  padding: 8px 16px;
-  background: var(--mc-bg-elevated);
-  color: var(--mc-text-primary);
-  border: 1px solid var(--mc-border);
-  border-radius: 8px;
-  font-size: 14px;
-  cursor: pointer;
-}
-.btn-secondary:hover { background: var(--mc-bg-sunken); }
-
-/* Loading / error / empty share one centered block. */
-.state-block {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 56px 24px;
-  color: var(--mc-text-tertiary);
-  text-align: center;
-}
-.state-icon { font-size: 30px; line-height: 1; }
-.state-icon.empty { font-size: 34px; }
-.state-block--error .state-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  font-size: 18px;
-  font-weight: 700;
-  background: var(--mc-danger-bg, rgba(239, 68, 68, 0.12));
-  color: var(--mc-danger, rgb(239, 68, 68));
-}
-.state-title { font-size: 14px; font-weight: 600; color: var(--mc-text-secondary); margin: 0; }
-.state-desc { font-size: 13px; margin: 0; max-width: 380px; }
-.state-spinner {
-  width: 22px;
-  height: 22px;
-  border: 2px solid var(--mc-border);
-  border-top-color: var(--mc-primary);
-  border-radius: 50%;
-  animation: history-spin 0.7s linear infinite;
-}
-@keyframes history-spin {
-  to { transform: rotate(360deg); }
-}
-
 .table-wrap {
   width: 100%;
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--mc-bg-elevated) 96%, white 4%) 0%, var(--mc-bg-elevated) 100%);
-  border: 1px solid var(--mc-border);
-  border-radius: 24px;
   overflow-x: auto;
   overflow-y: hidden;
-  box-shadow: 0 20px 48px rgba(128, 84, 60, 0.08);
 }
 
 .data-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
@@ -241,7 +188,7 @@ defineExpose({ refresh })
   color: var(--mc-text-secondary);
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  background: color-mix(in srgb, var(--mc-bg-sunken) 86%, white 14%);
+  background: var(--mc-bg-muted);
   border-bottom: 1px solid var(--mc-border);
   white-space: nowrap;
 }
@@ -261,7 +208,7 @@ defineExpose({ refresh })
   margin-top: 4px;
   font-size: 12px;
   line-height: 1.4;
-  color: var(--mc-danger, rgb(239, 68, 68));
+  color: var(--mc-danger);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -282,8 +229,8 @@ defineExpose({ refresh })
 .trigger-pill { background: var(--mc-bg-sunken); color: var(--mc-text-secondary); }
 .trigger-manual { background: var(--mc-primary-bg); color: var(--mc-primary); }
 
-.status-running { background: rgba(59, 130, 246, 0.12); color: rgb(59, 130, 246); }
+.status-running { background: var(--run-history-panel-status-running-bg); color: var(--run-history-panel-status-running-text); }
 .status-completed,
-.status-succeeded { background: rgba(34, 197, 94, 0.12); color: rgb(34, 197, 94); }
-.status-failed { background: rgba(239, 68, 68, 0.12); color: rgb(239, 68, 68); }
+.status-succeeded { background: var(--run-history-panel-status-completed-status-succeeded-bg); color: var(--run-history-panel-status-completed-status-succeeded-text); }
+.status-failed { background: var(--run-history-panel-status-failed-bg); color: var(--run-history-panel-status-failed-text); }
 </style>

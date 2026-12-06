@@ -1,7 +1,10 @@
 package com.aiworker.channel;
 
+import com.aiworker.workspace.conversation.model.MessageContentPart;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -123,6 +126,39 @@ class ChannelMessageRouterGroupAttributionTest {
         // act on. Skip the tag to keep persisted history clean.
         assertEquals("", ChannelMessageRouter.applyGroupTag(m, ""));
         assertNull(ChannelMessageRouter.applyGroupTag(m, null));
+    }
+
+    // ===== withGroupTagInTextPart (chat bubble attribution) =====
+
+    @Test
+    @DisplayName("withGroupTagInTextPart: different users get different tags in the bubble")
+    void textPartTagDistinguishesUsers() {
+        List<MessageContentPart> aliceParts = List.of(MessageContentPart.text("@demo助手 hi"));
+        List<MessageContentPart> bobParts = List.of(MessageContentPart.text("@demo助手 hi"));
+
+        List<MessageContentPart> aliceTagged = ChannelMessageRouter.withGroupTagInTextPart(
+                groupMessage("alice-id", "用户1", "@demo助手 hi"), aliceParts);
+        List<MessageContentPart> bobTagged = ChannelMessageRouter.withGroupTagInTextPart(
+                groupMessage("bob-id", "用户2", "@demo助手 hi"), bobParts);
+
+        assertEquals("[@用户1] @demo助手 hi", aliceTagged.get(0).getText());
+        assertEquals("[@用户2] @demo助手 hi", bobTagged.get(0).getText());
+        assertNotEquals(aliceTagged.get(0).getText(), bobTagged.get(0).getText());
+        // original parts untouched — prompt stays single-tagged
+        assertEquals("@demo助手 hi", aliceParts.get(0).getText());
+        assertEquals("@demo助手 hi", bobParts.get(0).getText());
+    }
+
+    @Test
+    @DisplayName("withGroupTagInTextPart: single chat and idempotent cases are no-ops")
+    void textPartTagNoOps() {
+        ChannelMessage single = singleMessage("alice", "hello");
+        List<MessageContentPart> parts = List.of(MessageContentPart.text("hello"));
+        assertSame(parts, ChannelMessageRouter.withGroupTagInTextPart(single, parts));
+
+        ChannelMessage group = groupMessage("alice-id", "Alice", "hello");
+        List<MessageContentPart> alreadyTagged = List.of(MessageContentPart.text("[@Alice] hello"));
+        assertSame(alreadyTagged, ChannelMessageRouter.withGroupTagInTextPart(group, alreadyTagged));
     }
 
     // ===== isSameSender (the merge boundary helper) =====

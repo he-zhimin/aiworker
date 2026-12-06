@@ -1,29 +1,31 @@
 <template>
-  <div class="page-container">
-    <div class="page-header">
-      <div class="page-header-title">
-        <button class="back-btn" :title="t('sessions.back')" @click="goBack">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="15 18 9 12 15 6"/>
-          </svg>
-        </button>
-        <div class="title-block">
-          <h1 class="page-title">{{ t('sessions.title') }}</h1>
-          <p class="page-desc">{{ t('sessions.desc') }}</p>
+  <div class="mc-page-shell">
+    <div class="mc-page-frame">
+      <div class="mc-page-inner sessions-page">
+        <div class="mc-page-header sessions-header">
+          <div class="mc-page-header__main sessions-header__main">
+            <button class="mc-btn-icon back-btn" :title="t('sessions.back')" @click="goBack">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="15 18 9 12 15 6"/>
+              </svg>
+            </button>
+            <div>
+              <h1 class="mc-page-title">{{ t('sessions.title') }}</h1>
+              <p class="mc-page-desc">{{ t('sessions.desc') }}</p>
+            </div>
+          </div>
+          <div class="mc-page-header__actions header-actions">
+            <div class="search-box">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+              <input v-model="searchText" :placeholder="t('sessions.search')" class="search-input" />
+            </div>
+          </div>
         </div>
-      </div>
-      <div class="header-actions">
-        <div class="search-box">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-          </svg>
-          <input v-model="searchText" :placeholder="t('sessions.search')" class="search-input" />
-        </div>
-      </div>
-    </div>
 
     <!-- 会话列表 -->
-    <div class="sessions-table-wrap">
+    <div class="sessions-table-wrap mc-table-container">
       <div class="sessions-table-scroll">
       <table class="sessions-table">
         <thead>
@@ -116,7 +118,7 @@
                 </div>
                 <h3 class="empty-heading">{{ t('sessions.emptyHeading') }}</h3>
                 <p class="empty-desc">{{ t('sessions.emptyDesc') }}</p>
-                <button class="empty-cta" @click="router.push('/chat')">
+                <button class="mc-btn mc-btn--primary empty-cta" @click="router.push('/chat')">
                   {{ t('sessions.emptyCta') }}
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <line x1="5" y1="12" x2="19" y2="12"/>
@@ -139,6 +141,8 @@
         :sizes="[10, 20, 50, 100]"
         @change="onPagerChange"
       />
+    </div>
+      </div>
     </div>
   </div>
 </template>
@@ -301,12 +305,14 @@ async function onModelSelect(session: Conversation, value: string) {
   }
 }
 
-function onProviderFix(provider: { id: string }) {
+function onProviderFix(provider?: { id?: string | null } | null) {
+  const providerId = provider?.id
+  if (!providerId) return
   // Match ChatConsole's behaviour: jump to the model-settings page with the
   // provider deep-linked so the user can fix credentials / enable it, then
   // come back and switch model.
   modelEditingId.value = null
-  router.push({ path: '/settings/models', query: { providerId: provider.id } })
+  router.push({ path: '/settings/models', query: { providerId } })
 }
 
 
@@ -323,87 +329,26 @@ function formatTime(time?: string) {
 </script>
 
 <style scoped>
-/* ==========================================================================
-   Sessions admin — three-depth design system
-   --------------------------------------------------------------------------
-   Layer 1 (canvas):  page-container — atmospheric gradient anchored on the
-                      page edges so the eye has somewhere to breathe.
-   Layer 2 (surface): sessions-table-wrap — the floating "data island",
-                      lifted with multi-step soft shadow.
-   Layer 3 (accent):  primary-tinted CTAs, the title rail, focus glows.
-   All colors flow through theme tokens (--mc-bg / --mc-primary-bg /
-   --mc-shadow-soft …) so light/dark switch is automatic.
-   ========================================================================== */
-
-.page-container {
-  position: relative;
-  height: 100%;
-  overflow-y: auto;
-  padding: 32px 32px 40px;
-  background:
-    radial-gradient(ellipse 90% 60% at 0% 0%, var(--mc-primary-bg), transparent 55%),
-    radial-gradient(ellipse 70% 50% at 100% 100%, var(--mc-accent-soft), transparent 60%),
-    var(--mc-bg);
-}
-
 /* ============================== Header ============================== */
-.page-header {
+.sessions-page {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.sessions-header {
+  align-items: flex-start;
+}
+.sessions-header__main {
   display: flex;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: 24px;
-  margin-bottom: 24px;
+  gap: 12px;
 }
-.page-header-title { display: flex; align-items: flex-start; gap: 14px; }
 
 .back-btn {
-  width: 36px;
-  height: 36px;
   flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--mc-border);
-  background: var(--mc-bg-elevated);
-  border-radius: 50%;
-  color: var(--mc-text-secondary);
-  cursor: pointer;
-  transition: transform 0.15s ease, background 0.15s, border-color 0.15s, color 0.15s;
   margin-top: 2px;
-  padding: 0;
-  box-shadow: var(--mc-shadow-soft);
 }
-.back-btn:hover {
-  background: var(--mc-bg-elevated);
-  border-color: var(--mc-primary);
-  color: var(--mc-primary);
-  transform: translateX(-2px);
-}
-
-/* Vertical accent rail anchors the title block to the page — gives the
-   eye a physical "start here" point instead of letting it float. */
-.title-block {
-  position: relative;
-  padding-left: 14px;
-}
-.title-block::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 4px;
-  bottom: 6px;
-  width: 3px;
-  border-radius: 2px;
-  background: linear-gradient(180deg, var(--mc-primary), var(--mc-accent));
-}
-.page-title {
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--mc-text-primary);
-  margin: 0 0 4px;
-  letter-spacing: -0.01em;
-}
-.page-desc { font-size: 13px; color: var(--mc-text-secondary); margin: 0; }
 
 /* ============================== Search ============================== */
 .header-actions { display: flex; gap: 10px; align-items: center; }
@@ -415,12 +360,11 @@ function formatTime(time?: string) {
   border: 1px solid var(--mc-border);
   border-radius: 10px;
   padding: 9px 14px;
-  box-shadow: var(--mc-shadow-soft);
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 .search-box:focus-within {
   border-color: var(--mc-primary);
-  box-shadow: 0 0 0 3px var(--mc-primary-bg), var(--mc-shadow-soft);
+  box-shadow: 0 0 0 3px var(--mc-primary-bg);
 }
 .search-box svg { color: var(--mc-text-tertiary); flex-shrink: 0; }
 .search-input {
@@ -434,13 +378,7 @@ function formatTime(time?: string) {
 
 /* ============================== Table card (Surface) ============================== */
 .sessions-table-wrap {
-  background: var(--mc-bg-elevated);
-  border: 1px solid var(--mc-border);
-  border-radius: 16px;
   overflow: hidden;
-  box-shadow: var(--mc-shadow-medium);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
 }
 /* Inner scroller takes the horizontal overflow so the outer wrap can keep
    `overflow: hidden` — that's what makes the rounded corners actually clip
@@ -524,10 +462,12 @@ function formatTime(time?: string) {
   transition: all 0.15s;
 }
 .row-btn:hover { background: var(--mc-bg-muted); border-color: var(--mc-border); color: var(--mc-primary); }
-.row-btn.danger:hover { background: var(--mc-danger-bg, rgba(220, 38, 38, 0.1)); border-color: var(--mc-danger, #dc2626); color: var(--mc-danger, #dc2626); }
+.row-btn:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
+.row-btn.danger:hover { background: var(--mc-danger-bg); border-color: var(--mc-danger); color: var(--mc-danger); }
 
 /* ============================== Empty state (CTA moment) ============================== */
-.empty-row { padding: 64px 24px !important; background: transparent; }
+.empty-row { background: transparent; }
+.sessions-table td.empty-row { padding: 64px 24px; }
 .empty-state {
   display: flex;
   flex-direction: column;
@@ -559,27 +499,8 @@ function formatTime(time?: string) {
 }
 .empty-desc { font-size: 13px; line-height: 1.6; color: var(--mc-text-tertiary); margin: 0; }
 .empty-cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 9px 18px;
-  background: var(--mc-primary);
-  color: var(--mc-text-inverse);
-  border: none;
-  border-radius: 10px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
   margin-top: 8px;
-  box-shadow: var(--mc-shadow-soft);
-  transition: transform 0.15s, box-shadow 0.15s, background 0.15s;
 }
-.empty-cta:hover {
-  background: var(--mc-primary-hover);
-  transform: translateY(-1px);
-  box-shadow: var(--mc-shadow-medium);
-}
-.empty-cta:active { transform: translateY(0); }
 
 /* ============================== Pagination ============================== */
 .sessions-pager-row { margin-top: 20px; display: flex; justify-content: flex-end; }

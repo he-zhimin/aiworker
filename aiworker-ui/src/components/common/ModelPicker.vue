@@ -313,7 +313,7 @@ onBeforeUnmount(() => {
   background: var(--mc-bg-elevated);
   border: 1px solid var(--mc-border);
   border-radius: 6px;
-  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.15);
+  box-shadow: 0 12px 32px var(--model-picker-model-picker-pop-shadow);
   display: flex;
   flex-direction: column;
   max-height: 320px;

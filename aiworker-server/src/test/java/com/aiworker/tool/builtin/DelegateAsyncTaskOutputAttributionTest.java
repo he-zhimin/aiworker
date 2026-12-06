@@ -28,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 /**
@@ -58,6 +59,7 @@ class DelegateAsyncTaskOutputAttributionTest {
     @Mock private SubagentRegistry subagentRegistry;
     @Mock private AuditEventService auditEventService;
     @Mock private AsyncTaskService asyncTaskService;
+    @Mock private com.aiworker.agent.delegation.DelegationBoundaryService delegationBoundary;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private DelegateAgentTool tool;
@@ -67,7 +69,11 @@ class DelegateAsyncTaskOutputAttributionTest {
         tool = new DelegateAgentTool(
                 agentService, agentMapper, streamTracker, conversationService,
                 objectMapper, subagentRegistry, auditEventService, asyncTaskService,
-                new com.aiworker.agent.delegation.DelegatedUsageAccumulator());
+                new com.aiworker.agent.delegation.DelegatedUsageAccumulator(), delegationBoundary);
+        when(delegationBoundary.evaluate(any(), any()))
+                .thenReturn(com.aiworker.agent.delegation.DelegationBoundaryService.Decision.allow(
+                        com.aiworker.agent.delegation.DelegationBoundaryService.Outcome.SAME_TEAM, "test"));
+        when(delegationBoundary.filterVisible(any(), any())).thenAnswer(inv -> inv.getArgument(1));
     }
 
     @AfterEach

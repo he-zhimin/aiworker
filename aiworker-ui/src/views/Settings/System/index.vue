@@ -1,11 +1,13 @@
 <template>
   <div class="settings-section system-section">
-    <div class="section-header">
-      <h2 class="section-title">{{ t('settings.systemTitle') }}</h2>
-      <p class="section-desc">{{ t('settings.systemDesc') }}</p>
+    <div class="mc-page-header">
+      <div class="mc-page-header__main">
+        <h2 class="mc-page-title">{{ t('settings.systemTitle') }}</h2>
+        <p class="mc-page-desc">{{ t('settings.systemDesc') }}</p>
+      </div>
     </div>
 
-    <div class="settings-card">
+    <div class="settings-card mc-surface-card">
       <div class="setting-item">
         <div class="setting-info">
           <div class="setting-label">{{ t('settings.fields.language') }}</div>
@@ -89,11 +91,11 @@
 
     <!-- 搜索服务配置 -->
     <div class="section-header" style="margin-top: 32px;">
-      <h2 class="section-title">{{ t('settings.searchTitle') }}</h2>
-      <p class="section-desc">{{ t('settings.searchDesc') }}</p>
+      <h2 class="mc-form-section__title">{{ t('settings.searchTitle') }}</h2>
+      <p class="mc-form-section__desc">{{ t('settings.searchDesc') }}</p>
     </div>
 
-    <div class="settings-card">
+    <div class="settings-card mc-surface-card">
       <div class="setting-item">
         <div class="setting-info">
           <div class="setting-label">{{ t('settings.fields.searchEnabled') }}</div>
@@ -270,10 +272,10 @@
       </div>
     </div>
 
-    <div class="settings-section system-section">
-      <h2 class="section-title">{{ t('settings.weixinoaTitle') }}</h2>
-      <p class="section-desc">{{ t('settings.weixinoaDesc') }}</p>
-      <div class="settings-card">
+    <div class="settings-subsection">
+      <h2 class="mc-form-section__title">{{ t('settings.weixinoaTitle') }}</h2>
+      <p class="mc-form-section__desc">{{ t('settings.weixinoaDesc') }}</p>
+      <div class="settings-card mc-surface-card">
         <div class="setting-item setting-item-vertical">
           <div class="setting-info">
             <div class="setting-label">{{ t('settings.fields.weixinoaAppId') }}</div>
@@ -307,8 +309,8 @@
     </div>
 
     <div class="save-bar">
-      <button class="btn-secondary" @click="loadSettings">{{ t('common.reset') }}</button>
-      <button class="btn-primary" @click="onSaveSettings">{{ t('settings.actions.saveSystem') }}</button>
+      <button class="mc-btn mc-btn--secondary" @click="loadSettings">{{ t('common.reset') }}</button>
+      <button class="mc-btn mc-btn--primary" @click="onSaveSettings">{{ t('settings.actions.saveSystem') }}</button>
     </div>
 
     <div v-if="savedTip" class="save-tip">{{ savedTip }}</div>
@@ -432,12 +434,11 @@ function showSavedTip(message: string) {
 
 <style scoped>
 .settings-section { width: 100%; }
-.settings-section.system-section { max-width: none; }
 .section-header { display: flex; flex-direction: column; gap: 6px; margin-bottom: 20px; }
-.section-title { margin: 0; font-size: 22px; font-weight: 700; color: var(--mc-text-primary); }
-.section-desc { margin: 0; font-size: 14px; color: var(--mc-text-secondary); }
+.settings-subsection { margin-top: 24px; }
+.settings-subsection .mc-form-section__desc { margin-bottom: 12px; }
 
-.settings-card { background: var(--mc-bg-elevated); border: 1px solid var(--mc-border); border-radius: 16px; padding: 18px; box-shadow: 0 8px 24px rgba(124, 63, 30, 0.04); width: 100%; }
+.settings-card { padding: 18px; width: 100%; }
 .setting-item { display: flex; justify-content: space-between; gap: 20px; padding: 16px 0; border-bottom: 1px solid var(--mc-border-light); }
 .setting-item:last-child { border-bottom: none; }
 .setting-item-vertical { flex-direction: column; gap: 10px; }
@@ -447,7 +448,7 @@ function showSavedTip(message: string) {
 .setting-control { width: 220px; display: flex; align-items: center; justify-content: flex-end; }
 .setting-control-full { width: 100%; }
 .form-input { width: 100%; border: 1px solid var(--mc-border); border-radius: 10px; padding: 10px 12px; font-size: 14px; background: var(--mc-bg-sunken); color: var(--mc-text-primary); }
-.form-input:focus { outline: none; border-color: var(--mc-primary); box-shadow: 0 0 0 2px rgba(217, 119, 87, 0.1); }
+.form-input:focus { outline: none; border-color: var(--mc-primary); box-shadow: 0 0 0 2px var(--system-form-input-focus-shadow); }
 .form-input:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .toggle-switch { position: relative; display: inline-flex; width: 44px; height: 24px; }
@@ -459,25 +460,21 @@ function showSavedTip(message: string) {
 .toggle-switch input:disabled + .toggle-slider { opacity: 0.5; cursor: not-allowed; }
 
 .save-bar { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
-.btn-primary, .btn-secondary { border: none; border-radius: 10px; padding: 9px 14px; font-size: 14px; cursor: pointer; transition: all 0.15s; }
-.btn-primary { background: var(--mc-primary); color: white; }
-.btn-primary:hover { background: var(--mc-primary-hover); }
-.btn-secondary { background: var(--mc-bg-elevated); color: var(--mc-text-primary); border: 1px solid var(--mc-border); }
-.btn-secondary:hover { background: var(--mc-bg-sunken); }
 
-.save-tip { position: fixed; right: 24px; bottom: 24px; background: var(--mc-text-primary); color: var(--mc-text-inverse); padding: 10px 14px; border-radius: 10px; box-shadow: 0 10px 30px rgba(124, 63, 30, 0.22); }
+.save-tip { position: fixed; right: 24px; bottom: 24px; background: var(--mc-text-primary); color: var(--mc-text-inverse); padding: 10px 14px; border-radius: 10px; box-shadow: 0 10px 30px var(--system-save-tip-shadow); }
 
-.provider-card { border: 1px solid var(--mc-border); border-radius: 12px; margin-bottom: 12px; overflow: hidden; }
+.provider-card { border: 1px solid var(--mc-border); border-radius: var(--mc-radius-md); margin-bottom: 12px; overflow: hidden; }
 .provider-card-header { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 16px; border: none; background: var(--mc-bg-elevated); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.provider-card-header:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: -2px; }
 .provider-card-name { font-weight: 600; flex: 1; }
 .provider-card-badges { display: flex; gap: 6px; }
 .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--mc-bg-sunken); color: var(--mc-text-secondary); }
-.badge-active { background: var(--mc-primary); color: white; }
-.badge-ok { background: rgba(34, 197, 94, 0.15); color: rgb(22, 163, 74); }
-.badge-warn { background: rgba(234, 179, 8, 0.15); color: rgb(161, 98, 7); }
+.badge-active { background: var(--mc-primary); color: var(--mc-text-inverse); }
+.badge-ok { background: var(--system-badge-ok-bg); color: var(--system-badge-ok-text); }
+.badge-warn { background: var(--system-badge-warn-bg); color: var(--system-badge-warn-text); }
 .provider-card-chevron { color: var(--mc-text-secondary); }
 .provider-card-body { padding: 4px 16px 16px; }
-.catalog-error-hint { color: rgb(161, 98, 7); }
+.catalog-error-hint { color: var(--system-catalog-error-hint-text); }
 
 @media (max-width: 900px) {
   .setting-item { flex-direction: column; }

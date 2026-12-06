@@ -144,7 +144,7 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--mc-bg-sunken, #ebe3db);
+  background: var(--mc-bg-sunken);
 }
 .sheet-preview__tabs {
   flex-shrink: 0;
@@ -154,9 +154,9 @@ onMounted(async () => {
   flex: 1;
   overflow: auto;
   margin: 12px 16px 16px;
-  background: var(--mc-bg-elevated, #fff);
+  background: var(--mc-bg-elevated);
   border-radius: var(--mc-radius-md, 12px);
-  box-shadow: var(--mc-shadow-soft, 0 10px 30px rgba(58, 32, 19, 0.08));
+  box-shadow: var(--mc-shadow-soft, 0 10px 30px var(--sheet-preview-sheet-preview-table-wrap-shadow));
 }
 .sheet-preview__table {
   border-collapse: collapse;
@@ -164,32 +164,32 @@ onMounted(async () => {
   width: 100%;
 }
 .sheet-preview__table td {
-  border: 1px solid var(--mc-border-light, #ebe3db);
+  border: 1px solid var(--mc-border-light);
   padding: 5px 12px;
   white-space: nowrap;
   max-width: 400px;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: var(--mc-text-primary, #1d1612);
+  color: var(--mc-text-primary);
 }
 .sheet-preview__table tr:first-child td {
   font-weight: 600;
-  background: var(--mc-bg-muted, #f1e8df);
-  color: var(--mc-text-secondary, #665245);
+  background: var(--mc-bg-muted);
+  color: var(--mc-text-secondary);
   position: sticky;
   top: 0;
 }
 .sheet-preview__table tr:not(:first-child):hover td {
-  background: var(--mc-primary-bg, #eef4ff);
+  background: var(--mc-primary-bg);
 }
 .sheet-preview__truncated {
   padding: 8px 16px 12px;
-  color: var(--mc-text-tertiary, #9b7d6c);
+  color: var(--mc-text-tertiary);
   font-size: var(--mc-text-xs, 11px);
 }
 .sheet-preview__error {
   padding: 48px;
   text-align: center;
-  color: var(--mc-text-secondary, #665245);
+  color: var(--mc-text-secondary);
 }
 </style>

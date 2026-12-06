@@ -262,7 +262,7 @@ watch(open, async (v) => {
   border: 1px solid var(--mc-border);
   border-radius: 14px;
   padding: 6px;
-  box-shadow: 0 8px 32px rgba(0,0,0,0.14);
+  box-shadow: 0 8px 32px var(--wiki-model-picker-wmp-pop-shadow);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -305,8 +305,8 @@ watch(open, async (v) => {
   border-radius: 4px;
   font-size: 9px;
   font-weight: 700;
-  background: rgba(52,199,89,0.12);
-  color: #34c759;
+  background: var(--wiki-model-picker-wmp-group-header-badge-bg);
+  color: var(--wiki-model-picker-wmp-group-header-badge-text);
 }
 .wmp-item {
   display: flex;

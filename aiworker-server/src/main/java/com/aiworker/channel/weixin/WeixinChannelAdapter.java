@@ -3,6 +3,7 @@ package com.aiworker.channel.weixin;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import com.aiworker.channel.AbstractChannelAdapter;
+import com.aiworker.config.StorageLocations;
 import com.aiworker.channel.ChannelMessage;
 import com.aiworker.channel.ChannelMessageRouter;
 import com.aiworker.channel.ExponentialBackoff;
@@ -186,9 +187,12 @@ public class WeixinChannelAdapter extends AbstractChannelAdapter {
 
     @Override
     protected void doStart() {
-        // 初始化持久化路径
-        String dataDir = getConfigString("data_dir", "data/weixin");
-        Path dataDirPath = Path.of(dataDir, String.valueOf(channelEntity.getId()));
+        // 未显式配置时跟随 aiworker.storage.root，避免绕过存储根配置写死 data/ 路径。
+        String dataDir = getConfigString("data_dir", "");
+        Path dataDirPath = (dataDir.isBlank()
+                ? StorageLocations.resolve("weixin")
+                : Path.of(dataDir))
+                .resolve(String.valueOf(channelEntity.getId()));
         botTokenFile = dataDirPath.resolve("bot_token.txt");
         contextTokensFile = dataDirPath.resolve("context_tokens.json");
 
@@ -696,7 +700,7 @@ public class WeixinChannelAdapter extends AbstractChannelAdapter {
 
         Path uploadDir = (chatUploadLocationResolver != null)
                 ? chatUploadLocationResolver.resolveWriteDir(conversationId)
-                : Path.of("data", "chat-uploads", ChatUploadLocationResolver.sanitizeSegment(conversationId));
+                : StorageLocations.resolve("chat-uploads", ChatUploadLocationResolver.sanitizeSegment(conversationId));
         return InboundMediaDownloader.download(
                         () -> client.downloadMedia("", aesKey, encryptQueryParam),
                         filenameHint,
@@ -1132,7 +1136,7 @@ public class WeixinChannelAdapter extends AbstractChannelAdapter {
             String encryptQueryParam = getStr(media, "encrypt_query_param");
             if (encryptQueryParam.isBlank()) return null;
 
-            String cdnBase = "https://novac2c.cdn.weixin.qq.com/c2c";
+            String cdnBase = com.aiworker.channel.config.ChannelApiUrls.weixinCdn();
             return cdnBase + "/download?encrypted_query_param="
                     + java.net.URLEncoder.encode(encryptQueryParam, java.nio.charset.StandardCharsets.UTF_8);
         } catch (Exception e) {

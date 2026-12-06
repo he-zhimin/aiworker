@@ -619,13 +619,21 @@ defineExpose({
 
 <style scoped>
 .chat-input-wrapper {
-  padding: 10px 14px 12px;
-  background: var(--mc-bg-elevated, #f8fafc);
+  padding: 12px 24px 14px;
+  background: var(--mc-bg-elevated);
+  border-top: 1px solid var(--mc-border);
   flex-shrink: 0;
 }
 
-.chat-input-wrapper.is-focused {
-  /* focus state handled on .input-area */
+.attachment-list,
+.input-area-container,
+.input-footer,
+.approval-bar {
+  width: 100%;
+  max-width: var(--mc-content-reading-width);
+  margin-left: auto;
+  margin-right: auto;
+  box-sizing: border-box;
 }
 
 /* 附件列表 */
@@ -641,8 +649,8 @@ defineExpose({
   align-items: center;
   gap: 8px;
   max-width: 100%;
-  background: var(--mc-attachment-bg, #f1f5f9);
-  border: 1px solid var(--mc-attachment-border, #e2e8f0);
+  background: var(--mc-attachment-bg);
+  border: 1px solid var(--mc-attachment-border);
   border-radius: 999px;
   padding: 6px 8px 6px 12px;
 }
@@ -664,7 +672,7 @@ defineExpose({
   display: inline-flex;
   gap: 8px;
   min-width: 0;
-  color: var(--mc-attachment-color, #1e293b);
+  color: var(--mc-attachment-color);
   text-decoration: none;
   font-size: 13px;
 }
@@ -679,7 +687,7 @@ defineExpose({
 .attachment-chip__label span:last-child {
   flex-shrink: 0;
   font-size: 12px;
-  color: var(--mc-primary, #3370ff);
+  color: var(--mc-primary);
 }
 
 .attachment-chip__remove {
@@ -687,7 +695,7 @@ defineExpose({
   height: 22px;
   border: 0;
   border-radius: 999px;
-  background: rgba(51, 112, 255, 0.16);
+  background: var(--chat-input-attachment-chip-remove-bg);
   color: var(--mc-primary-hover);
   cursor: pointer;
   font-size: 16px;
@@ -698,7 +706,7 @@ defineExpose({
 }
 
 .attachment-chip__remove:hover {
-  background: rgba(51, 112, 255, 0.24);
+  background: var(--chat-input-attachment-chip-remove-hover-bg);
 }
 
 .attachment-chip--dir {
@@ -707,7 +715,7 @@ defineExpose({
 
 .attachment-chip__path {
   font-size: 11px;
-  color: var(--mc-text-tertiary, #94a3b8);
+  color: var(--mc-text-tertiary);
   max-width: 200px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -720,16 +728,17 @@ defineExpose({
   display: flex;
   gap: 10px;
   align-items: flex-end;
-  background: var(--mc-input-bg, #ffffff);
-  border: none;
-  border-radius: 16px;
+  background: var(--mc-input-bg);
+  border: 1px solid var(--mc-border);
+  border-radius: var(--mc-radius-xl);
   padding: 8px 10px 8px 12px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.04);
-  transition: box-shadow 0.15s;
+  box-shadow: var(--mc-shadow-soft);
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
 
-.chat-input-wrapper.is-focused .input-area {
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1), 0 0 0 2px rgba(51, 112, 255, 0.25);
+.input-area:focus-within {
+  border-color: var(--mc-primary);
+  box-shadow: var(--mc-shadow-soft), 0 0 0 3px color-mix(in srgb, var(--mc-primary) 14%, transparent);
 }
 
 .chat-textarea {
@@ -740,14 +749,14 @@ defineExpose({
   outline: none;
   font-size: 14px;
   line-height: 1.6;
-  color: var(--mc-input-text, #1e293b);
+  color: var(--mc-input-text);
   min-height: 38px;
   max-height: 160px;
   font-family: inherit;
 }
 
 .chat-textarea::placeholder {
-  color: var(--mc-text-tertiary, #94a3b8);
+  color: var(--mc-text-tertiary);
 }
 
 .chat-textarea:disabled {
@@ -763,22 +772,23 @@ defineExpose({
 }
 
 .action-btn {
-  width: 34px;
-  height: 34px;
+  width: var(--mc-icon-button-size);
+  height: var(--mc-icon-button-size);
+  padding: 0;
   border: none;
-  border-radius: 50%;
+  border-radius: var(--mc-radius-sm);
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: color 0.15s, background 0.15s;
   background: transparent;
-  color: var(--mc-text-secondary, #64748b);
+  color: var(--mc-text-secondary);
 }
 
 .action-btn:hover:not(:disabled) {
-  background: var(--mc-bg-sunken, #f1f5f9);
-  color: var(--mc-text-primary, #1e293b);
+  background: var(--mc-bg-sunken);
+  color: var(--mc-text-primary);
 }
 
 .action-btn:disabled {
@@ -792,23 +802,23 @@ defineExpose({
    state rather than focus. Restyled, not removed: keyboard users need the
    affordance, so this stays a visible ring in the app's own palette. */
 .action-btn:focus-visible {
-  outline: 2px solid var(--mc-primary, #3370ff);
+  outline: 2px solid var(--mc-primary);
   outline-offset: 2px;
 }
 
 .send-btn.is-loading:focus-visible {
-  outline-color: var(--mc-danger, #ef4444);
+  outline-color: var(--mc-danger);
 }
 
 .send-btn.is-interrupt:focus-visible {
-  outline-color: var(--mc-warning, #f59e0b);
+  outline-color: var(--mc-warning);
 }
 
 .thinking-btn {
   position: relative;
 }
 .thinking-btn.active {
-  color: var(--el-color-primary, #409eff);
+  color: var(--el-color-primary);
 }
 .thinking-btn.active::after {
   content: '';
@@ -819,7 +829,7 @@ defineExpose({
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: var(--el-color-primary, #409eff);
+  background: var(--el-color-primary);
 }
 /* RFC-049 PR-1-UI: model doesn't support reasoning_effort — stronger grayed state */
 .thinking-btn.unsupported {
@@ -827,13 +837,13 @@ defineExpose({
   cursor: not-allowed;
 }
 .thinking-btn:hover:not(:disabled) {
-  color: var(--el-color-primary, #409eff);
-  background: var(--el-color-primary-light-9, rgba(64, 158, 255, 0.08));
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
 }
 
 .talk-btn:hover:not(:disabled) {
-  color: var(--mc-primary, #3370ff);
-  background: var(--mc-primary-light, rgba(51, 112, 255, 0.08));
+  color: var(--mc-primary);
+  background: var(--mc-primary-light);
 }
 
 /* Qualified with .action-btn so the send button outranks the generic
@@ -841,7 +851,7 @@ defineExpose({
    in the app. Bare `.send-btn` ties with it on specificity and loses on
    source order, which erased the button's fill on hover. */
 .action-btn.send-btn {
-  background: var(--mc-primary, #3370ff);
+  background: var(--mc-primary);
   color: white;
 }
 
@@ -850,11 +860,11 @@ defineExpose({
 }
 
 .send-btn.is-loading {
-  background: var(--mc-danger, #ef4444);
+  background: var(--mc-danger);
 }
 
 .send-btn.is-loading:hover:not(:disabled) {
-  background: var(--mc-danger-hover, #dc2626);
+  background: var(--mc-danger-hover);
 }
 
 .send-btn.is-empty:not(.is-loading) {
@@ -873,12 +883,12 @@ defineExpose({
 
 .input-hint {
   font-size: 12px;
-  color: var(--mc-text-tertiary, #94a3b8);
+  color: var(--mc-text-tertiary);
 }
 
 .input-length {
   font-size: 12px;
-  color: var(--mc-text-tertiary, #94a3b8);
+  color: var(--mc-text-tertiary);
 }
 
 /* 隐藏的文件输入 */
@@ -897,10 +907,10 @@ defineExpose({
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 12px;
-  background: var(--mc-input-bg, #ffffff);
+  background: var(--mc-input-bg);
   border-radius: 16px;
   padding: 8px 8px 8px 12px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(51, 112, 255, 0.3);
+  box-shadow: 0 2px 12px var(--chat-input-approval-bar-shadow), 0 0 0 1px var(--chat-input-approval-bar-shadow-2);
   min-height: 50px;
 }
 
@@ -910,8 +920,8 @@ defineExpose({
   margin: 0;
   padding: 6px 10px;
   border-radius: 8px;
-  background: var(--mc-code-bg, rgba(51, 112, 255, 0.08));
-  color: var(--mc-text-primary, #1e293b);
+  background: var(--mc-code-bg);
+  color: var(--mc-text-primary);
   font-family: var(--mc-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 12px;
   line-height: 1.5;
@@ -929,13 +939,13 @@ defineExpose({
   flex: 1;
   min-width: 0;
   font-size: 14px;
-  color: var(--mc-text-secondary, #64748b);
+  color: var(--mc-text-secondary);
 }
 
 .approval-bar__icon {
   display: flex;
   align-items: center;
-  color: var(--mc-primary, #3370ff);
+  color: var(--mc-primary);
   flex-shrink: 0;
 }
 
@@ -945,10 +955,10 @@ defineExpose({
 
 .approval-bar__tool {
   font-weight: 600;
-  color: var(--mc-text-primary, #1e293b);
+  color: var(--mc-text-primary);
   font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
   font-size: 13px;
-  background: var(--mc-bg-sunken, #f1f5f9);
+  background: var(--mc-bg-sunken);
   padding: 1px 7px;
   border-radius: 5px;
   max-width: 260px;
@@ -981,8 +991,8 @@ defineExpose({
 }
 
 .approval-bar__btn--approve {
-  background: var(--mc-primary, #3370ff);
-  color: #fff;
+  background: var(--mc-primary);
+  color: var(--chat-input-approval-bar-btn-approve-text);
 }
 
 .approval-bar__btn--approve:hover {
@@ -997,21 +1007,21 @@ defineExpose({
 }
 .approval-bar__btn--always {
   background: transparent;
-  color: #b91c1c;
-  border: 1px solid #ef4444;
+  color: var(--chat-input-approval-bar-btn-always-text);
+  border: 1px solid var(--chat-input-approval-bar-btn-always-border);
 }
 .approval-bar__btn--always:hover {
-  background: #fef2f2;
+  background: var(--chat-input-approval-bar-btn-always-hover-bg);
 }
 .approval-bar__menu {
   position: absolute;
   bottom: calc(100% + 6px);
   right: 0;
   min-width: 160px;
-  background: var(--mc-surface-primary, #fff);
-  border: 1px solid var(--mc-border-light, #e5e7eb);
+  background: var(--mc-surface-primary);
+  border: 1px solid var(--mc-border-light);
   border-radius: 6px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 4px 16px var(--chat-input-approval-bar-menu-shadow);
   z-index: 20;
   overflow: hidden;
 }
@@ -1023,23 +1033,23 @@ defineExpose({
   border: none;
   text-align: left;
   font-size: 13px;
-  color: var(--mc-text-primary, #0f172a);
+  color: var(--mc-text-primary);
   cursor: pointer;
 }
 .approval-bar__menu-item:hover {
-  background: var(--mc-surface-tertiary, #f1f5f9);
+  background: var(--mc-surface-tertiary);
 }
 
 .approval-bar__btn--deny {
-  background: var(--mc-bg-sunken, #f1f5f9);
-  color: var(--mc-text-secondary, #64748b);
-  border: 1px solid var(--mc-border, #e2e8f0);
+  background: var(--mc-bg-sunken);
+  color: var(--mc-text-secondary);
+  border: 1px solid var(--mc-border);
 }
 
 .approval-bar__btn--deny:hover {
-  background: var(--mc-danger-bg, #fee2e2);
-  color: var(--mc-danger, #ef4444);
-  border-color: var(--mc-danger-border, #fca5a5);
+  background: var(--mc-danger-bg);
+  color: var(--mc-danger);
+  border-color: var(--mc-danger-border);
 }
 
 /* 输入区域容器 */
@@ -1057,8 +1067,8 @@ defineExpose({
   padding: 5px 12px;
   margin-bottom: 3px;
   border-radius: 10px;
-  background: rgba(59, 130, 246, 0.06);
-  border: 1px solid rgba(59, 130, 246, 0.15);
+  background: var(--chat-input-queued-indicator-bg);
+  border: 1px solid var(--chat-input-queued-indicator-border);
 }
 
 .queued-indicator__info {
@@ -1066,7 +1076,7 @@ defineExpose({
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  color: var(--mc-info, #3b82f6);
+  color: var(--mc-info);
 }
 
 @media (max-width: 768px) {
@@ -1102,9 +1112,9 @@ defineExpose({
 .queued-indicator__cancel {
   font-size: 12px;
   font-weight: 500;
-  color: #64748b;
+  color: var(--chat-input-queued-indicator-cancel-text);
   background: none;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--chat-input-queued-indicator-cancel-border);
   border-radius: 6px;
   padding: 2px 8px;
   cursor: pointer;
@@ -1112,19 +1122,19 @@ defineExpose({
 }
 
 .queued-indicator__cancel:hover {
-  color: var(--mc-danger, #ef4444);
-  border-color: var(--mc-danger-border, #fca5a5);
-  background: var(--mc-danger-bg, #fee2e2);
+  color: var(--mc-danger);
+  border-color: var(--mc-danger-border);
+  background: var(--mc-danger-bg);
 }
 
 /* 中断发送按钮样式 */
 .send-btn.is-interrupt {
-  background: var(--mc-warning, #f59e0b);
+  background: var(--mc-warning);
   color: white;
 }
 
 .send-btn.is-interrupt:hover:not(:disabled) {
-  background: var(--mc-warning-hover, #d97706);
+  background: var(--mc-warning-hover);
 }
 
 /* ===== 移动端适配 ===== */

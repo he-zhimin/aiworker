@@ -1,11 +1,13 @@
 <template>
   <div class="settings-section image-section">
-    <div class="section-header">
-      <h2 class="section-title">{{ t('settings.imageTitle') }}</h2>
-      <p class="section-desc">{{ t('settings.imageDesc') }}</p>
+    <div class="mc-page-header">
+      <div>
+        <h2 class="mc-page-title">{{ t('settings.imageTitle') }}</h2>
+        <p class="mc-page-desc">{{ t('settings.imageDesc') }}</p>
+      </div>
     </div>
 
-    <div class="settings-card">
+    <div class="settings-card mc-surface-card">
       <!-- 总开关 -->
       <div class="setting-item">
         <div class="setting-info">
@@ -29,8 +31,8 @@
         <div class="setting-control">
           <select v-model="settings.imageProvider" class="form-input" :disabled="!settings.imageEnabled">
             <option value="auto">{{ t('settings.imageProviderOptions.auto') }}</option>
-            <option value="dashscope">DashScope (通义万相)</option>
-            <option value="zhipu-cogview">智谱 CogView</option>
+            <option value="dashscope">{{ t('settings.imageProviderOptions.dashscopeWanx') }}</option>
+            <option value="zhipu-cogview">{{ t('settings.imageProviderOptions.zhipuCogview') }}</option>
             <option value="openai">OpenAI (DALL-E)</option>
             <option value="fal">fal.ai (Flux)</option>
             <option value="google-imagen">Google Gemini Image (Nano Banana)</option>
@@ -59,10 +61,10 @@
       <!-- DashScope -->
       <div class="provider-section">
         <div class="provider-header">
-          <span class="provider-name">DashScope (通义万相)</span>
+          <span class="provider-name">{{ t('settings.providerNames.dashscopeWanx') }}</span>
           <span class="provider-tag">{{ t('settings.imageProviderTags.reuseLlmKey') }}</span>
         </div>
-        <div class="settings-card">
+        <div class="settings-card mc-surface-card">
           <div class="setting-item">
             <div class="setting-info">
               <div class="setting-label">{{ t('settings.fields.dashscopeStatus') }}</div>
@@ -81,7 +83,7 @@
           <span class="provider-name">OpenAI (DALL-E)</span>
           <span class="provider-tag">{{ t('settings.imageProviderTags.reuseLlmKey') }}</span>
         </div>
-        <div class="settings-card">
+        <div class="settings-card mc-surface-card">
           <div class="setting-item">
             <div class="setting-info">
               <div class="setting-label">{{ t('settings.fields.openaiStatus') }}</div>
@@ -97,11 +99,11 @@
       <!-- 智谱 CogView -->
       <div class="provider-section">
         <div class="provider-header">
-          <span class="provider-name">智谱 CogView</span>
+          <span class="provider-name">{{ t('settings.providerNames.zhipuCogview') }}</span>
           <span class="provider-tag tag-free">{{ t('settings.imageProviderTags.freeQuota') }}</span>
           <span class="provider-tag">{{ t('settings.imageProviderTags.sharedWithVideo') }}</span>
         </div>
-        <div class="settings-card">
+        <div class="settings-card mc-surface-card">
           <div class="setting-item setting-item-vertical">
             <div class="setting-info">
               <div class="setting-label">{{ t('settings.fields.zhipuApiKey') }}</div>
@@ -126,7 +128,7 @@
           <span class="provider-name">fal.ai (Flux)</span>
           <span class="provider-tag">{{ t('settings.imageProviderTags.sharedWithVideo') }}</span>
         </div>
-        <div class="settings-card">
+        <div class="settings-card mc-surface-card">
           <div class="setting-item setting-item-vertical">
             <div class="setting-info">
               <div class="setting-label">{{ t('settings.fields.falApiKey') }}</div>
@@ -151,7 +153,7 @@
           <span class="provider-name">Google Gemini Image (Nano Banana)</span>
           <span class="provider-tag">{{ t('settings.imageProviderTags.reuseLlmKey') }}</span>
         </div>
-        <div class="settings-card">
+        <div class="settings-card mc-surface-card">
           <div class="setting-item">
             <div class="setting-info">
               <div class="setting-hint">{{ t('settings.hints.googleImagenInfo') }}</div>
@@ -166,7 +168,7 @@
           <span class="provider-name">MiniMax Image</span>
           <span class="provider-tag">{{ t('settings.imageProviderTags.sharedWithVideo') }}</span>
         </div>
-        <div class="settings-card">
+        <div class="settings-card mc-surface-card">
           <div class="setting-item">
             <div class="setting-info">
               <div class="setting-hint">{{ t('settings.hints.minimaxImageInfo') }}</div>
@@ -177,8 +179,8 @@
     </template>
 
     <div class="save-bar">
-      <button class="btn-secondary" @click="loadSettings">{{ t('common.reset') }}</button>
-      <button class="btn-primary" @click="onSaveSettings">{{ t('settings.actions.saveSystem') }}</button>
+      <button class="mc-btn mc-btn--secondary" @click="loadSettings">{{ t('common.reset') }}</button>
+      <button class="mc-btn mc-btn--primary" @click="onSaveSettings">{{ t('settings.actions.saveSystem') }}</button>
     </div>
 
     <div v-if="savedTip" class="save-tip">{{ savedTip }}</div>
@@ -246,11 +248,10 @@ function showSavedTip(message: string) {
 <style scoped>
 .settings-section { width: 100%; }
 .settings-section.image-section { max-width: none; }
-.section-header { display: flex; flex-direction: column; gap: 6px; margin-bottom: 20px; }
-.section-title { margin: 0; font-size: 22px; font-weight: 700; color: var(--mc-text-primary); }
-.section-desc { margin: 0; font-size: 14px; color: var(--mc-text-secondary); }
 
-.settings-card { background: var(--mc-bg-elevated); border: 1px solid var(--mc-border); border-radius: 16px; padding: 18px; box-shadow: 0 8px 24px rgba(124, 63, 30, 0.04); width: 100%; }
+.settings-card { width: 100%; padding: 18px; }
+/* 静态配置卡不使用悬浮抬升，保持细边框白卡语言。 */
+.settings-card:hover { box-shadow: var(--mc-shadow-soft); }
 .setting-item { display: flex; justify-content: space-between; gap: 20px; padding: 16px 0; border-bottom: 1px solid var(--mc-border-light); }
 .setting-item:last-child { border-bottom: none; }
 .setting-item-vertical { flex-direction: column; gap: 10px; }
@@ -259,33 +260,30 @@ function showSavedTip(message: string) {
 .setting-hint { font-size: 13px; color: var(--mc-text-secondary); }
 .setting-control { width: 220px; display: flex; align-items: center; justify-content: flex-end; }
 .setting-control-full { width: 100%; }
-.form-input { width: 100%; border: 1px solid var(--mc-border); border-radius: 10px; padding: 10px 12px; font-size: 14px; background: var(--mc-bg-sunken); color: var(--mc-text-primary); }
-.form-input:focus { outline: none; border-color: var(--mc-primary); box-shadow: 0 0 0 2px rgba(217, 119, 87, 0.1); }
+.form-input { width: 100%; border: 1px solid var(--mc-border); border-radius: var(--mc-radius-md); padding: 10px 12px; font-size: 14px; background: var(--mc-card-bg); color: var(--mc-text-primary); }
+.form-input:focus { border-color: var(--mc-primary); }
+.form-input:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 .form-input:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .toggle-switch { position: relative; display: inline-flex; width: 44px; height: 24px; }
 .toggle-switch input { opacity: 0; width: 0; height: 0; }
-.toggle-slider { position: absolute; inset: 0; cursor: pointer; background: var(--mc-border); border-radius: 999px; transition: 0.2s; }
-.toggle-slider::before { content: ''; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; background: var(--mc-bg-elevated); border-radius: 50%; transition: 0.2s; }
+.toggle-slider { position: absolute; inset: 0; cursor: pointer; background: var(--mc-border-strong); border-radius: var(--mc-radius-full); transition: 0.2s; }
+.toggle-slider::before { content: ''; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; background: var(--mc-card-bg); border-radius: 50%; transition: 0.2s; }
 .toggle-switch input:checked + .toggle-slider { background: var(--mc-primary); }
 .toggle-switch input:checked + .toggle-slider::before { transform: translateX(20px); }
+.toggle-switch input:focus-visible + .toggle-slider { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 .toggle-switch input:disabled + .toggle-slider { opacity: 0.5; cursor: not-allowed; }
 
 .provider-section { margin-top: 24px; }
-.provider-header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.provider-header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .provider-name { font-size: 16px; font-weight: 600; color: var(--mc-text-primary); }
-.provider-tag { font-size: 12px; padding: 2px 8px; border-radius: 6px; background: var(--mc-bg-sunken); color: var(--mc-text-secondary); }
-.provider-tag.tag-free { background: #e8f5e9; color: #2e7d32; }
+.provider-tag { font-size: 12px; padding: 2px 8px; border-radius: var(--mc-radius-sm); background: var(--mc-bg-muted); color: var(--mc-text-secondary); }
+.provider-tag.tag-free { background: var(--mc-success-bg); color: var(--mc-success); }
 .status-tag { font-size: 13px; color: var(--mc-text-secondary); }
 
-.save-bar { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
-.btn-primary, .btn-secondary { border: none; border-radius: 10px; padding: 9px 14px; font-size: 14px; cursor: pointer; transition: all 0.15s; }
-.btn-primary { background: var(--mc-primary); color: white; }
-.btn-primary:hover { background: var(--mc-primary-hover); }
-.btn-secondary { background: var(--mc-bg-elevated); color: var(--mc-text-primary); border: 1px solid var(--mc-border); }
-.btn-secondary:hover { background: var(--mc-bg-sunken); }
+.save-bar { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 
-.save-tip { position: fixed; right: 24px; bottom: 24px; background: var(--mc-text-primary); color: var(--mc-text-inverse); padding: 10px 14px; border-radius: 10px; box-shadow: 0 10px 30px rgba(124, 63, 30, 0.22); }
+.save-tip { position: fixed; right: 24px; bottom: 24px; background: var(--mc-text-primary); color: var(--mc-text-inverse); padding: 10px 14px; border-radius: var(--mc-radius-md); box-shadow: var(--mc-shadow-strong); }
 
 @media (max-width: 900px) {
   .setting-item { flex-direction: column; }

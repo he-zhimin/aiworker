@@ -2,76 +2,121 @@
   <div class="mc-page-shell">
     <div class="mc-page-frame">
       <div class="mc-page-inner workflows-page">
-        <div class="mc-page-header">
-          <div>
-            <div class="mc-page-kicker">{{ t('workflows.kicker') }}</div>
-            <h1 class="mc-page-title">{{ t('workflows.title') }}</h1>
-            <p class="mc-page-desc">{{ t('workflows.desc') }}</p>
-          </div>
-          <div class="header-actions">
-            <button class="btn-ghost" @click="openGenerate">{{ t('workflows.generate.entryButton') }}</button>
-            <button class="btn-primary" @click="openCreate">{{ t('workflows.newWorkflow') }}</button>
-          </div>
-        </div>
+        <McPageHeader
+          :kicker="t('workflows.kicker')"
+          :title="t('workflows.title')"
+          :description="t('workflows.desc')"
+        >
+          <template #meta>
+            <span class="page-meta-chip">{{ t('workflows.defined', { count: workflows.length }) }}</span>
+            <span v-if="pausedRuns.length" class="page-meta-chip page-meta-chip--warning">
+              {{ t('workflows.paused.header', { count: pausedRuns.length }) }}
+            </span>
+          </template>
+          <template #actions>
+            <button class="mc-btn mc-btn--secondary" @click="openGenerate">{{ t('workflows.generate.entryButton') }}</button>
+            <button class="mc-btn mc-btn--primary" @click="openCreate">{{ t('workflows.newWorkflow') }}</button>
+          </template>
+        </McPageHeader>
 
         <div class="workflows-grid">
           <!-- left: list -->
-          <aside class="workflows-list">
+          <aside class="workflows-list" :aria-label="t('workflows.title')">
             <div class="list-header">
-              <span>{{ t('workflows.defined', { count: workflows.length }) }}</span>
-              <button class="btn-ghost" @click="reload">{{ t('workflows.refresh') }}</button>
+              <div>
+                <h2 class="panel-title">{{ t('workflows.defined', { count: workflows.length }) }}</h2>
+                <p class="panel-subtitle">{{ t('workflows.selectHint') }}</p>
+              </div>
+              <button class="mc-btn mc-btn--secondary list-refresh" :disabled="listLoading" @click="reload">
+                {{ t('workflows.refresh') }}
+              </button>
             </div>
-            <ul class="list-body">
-              <li
-                v-for="wf in workflows"
-                :key="wf.id"
-                class="list-row"
-                :class="{ active: selectedId === wf.id }"
-                @click="select(wf.id)"
-              >
-                <div class="list-row-name">
-                  {{ wf.name || t('workflows.unnamed') }}
-                  <span v-if="wf.latestRevisionId" class="badge published">{{ t('workflows.publishedBadge', { rev: wf.latestRevisionNumber ?? '?' }) }}</span>
-                  <span v-else class="badge draft">{{ t('workflows.draftBadge') }}</span>
-                </div>
-                <div class="list-row-desc">{{ wf.description || '-' }}</div>
-              </li>
-              <li v-if="!workflows.length" class="list-empty">{{ t('workflows.listEmpty') }}</li>
-            </ul>
+            <div v-if="listLoading" class="list-state" role="status" aria-live="polite">
+              <span class="loading-mark" aria-hidden="true"></span>
+              <p>{{ t('common.loading') }}</p>
+            </div>
+            <div v-else-if="listError" class="list-state list-state--error" role="alert">
+              <p class="state-title">{{ t('workflows.status.listFailed') }}</p>
+              <p class="state-detail">{{ listError }}</p>
+              <button class="mc-btn mc-btn--secondary" @click="reload">{{ t('workflows.refresh') }}</button>
+            </div>
+            <template v-else>
+              <ul class="list-body" :aria-label="t('workflows.title')">
+                <li v-for="wf in workflows" :key="wf.id">
+                  <button
+                    type="button"
+                    class="list-row"
+                    :class="{ active: selectedId === wf.id }"
+                    :aria-pressed="selectedId === wf.id"
+                    :aria-current="selectedId === wf.id ? 'true' : undefined"
+                    @click="select(wf.id)"
+                  >
+                    <span class="list-row-name">
+                      <span class="list-row-heading">{{ wf.name || t('workflows.unnamed') }}</span>
+                      <span class="badge" :class="wf.latestRevisionId ? 'published' : 'draft'">
+                        {{ wf.latestRevisionId
+                            ? t('workflows.publishedBadge', { rev: wf.latestRevisionNumber ?? '?' })
+                            : t('workflows.draftBadge') }}
+                      </span>
+                    </span>
+                    <span class="list-row-desc">{{ wf.description || t('workflows.descPlaceholder') }}</span>
+                    <span v-if="selectedId === wf.id" class="selected-mark" aria-hidden="true"></span>
+                  </button>
+                </li>
+              </ul>
+              <div v-if="!workflows.length" class="list-state">
+                <p class="state-title">{{ t('workflows.listEmpty') }}</p>
+                <button class="mc-btn mc-btn--primary" @click="openCreate">{{ t('workflows.newWorkflow') }}</button>
+              </div>
+            </template>
           </aside>
 
           <!-- middle: editor -->
           <section class="workflows-editor" v-if="selected">
             <header class="editor-header">
-              <input v-model="selected.name" class="editor-name" :placeholder="t('workflows.namePlaceholder')" />
-              <input v-model="selected.description" class="editor-desc" :placeholder="t('workflows.descPlaceholder')" />
-              <div class="editor-actions">
-                <span class="badge editor-state" :class="selected.latestRevisionId ? 'published' : 'draft'">
-                  {{ selected.latestRevisionId
-                      ? t('workflows.publishedBadge', { rev: selected.latestRevisionNumber ?? '?' })
-                      : t('workflows.draftBadge') }}
-                </span>
-                <button class="btn-ghost" :disabled="busy" @click="saveMeta">{{ t('workflows.actions.saveMeta') }}</button>
-                <button class="btn-ghost" :disabled="busy" @click="saveDraft">{{ t('workflows.actions.saveDraft') }}</button>
-                <button class="btn-ghost" :disabled="busy" @click="compile">{{ t('workflows.actions.compile') }}</button>
-                <button class="btn-primary" :disabled="busy" @click="publish">{{ t('workflows.actions.publish') }}</button>
-                <button class="btn-danger" :disabled="busy" @click="remove">{{ t('workflows.actions.delete') }}</button>
+              <div class="editor-identity">
+                <div class="field-group">
+                  <label for="workflow-name">{{ t('workflows.nameLabel') }}</label>
+                  <input id="workflow-name" v-model="selected.name" class="editor-name" :aria-label="t('workflows.nameLabel')" :placeholder="t('workflows.namePlaceholder')" />
+                </div>
+                <div class="field-group field-group--description">
+                  <label for="workflow-description">{{ t('workflows.descriptionLabel') }}</label>
+                  <input id="workflow-description" v-model="selected.description" class="editor-desc" :aria-label="t('workflows.descriptionLabel')" :placeholder="t('workflows.descPlaceholder')" />
+                </div>
               </div>
             </header>
 
-            <div class="editor-tabs">
-              <button class="tab-btn" :class="{ active: editorTab === 'canvas' }" @click="editorTab = 'canvas'">
+            <div class="editor-toolbar action-toolbar" :aria-label="t('workflows.title')">
+              <span class="badge editor-state" :class="selected.latestRevisionId ? 'published' : 'draft'">
+                {{ selected.latestRevisionId
+                    ? t('workflows.publishedBadge', { rev: selected.latestRevisionNumber ?? '?' })
+                    : t('workflows.draftBadge') }}
+              </span>
+              <button class="mc-btn mc-btn--secondary" :disabled="busy" @click="saveMeta">{{ t('workflows.actions.saveMeta') }}</button>
+              <button class="mc-btn mc-btn--secondary" :disabled="busy" @click="saveDraft">{{ t('workflows.actions.saveDraft') }}</button>
+              <button class="mc-btn mc-btn--secondary" :disabled="busy" @click="compile">{{ t('workflows.actions.compile') }}</button>
+              <button class="mc-btn mc-btn--primary" :disabled="busy" @click="publish">{{ t('workflows.actions.publish') }}</button>
+              <button class="mc-btn mc-btn--secondary" :disabled="busy || running || !selected.latestRevisionId"
+                      :title="selected.latestRevisionId ? '' : t('workflows.actions.runNowHint')"
+                      @click="runNow">
+                {{ running ? t('workflows.status.running') : t('workflows.actions.runNow') }}
+              </button>
+              <button class="mc-btn mc-btn--danger toolbar-danger" :disabled="busy" @click="remove">{{ t('workflows.actions.delete') }}</button>
+            </div>
+
+            <div class="editor-tabs" role="tablist" :aria-label="t('workflows.title')">
+              <button id="workflow-tab-canvas" class="tab-btn" :class="{ active: editorTab === 'canvas' }" role="tab" :aria-selected="editorTab === 'canvas'" aria-controls="workflow-pane-canvas" @click="editorTab = 'canvas'">
                 {{ t('workflows.tabs.canvas') }}
               </button>
-              <button class="tab-btn" :class="{ active: editorTab === 'json' }" @click="editorTab = 'json'">
+              <button id="workflow-tab-json" class="tab-btn" :class="{ active: editorTab === 'json' }" role="tab" :aria-selected="editorTab === 'json'" aria-controls="workflow-pane-json" @click="editorTab = 'json'">
                 {{ t('workflows.tabs.json') }}
               </button>
-              <button class="tab-btn" :class="{ active: editorTab === 'runs' }" @click="onSwitchToRuns">
+              <button id="workflow-tab-runs" class="tab-btn" :class="{ active: editorTab === 'runs' }" role="tab" :aria-selected="editorTab === 'runs'" aria-controls="workflow-pane-runs" @click="onSwitchToRuns">
                 {{ t('workflows.tabs.runs', { count: runs.length + pausedRuns.length }) }}
               </button>
             </div>
 
-            <div v-if="editorTab === 'canvas'" class="canvas-pane" :class="{ 'canvas-fullscreen': canvasFullscreen }">
+            <div v-if="editorTab === 'canvas'" id="workflow-pane-canvas" class="canvas-pane" :class="{ 'canvas-fullscreen': canvasFullscreen }" role="tabpanel" aria-labelledby="workflow-tab-canvas">
               <WorkflowCanvas
                 v-model="canvasModel"
                 :canvas-id="`wf-${selected.id}`"
@@ -91,7 +136,7 @@
               />
             </div>
 
-            <div v-else-if="editorTab === 'json'" class="json-pane">
+            <div v-else-if="editorTab === 'json'" id="workflow-pane-json" class="json-pane" role="tabpanel" aria-labelledby="workflow-tab-json">
               <div class="editor-toolbar">
                 <label class="template-picker">
                   <span>{{ t('workflows.templates.label') }}</span>
@@ -115,11 +160,11 @@
               />
             </div>
 
-            <div v-else class="runs-pane">
+            <div v-else id="workflow-pane-runs" class="runs-pane" role="tabpanel" aria-labelledby="workflow-tab-runs">
               <section v-if="pausedRuns.length" class="paused-section">
                 <header class="paused-header">
                   <span>{{ t('workflows.paused.header', { count: pausedRuns.length }) }}</span>
-                  <button class="btn-ghost" @click="reloadPausedRuns">{{ t('workflows.refresh') }}</button>
+                  <button class="mc-btn mc-btn--secondary" @click="reloadPausedRuns">{{ t('workflows.refresh') }}</button>
                 </header>
                 <ul class="paused-list">
                   <li v-for="entry in pausedRuns" :key="entry.run.id" class="paused-row">
@@ -161,13 +206,19 @@
 
               <header class="runs-header">
                 <span>{{ t('workflows.runs.header', { count: runs.length }) }}</span>
-                <button class="btn-ghost" @click="reloadRuns">{{ t('workflows.refresh') }}</button>
+                <button class="mc-btn mc-btn--secondary" @click="reloadRuns">{{ t('workflows.refresh') }}</button>
               </header>
-              <ul class="runs-list">
-                <li v-for="run in runs" :key="run.id" class="run-row" @click="loadRun(run.id)">
+              <div v-if="runsLoading" class="runs-state" role="status">{{ t('common.loading') }}</div>
+              <div v-else-if="runsError" class="runs-state runs-state--error" role="alert">
+                <p>{{ runsError }}</p>
+                <button class="mc-btn mc-btn--secondary" @click="reloadRuns">{{ t('workflows.refresh') }}</button>
+              </div>
+              <ul v-else class="runs-list">
+                <li v-for="run in runs" :key="run.id" class="run-row" @click="openRun(run.id)">
                   <div class="run-row-line">
                     <span class="run-state" :class="'state-' + run.state">{{ run.state }}</span>
                     <span class="run-time">{{ formatTime(run.startedAt) }}</span>
+                    <span class="run-open">{{ t('workflows.runs.openWorkbench') }}</span>
                   </div>
                   <div class="run-row-meta">
                     <span>{{ t('workflows.runs.runHash', { id: run.id }) }}</span>
@@ -175,22 +226,14 @@
                     <span v-if="run.errorMessage" class="run-err">· {{ run.errorMessage }}</span>
                   </div>
                 </li>
-                <li v-if="!runs.length" class="runs-empty">{{ t('workflows.runs.empty') }}</li>
+                <li v-if="!runs.length" class="runs-empty">
+                  <p class="state-title">{{ t('workflows.runs.empty') }}</p>
+                  <p class="state-detail">{{ t('workflows.actions.runNowHint') }}</p>
+                </li>
               </ul>
-              <section v-if="runDetail" class="run-detail">
-                <div class="run-detail-title">{{ t('workflows.runs.detailTitle', { id: runDetail.run.id, state: runDetail.run.state }) }}</div>
-                <ol class="run-steps">
-                  <li v-for="step in runDetail.steps" :key="step.id">
-                    <span class="step-state" :class="'state-' + step.state">{{ step.state }}</span>
-                    <span class="step-name">{{ step.stepName || t('workflows.unnamed') }}</span>
-                    <span v-if="step.durationMs != null" class="step-duration">{{ step.durationMs }} ms</span>
-                    <span v-if="step.errorMessage" class="step-err">{{ step.errorMessage }}</span>
-                  </li>
-                </ol>
-              </section>
             </div>
 
-            <div v-if="compileErrors.length" class="errors-panel">
+            <div v-if="compileErrors.length" class="errors-panel" role="alert">
               <div class="errors-title">{{ t('workflows.compileErrorsTitle', { count: compileErrors.length }) }}</div>
               <ul>
                 <li v-for="(err, idx) in compileErrors" :key="idx">
@@ -200,13 +243,14 @@
                 </li>
               </ul>
             </div>
-            <div v-else-if="lastStatus" class="status-panel" :class="lastStatusKind">
+            <div v-else-if="lastStatus" class="status-panel" :class="lastStatusKind" :role="lastStatusKind === 'err' ? 'alert' : 'status'" aria-live="polite">
               {{ lastStatus }}
             </div>
           </section>
 
-          <section class="workflows-empty" v-else>
-            <p>{{ t('workflows.selectHint') }}</p>
+          <section class="workflows-empty mc-state-view" v-else>
+            <p class="mc-state-view__title">{{ t('workflows.selectHint') }}</p>
+            <p class="mc-state-view__desc">{{ t('workflows.listEmpty') }}</p>
           </section>
         </div>
       </div>
@@ -221,6 +265,8 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
+import McPageHeader from '@/components/common/McPageHeader.vue'
 import { mcConfirm } from '@/components/common/useConfirm'
 import { mcToast } from '@/composables/useMcToast'
 import {
@@ -231,7 +277,7 @@ import {
   type TriggerSummary,
   type WorkflowSummary,
   type WorkflowRun,
-  type WorkflowRunStep,
+  type WorkflowRunResult,
   type WorkflowCompileError,
   type WorkflowCompileFailure,
   type PausedRunSummary,
@@ -264,10 +310,15 @@ import {
 } from '@/composables/useWorkflowDraft'
 
 const { t } = useI18n()
+const router = useRouter()
 const workspaceStore = useWorkspaceStore()
 const workspaceId = computed(() => workspaceStore.currentWorkspaceId)
 
 const workflows = ref<WorkflowSummary[]>([])
+const listLoading = ref(true)
+const listError = ref('')
+const runsLoading = ref(false)
+const runsError = ref('')
 const selectedId = ref<number | null>(null)
 const selected = ref<WorkflowSummary | null>(null)
 const draftJson = ref('')
@@ -275,9 +326,11 @@ const compileErrors = ref<WorkflowCompileError[]>([])
 const lastStatus = ref('')
 const lastStatusKind = ref<'ok' | 'err'>('ok')
 const busy = ref(false)
+// Separate from `busy` so a long manual run doesn't lock the rest of the
+// editor toolbar; only the run button is re-entrancy guarded.
+const running = ref(false)
 
 const runs = ref<WorkflowRun[]>([])
-const runDetail = ref<{ run: WorkflowRun; steps: WorkflowRunStep[] } | null>(null)
 const pausedRuns = ref<PausedRunSummary[]>([])
 const resumingId = ref<number | null>(null)
 
@@ -557,12 +610,20 @@ function appendStepTemplate(choice: string) {
 }
 
 async function reload() {
-  if (!workspaceId.value) return
+  if (!workspaceId.value) {
+    listLoading.value = false
+    return
+  }
+  listLoading.value = true
+  listError.value = ''
   try {
     const res = await workflowApi.list(workspaceId.value)
     workflows.value = (res.data as unknown as WorkflowSummary[]) ?? []
   } catch (e) {
+    listError.value = (e as Error).message
     console.error('listWorkflows failed', e)
+  } finally {
+    listLoading.value = false
   }
 }
 
@@ -584,12 +645,20 @@ async function select(id: number) {
 }
 
 async function reloadRuns() {
-  if (!selectedId.value) return
+  if (!selectedId.value) {
+    runs.value = []
+    return
+  }
+  runsLoading.value = true
+  runsError.value = ''
   try {
     const res = await workflowApi.runs(selectedId.value, 50)
     runs.value = (res.data as unknown as WorkflowRun[]) ?? []
   } catch (e) {
+    runsError.value = (e as Error).message
     console.error('listRuns failed', e)
+  } finally {
+    runsLoading.value = false
   }
   // Paused-run list spans the whole workspace, not just the selected
   // workflow — operators usually want the global queue when they reach
@@ -658,13 +727,8 @@ async function onResume(entry: PausedRunSummary, outcome: ResumeOutcome) {
   }
 }
 
-async function loadRun(runId: number) {
-  try {
-    const res = await workflowApi.runDetail(runId)
-    runDetail.value = res.data as unknown as { run: WorkflowRun; steps: WorkflowRunStep[] }
-  } catch (e) {
-    console.error('getRun failed', e)
-  }
+function openRun(runId: number | string) {
+  void router.push(`/runs/${runId}`)
 }
 
 function openCreate() {
@@ -764,6 +828,33 @@ async function compile() {
 function publish() {
   if (!selected.value) return
   publishDialogOpen.value = true
+}
+
+async function runNow() {
+  if (!selected.value || selected.value.latestRevisionId == null || running.value) return
+  running.value = true
+  try {
+    const res = await workflowApi.runNow(selected.value.id)
+    const result = res.data as unknown as WorkflowRunResult
+    if (!result?.runId) {
+      setStatus(t('workflows.status.runFailed', { msg: 'runId not returned' }), 'err')
+      return
+    }
+    await reloadRuns()
+    if (result.state === 'failed') {
+      setStatus(t('workflows.status.runFailed', { msg: result.errorMessage || result.state }), 'err')
+    } else if (result.state === 'paused') {
+      setStatus(t('workflows.status.runPaused'), 'ok')
+      editorTab.value = 'runs'
+    } else {
+      setStatus(t('workflows.status.runStarted'), 'ok')
+    }
+    openRun(result.runId)
+  } catch (e) {
+    setStatus(t('workflows.status.runFailed', { msg: (e as Error).message }), 'err')
+  } finally {
+    running.value = false
+  }
 }
 
 async function onPublishSubmit(payload: { note: string }) {
@@ -869,20 +960,24 @@ watch(workspaceId, async () => {
   min-height: 0;
   flex: 1;
 }
-.workflows-page :deep(.mc-page-header) {
+.page-meta-chip {
+  display: inline-flex;
   align-items: center;
-  margin-bottom: 18px;
-  flex-shrink: 0;
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 1px solid var(--mc-border);
+  border-radius: var(--mc-radius-full);
+  background: var(--mc-bg-muted);
+  color: var(--mc-text-secondary);
+  font-size: var(--mc-text-xs);
 }
-.workflows-page :deep(.header-actions) {
-  display: flex;
-  gap: 8px;
-  flex-shrink: 0;
-  align-self: center;
+.page-meta-chip--warning {
+  border-color: var(--mc-warning);
+  color: var(--mc-warning);
 }
 .workflows-grid {
   display: grid;
-  grid-template-columns: minmax(220px, 260px) minmax(0, 1fr);
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
   gap: 16px;
   align-items: stretch;
   flex: 1;
@@ -897,14 +992,61 @@ watch(workspaceId, async () => {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  border: 1px solid var(--mc-border-light, rgba(0, 0, 0, 0.06));
-  border-radius: 10px;
-  background: var(--mc-bg-elevated, rgba(255, 255, 255, 0.4));
+  border: 1px solid var(--mc-border-light);
+  border-radius: var(--mc-radius-lg);
+  background: var(--mc-bg-elevated);
 }
 .workflows-list {
-  /* Slightly recessed so the editor reads as primary surface. */
-  background: var(--mc-bg-sunken, rgba(0, 0, 0, 0.02));
+  background: var(--mc-bg-sunken);
 }
+.workflows-editor {
+  gap: 12px;
+  padding: 16px;
+}
+.panel-title {
+  color: var(--mc-text-primary);
+  font-size: var(--mc-text-sm);
+  font-weight: 600;
+}
+.panel-subtitle,
+.state-detail {
+  margin-top: 4px;
+  color: var(--mc-text-secondary);
+  font-size: var(--mc-text-xs);
+  line-height: 1.5;
+}
+.state-title {
+  color: var(--mc-text-primary);
+  font-size: var(--mc-text-sm);
+  font-weight: 600;
+}
+.list-state,
+.runs-state {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 160px;
+  padding: 16px;
+  color: var(--mc-text-secondary);
+  text-align: center;
+  font-size: var(--mc-text-sm);
+}
+.list-state--error,
+.runs-state--error {
+  color: var(--mc-danger);
+}
+.loading-mark {
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--mc-border);
+  border-top-color: var(--mc-primary);
+  border-radius: var(--mc-radius-full);
+  animation: workflows-spin 0.8s linear infinite;
+}
+@keyframes workflows-spin { to { transform: rotate(360deg); } }
 .runs-pane {
   flex: 1;
   display: flex;
@@ -917,21 +1059,25 @@ watch(workspaceId, async () => {
 .runs-header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  font-size: 13px;
-  font-weight: 600;
+  align-items: flex-start;
+  gap: 8px;
+  padding-bottom: 12px;
   margin-bottom: 8px;
-  opacity: 0.85;
+  border-bottom: 1px solid var(--mc-border);
 }
-.list-body,
-.runs-list {
+.list-refresh {
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: var(--mc-text-xs);
+}
+.list-body {
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 0 2px;
   overflow-y: auto;
   flex: 1;
 }
-.list-row,
+.list-body > li + li { margin-top: 4px; }
 .run-row {
   padding: 8px 10px;
   border-radius: 6px;
@@ -939,39 +1085,84 @@ watch(workspaceId, async () => {
   margin-bottom: 4px;
   transition: background 0.12s ease;
 }
+.list-row {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid transparent;
+  border-radius: var(--mc-radius-md);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
 .list-row:hover,
 .run-row:hover {
-  background: var(--mc-bg-muted, rgba(0, 0, 0, 0.05));
+  background: var(--mc-bg-muted);
 }
 .list-row.active {
-  background: var(--mc-primary-bg, rgba(64, 132, 255, 0.18));
+  border-color: var(--mc-primary);
+  background: var(--mc-primary-bg);
+  box-shadow: inset 3px 0 0 var(--mc-primary);
+}
+.selected-mark {
+  position: absolute;
+  top: 12px;
+  right: 8px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--mc-radius-full);
+  background: var(--mc-primary);
+}
+.list-row:focus-visible,
+.run-row:focus-visible,
+.tab-btn:focus-visible,
+.dock-tab:focus-visible,
+.resume-btn:focus-visible {
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 2px;
 }
 .list-row-name {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  font-weight: 500;
+  padding-right: 8px;
+  font-weight: 600;
+  font-size: var(--mc-text-sm);
 }
+.list-row-heading { overflow-wrap: anywhere; }
 .list-row-desc {
-  font-size: 12px;
-  opacity: 0.7;
-  margin-top: 2px;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--mc-text-secondary);
+  font-size: var(--mc-text-xs);
+  margin-top: 6px;
 }
 .badge {
-  font-size: 10px;
-  padding: 2px 6px;
-  border-radius: 999px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  background: var(--mc-bg-muted, rgba(0, 0, 0, 0.06));
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  font-size: var(--mc-text-xs);
+  padding: 1px 7px;
+  border: 1px solid var(--mc-border);
+  border-radius: var(--mc-radius-full);
+  background: var(--mc-bg-muted);
+  color: var(--mc-text-secondary);
 }
 .badge.published {
-  background: #2ecc71;
-  color: white;
+  border-color: var(--mc-primary);
+  background: var(--mc-primary-bg);
+  color: var(--mc-primary);
 }
 .badge.draft {
-  background: #ffb84d;
-  color: white;
+  border-color: var(--mc-warning);
+  background: var(--mc-warning-bg);
+  color: var(--mc-warning);
 }
 .list-empty,
 .runs-empty {
@@ -982,35 +1173,59 @@ watch(workspaceId, async () => {
 .editor-header {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 8px;
-  align-items: center;
+  align-items: stretch;
 }
-.editor-name {
-  flex: 0 0 200px;
-  font-weight: 600;
+.editor-identity {
+  display: grid;
+  grid-template-columns: minmax(160px, 0.8fr) minmax(200px, 1.2fr);
+  gap: 12px;
+  width: 100%;
 }
-.editor-desc {
-  flex: 1;
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.field-group label {
+  color: var(--mc-text-secondary);
+  font-size: var(--mc-text-xs);
+  font-weight: 500;
 }
 .editor-name,
 .editor-desc {
-  padding: 6px 8px;
-  border: 1px solid var(--mc-border, rgba(0, 0, 0, 0.1));
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--mc-control-height);
+  padding: 8px 12px;
+  border: 1px solid var(--mc-border);
+  border-radius: var(--mc-radius-sm);
+  background: var(--mc-card-bg);
+  color: var(--mc-text-primary);
+  font-family: var(--mc-font-body);
+  font-size: var(--mc-text-sm);
 }
-.editor-actions {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
+.editor-name { font-weight: 600; }
+.editor-name:focus,
+.editor-desc:focus,
+.template-picker select:focus {
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 2px;
+  border-color: var(--mc-primary);
 }
-/* Persistent published/draft state — sits at the row's left, actions to its right. */
-.editor-state {
-  align-self: center;
-  margin-right: auto;
+.action-toolbar {
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--mc-border-light);
+  border-bottom: 1px solid var(--mc-border-light);
+  margin: 0;
 }
+.action-toolbar .mc-btn {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: var(--mc-text-xs);
+}
+.toolbar-danger { margin-left: auto; }
 .editor-toolbar {
   display: flex;
   align-items: center;
@@ -1026,30 +1241,33 @@ watch(workspaceId, async () => {
   font-weight: 500;
 }
 .template-picker select {
-  padding: 4px 6px;
-  border: 1px solid var(--mc-border, rgba(0, 0, 0, 0.12));
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
-  font-size: 12px;
+  min-height: var(--mc-control-height);
+  max-width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--mc-border);
+  border-radius: var(--mc-radius-sm);
+  background: var(--mc-card-bg);
+  color: var(--mc-text-primary);
+  font-family: var(--mc-font-body);
+  font-size: var(--mc-text-xs);
 }
 .json-hint {
-  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-family: var(--mc-font-mono);
   font-size: 11px;
   opacity: 0.85;
   flex: 1;
 }
-.json-hint.ok { color: #1e8449; }
-.json-hint.err { color: #c0392b; }
+.json-hint.ok { color: var(--mc-success); }
+.json-hint.err { color: var(--mc-danger); }
 .editor-body {
   flex: 1;
-  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-family: var(--mc-font-mono);
   font-size: 12px;
   line-height: 1.5;
   padding: 12px;
-  border: 1px solid var(--mc-border, rgba(0, 0, 0, 0.1));
+  border: 1px solid var(--mc-border);
   border-radius: 6px;
-  background: var(--mc-bg-sunken, rgba(0, 0, 0, 0.02));
+  background: var(--mc-bg-sunken);
   color: inherit;
   resize: vertical;
   min-height: 320px;
@@ -1058,8 +1276,8 @@ watch(workspaceId, async () => {
   margin-top: 12px;
   padding: 10px;
   border-radius: 6px;
-  background: rgba(255, 80, 80, 0.08);
-  border: 1px solid rgba(255, 80, 80, 0.4);
+  background: var(--mc-danger-bg);
+  border: 1px solid var(--mc-danger-border);
 }
 .errors-title {
   font-weight: 600;
@@ -1076,7 +1294,7 @@ watch(workspaceId, async () => {
   margin-right: 6px;
 }
 .err-path {
-  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-family: var(--mc-font-mono);
   font-size: 11px;
   opacity: 0.85;
 }
@@ -1090,98 +1308,54 @@ watch(workspaceId, async () => {
   font-size: 13px;
 }
 .status-panel.ok {
-  background: rgba(46, 204, 113, 0.12);
-  border: 1px solid rgba(46, 204, 113, 0.4);
+  background: var(--mc-success-bg);
+  border: 1px solid var(--mc-success);
 }
 .status-panel.err {
-  background: rgba(255, 80, 80, 0.08);
-  border: 1px solid rgba(255, 80, 80, 0.4);
+  background: var(--mc-danger-bg);
+  border: 1px solid var(--mc-danger-border);
 }
 .runs-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   max-height: 340px;
+  overflow-y: auto;
+  flex: 1;
 }
 .run-row-line {
   display: flex;
   justify-content: space-between;
+  align-items: center;
+  gap: 8px;
   font-size: 12px;
 }
-.run-state,
-.step-state {
+.run-state {
   text-transform: uppercase;
   font-size: 10px;
   padding: 2px 6px;
   border-radius: 4px;
-  background: rgba(0, 0, 0, 0.08);
+  background: var(--mc-bg-muted);
 }
-.state-succeeded { background: rgba(46, 204, 113, 0.2); color: #1e8449; }
-.state-failed    { background: rgba(231, 76, 60, 0.18); color: #c0392b; }
-.state-paused    { background: rgba(255, 184, 77, 0.22); color: #b8730a; }
-.state-skipped   { background: rgba(149, 165, 166, 0.22); color: #444; }
-.state-running   { background: rgba(52, 152, 219, 0.18); color: #1a5276; }
+.run-open {
+  margin-left: auto;
+  font-size: 11px;
+  opacity: 0.6;
+}
+.state-succeeded { background: var(--mc-success-bg); color: var(--mc-success); }
+.state-failed    { background: var(--mc-danger-bg); color: var(--mc-danger); }
+.state-paused    { background: var(--mc-warning-bg); color: var(--mc-warning); }
+.state-skipped   { background: var(--mc-bg-muted); color: var(--mc-text-secondary); }
+.state-running   { background: var(--mc-primary-bg); color: var(--mc-primary); }
 .run-row-meta {
   font-size: 11px;
   opacity: 0.7;
   margin-top: 2px;
 }
 .run-err {
-  color: #c0392b;
+  color: var(--mc-danger);
 }
-.run-detail {
-  margin-top: 12px;
-  padding: 10px;
-  border-radius: 6px;
-  background: var(--mc-bg-sunken, rgba(0, 0, 0, 0.04));
-}
-.run-detail-title {
-  font-weight: 600;
-  margin-bottom: 6px;
-}
-.run-steps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  font-size: 12px;
-}
-.run-steps li {
-  padding: 4px 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  border-top: 1px dashed rgba(0, 0, 0, 0.06);
-}
-.step-name {
-  font-weight: 500;
-}
-.step-duration,
-.step-err {
-  margin-left: auto;
-  font-size: 11px;
-  opacity: 0.7;
-}
-.step-err {
-  color: #c0392b;
-}
-.btn-primary,
-.btn-ghost,
-.btn-danger {
-  padding: 6px 12px;
-  border-radius: 6px;
-  font-size: 13px;
-  cursor: pointer;
-  border: 1px solid var(--mc-border, rgba(0, 0, 0, 0.12));
-  background: transparent;
-  color: inherit;
-}
-.btn-primary {
-  background: var(--mc-primary, #4084ff);
-  border-color: var(--mc-primary, #4084ff);
-  color: white;
-}
-.btn-danger {
-  background: rgba(231, 76, 60, 0.12);
-  border-color: rgba(231, 76, 60, 0.6);
-  color: #c0392b;
-}
+
 button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -1190,28 +1364,29 @@ button:disabled {
   display: flex;
   gap: 4px;
   padding: 4px 0 8px;
-  border-bottom: 1px solid var(--mc-border, rgba(0, 0, 0, 0.06));
+  border-bottom: 1px solid var(--mc-border);
   margin-bottom: 8px;
 }
 .tab-btn {
-  padding: 6px 14px;
-  border: none;
+  min-height: var(--mc-control-height);
+  padding: 6px 12px;
+  border: 1px solid transparent;
   background: transparent;
-  color: inherit;
-  font-size: 13px;
+  color: var(--mc-text-secondary);
+  font-family: var(--mc-font-body);
+  font-size: var(--mc-text-sm);
   font-weight: 500;
   cursor: pointer;
-  border-radius: 6px;
-  opacity: 0.7;
+  border-radius: var(--mc-radius-sm);
 }
 .tab-btn:hover {
-  background: var(--mc-bg-muted, rgba(0, 0, 0, 0.04));
-  opacity: 1;
+  background: var(--mc-bg-muted);
+  color: var(--mc-text-primary);
 }
 .tab-btn.active {
-  opacity: 1;
-  background: var(--mc-primary-bg, rgba(64, 132, 255, 0.14));
-  color: var(--mc-primary, #4084ff);
+  border-color: var(--mc-primary);
+  background: var(--mc-primary-bg);
+  color: var(--mc-primary);
 }
 .canvas-pane {
   flex: 1;
@@ -1259,7 +1434,7 @@ button:disabled {
   width: min(360px, 30vw);
   max-height: none;
   z-index: 2001;
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 18px 40px var(--mc-shadow-medium);
   overflow-y: auto;
 }
 @media (max-width: 760px) {
@@ -1273,8 +1448,8 @@ button:disabled {
   }
 }
 .canvas-inspector {
-  background: var(--mc-bg-elevated, rgba(0, 0, 0, 0.02));
-  border: 1px solid var(--mc-border, rgba(0, 0, 0, 0.08));
+  background: var(--mc-bg-elevated);
+  border: 1px solid var(--mc-border);
   border-radius: 8px;
   padding: 10px;
   font-size: 12px;
@@ -1307,13 +1482,13 @@ button:disabled {
   word-break: break-word;
 }
 .inspector-grid code {
-  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-family: var(--mc-font-mono);
   font-size: 11px;
 }
 .inspector-raw {
-  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-family: var(--mc-font-mono);
   font-size: 10.5px;
-  background: var(--mc-bg-sunken, rgba(0, 0, 0, 0.04));
+  background: var(--mc-bg-sunken);
   border-radius: 6px;
   padding: 8px;
   white-space: pre-wrap;
@@ -1330,7 +1505,7 @@ button:disabled {
   min-height: 280px;
 }
 .paused-section {
-  border-bottom: 1px dashed var(--mc-border-light, rgba(0, 0, 0, 0.08));
+  border-bottom: 1px dashed var(--mc-border-light);
   padding-bottom: 10px;
   margin-bottom: 10px;
 }
@@ -1352,9 +1527,9 @@ button:disabled {
   gap: 8px;
 }
 .paused-row {
-  background: var(--mc-bg-sunken, rgba(0, 0, 0, 0.03));
-  border: 1px solid var(--mc-border-light, rgba(0, 0, 0, 0.08));
-  border-left: 3px solid var(--node-band, #ffb84d);
+  background: var(--mc-bg-sunken);
+  border: 1px solid var(--mc-border-light);
+  border-left: 3px solid var(--mc-warning);
   border-radius: 6px;
   padding: 8px 10px;
   display: flex;
@@ -1382,9 +1557,9 @@ button:disabled {
   margin-right: 4px;
 }
 .pause-token {
-  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-family: var(--mc-font-mono);
   font-size: 11px;
-  background: var(--mc-bg-elevated, rgba(0, 0, 0, 0.04));
+  background: var(--mc-bg-elevated);
   padding: 1px 5px;
   border-radius: 3px;
 }
@@ -1398,74 +1573,61 @@ button:disabled {
   flex: 1 0 calc(50% - 2px);
   padding: 5px 8px;
   border-radius: 4px;
-  border: 1px solid var(--mc-border, rgba(0, 0, 0, 0.12));
+  border: 1px solid var(--mc-border);
   background: transparent;
   color: inherit;
   font-size: 11.5px;
   cursor: pointer;
 }
 .resume-btn:hover:not(:disabled) {
-  background: var(--mc-bg-muted, rgba(0, 0, 0, 0.04));
+  background: var(--mc-bg-muted);
 }
 .resume-btn.approve {
-  background: rgba(46, 204, 113, 0.12);
-  border-color: rgba(46, 204, 113, 0.5);
-  color: #1e8449;
+  background: var(--mc-success-bg);
+  border-color: var(--mc-success);
+  color: var(--mc-success);
 }
 .resume-btn.approve:hover:not(:disabled) {
-  background: rgba(46, 204, 113, 0.22);
+  background: var(--mc-bg-hover);
 }
 .resume-btn.reject {
-  background: rgba(231, 76, 60, 0.1);
-  border-color: rgba(231, 76, 60, 0.5);
-  color: var(--mc-danger, #c0392b);
+  background: var(--mc-danger-bg);
+  border-color: var(--mc-danger-border);
+  color: var(--mc-danger);
 }
 .resume-btn.reject:hover:not(:disabled) {
-  background: rgba(231, 76, 60, 0.18);
+  background: var(--mc-bg-hover);
 }
 .resume-btn:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
 
-/* Responsive: collapse to a single column below 1100px so the editor
-   can breathe on tablets, and stack everything vertically below 720px
-   so the page is usable on a phone. The runs panel becomes a
-   collapsible details element on small screens. */
-@media (max-width: 1300px) {
-  .workflows-grid {
-    grid-template-columns: 1fr;
-  }
-  .canvas-pane {
-    grid-template-columns: 1fr;
-  }
-  .canvas-inspector {
-    max-height: 240px;
-  }
+/* Stack on tablet and let the shared page shell scroll rather than
+   clipping the editor. Fixed canvas descendants retain viewport positioning. */
+@media (max-width: 1100px) {
+  .workflows-page { flex: none; min-height: 0; overflow: visible; }
+  .workflows-grid { grid-template-columns: minmax(0, 1fr); flex: none; }
+  .workflows-list { max-height: 280px; }
+  .workflows-editor,
+  .workflows-empty { min-height: 480px; overflow: visible; }
+  .canvas-pane { flex-direction: column; min-height: 440px; }
+  .canvas-pane > .workflow-canvas { min-height: 360px; }
+  .canvas-pane > .step-panel { flex: none; width: 100%; max-height: 320px; overflow-y: auto; }
+  .canvas-inspector { max-height: 240px; }
 }
 @media (max-width: 720px) {
-  .mc-page-header {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
-  }
-  .editor-header {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .editor-name,
-  .editor-desc {
-    flex: none;
-    width: 100%;
-  }
-  .editor-actions {
-    justify-content: flex-end;
-  }
-  .editor-body {
-    min-height: 240px;
-  }
-  .canvas-pane {
-    min-height: 320px;
-  }
+  .workflows-editor { padding: 12px; }
+  .editor-identity { grid-template-columns: minmax(0, 1fr); }
+  .action-toolbar .mc-btn { flex: 1 1 auto; }
+  .action-toolbar .editor-state { flex: 0 0 auto; }
+  .toolbar-danger { margin-left: 0; }
+  .editor-tabs { overflow-x: auto; }
+  .tab-btn { flex: 1 0 auto; white-space: nowrap; }
+  .editor-toolbar { flex-wrap: wrap; }
+  .template-picker { width: 100%; }
+  .template-picker select { flex: 1; min-width: 0; }
+  .canvas-pane { min-height: 420px; }
+  .run-row-line { flex-wrap: wrap; }
 }
 </style>

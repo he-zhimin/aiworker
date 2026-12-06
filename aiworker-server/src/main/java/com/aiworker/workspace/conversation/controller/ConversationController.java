@@ -120,33 +120,27 @@ public class ConversationController {
             return R.ok(conversationService.listMessageViews(conversationId));
         }
 
-        // 分页模式
-        java.util.List<com.aiworker.workspace.conversation.model.MessageEntity> messages;
-        boolean hasMore;
-
-        if (beforeId != null) {
-            // 上拉加载：取 beforeId 之前的 limit+1 条，多取一条用于判断 hasMore
-            messages = conversationService.listMessagesBefore(conversationId, beforeId, limit + 1);
-            hasMore = messages.size() > limit;
-            if (hasMore) {
-                messages = messages.subList(messages.size() - limit, messages.size());
-            }
-        } else {
-            // 初始加载：最新 limit 条
-            long total = conversationService.countMessages(conversationId);
-            messages = conversationService.listRecentMessages(conversationId, limit);
-            hasMore = total > limit;
+        // 分页模式：两个方向都多取一条判断 hasMore，避免额外 COUNT 全表
+        java.util.List<com.aiworker.workspace.conversation.model.MessageEntity> messages =
+                beforeId != null
+                        ? conversationService.listMessagesBefore(conversationId, beforeId, limit + 1)
+                        : conversationService.listRecentMessages(conversationId, limit + 1);
+        boolean hasMore = messages.size() > limit;
+        if (hasMore) {
+            // 两个分支返回的列表都是正序（最旧在前），裁掉最旧的一条
+            messages = messages.subList(messages.size() - limit, messages.size());
         }
 
-        java.util.List<com.aiworker.workspace.conversation.vo.MessageVO> views = messages.stream()
-                .map(m -> com.aiworker.workspace.conversation.vo.MessageVO.from(
-                        m, conversationService.parseMessageParts(m), conversationService.renderMessageContent(m)))
-                .toList();
+        java.util.List<com.aiworker.workspace.conversation.vo.MessageVO> views =
+                conversationService.toMessageViews(messages);
 
-        return R.ok(java.util.Map.of(
-                "messages", views,
-                "hasMore", hasMore
-        ));
+        // nextCursor = 当前页最旧消息 id，前端作为下一次 beforeId 上拉
+        Long nextCursor = hasMore ? messages.get(0).getId() : null;
+        java.util.Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("messages", views);
+        body.put("hasMore", hasMore);
+        body.put("nextCursor", nextCursor);
+        return R.ok(body);
     }
 
     /**

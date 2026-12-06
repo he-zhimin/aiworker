@@ -1,18 +1,19 @@
 # 工作流（Workflow）
 
-::: tip 1.3.0 新增
-工作流编排自 v1.3.0 起提供。在 v1.2.0 及更早版本里没有这个能力。
+::: tip 当前状态
+工作流现在有**画布编辑器**和**运行工作台**：v2 图（边、节点类型、重试/返工）可以可视化编辑、编译、发布，并**立即运行**；每次运行都能在 `/runs/{runId}` 回放。
+
+想看从需求到合并的完整闭环（代码项目、交付 MR、质量门禁、成本、Runner），请读 **[AI-Coding 研发闭环](./loopforge)**。
 :::
 
-**工作流是什么**：把多个数字员工 + 系统操作（审批 / 渠道分发 / 写记忆）按线性 step 编排成一条业务流程。每一步可以被前一步的输出条件控制，可以并行扇出，可以等待人工审批，可以把结果写进员工的 MEMORY.md。
+**工作流是什么**：把多个数字员工 + 系统操作（审批 / 渠道分发 / 写记忆）编排成一条业务流程。每一步可以被前一步的输出条件控制，可以并行扇出，可以等待人工审批，可以把结果写进员工的 MEMORY.md。v2 图还支持显式边和更丰富的节点类型。
 
 **工作流不是什么**：
 - 不是 ReAct / Plan-and-Execute 的替代品——单 agent 的多轮推理仍然在那两条引擎里
-- 不是可视化拖拉框框生成 if/else 的低代码工具——v0 是 **JSON 优先**（v1 才上画布）
-- 不是 30+ 节点的 Dify-style 编排——aiworker 工作流刻意保持极简：**线性 step 数组 + 一个 mode 字段表达控制流**
+- 不是 30+ 节点的 Dify-style 编排——线性 step 数组仍是默认写法：**一个 mode 字段表达控制流**
 
-::: warning v1.3.0 范围
-v0 = internal alpha。**7 种 step mode + 6 种 trigger pattern**。`loop` / `invoke_skill` 留给后续版本。生产场景请先在标杆账号 / 内部 workspace 跑通再推广。
+::: warning 版本范围
+两种图格式都支持：**v1**（`schemaVersion: "1.0"`，线性 step 数组）和 **v2**（`schemaVersion: "2.0"`，steps + edges + nodeKind）。`loop` / `invoke_skill` 仍未提供；重试类需求用 v2 的 `maxAttempts` / `reworkPolicy`。
 :::
 
 ---
@@ -84,7 +85,20 @@ v0 = internal alpha。**7 种 step mode + 6 种 trigger pattern**。`loop` / `in
 
 ## 核心概念
 
-### Step 七种 mode（v1.3.0）
+### v2 图：边与节点类型
+
+`schemaVersion: "2.0"` 保留 step 结构，再加一层图能力：
+
+| 字段 | 含义 |
+|---|---|
+| `edges[]` | `{ from, to, type }`，type 为 `success` / `failure` / `conditional` |
+| `nodeKind` | `AGENT` / `TEAM` / `SCRIPT` / `APPROVAL` / `SOP` / `REMOTE` |
+| `maxAttempts` / `maxReworks` / `reworkPolicy` | 单节点的重试与返工上限 |
+| `artifactContract` | 节点必须产出的约定，运行时校验 |
+
+画布新增节点时可选 **顺序 / 扇出 / 汇聚 / 条件 / 等待审批 / 分发渠道 / 写入记忆**，并可在布局与 JSON 编辑之间切换。
+
+### Step 七种 mode（v1）
 
 | Mode | 行为 | 必填字段 | 关键语义 |
 |---|---|---|---|
@@ -96,7 +110,7 @@ v0 = internal alpha。**7 种 step mode + 6 种 trigger pattern**。`loop` / `in
 | `dispatch_channel` | 把 `{{input}}` 多渠道分发 | `channels[]` | 单渠道失败按 errorMode 处理 |
 | `write_memory` | 写员工记忆文件 | `employeeId`、`file`、`mergeStrategy` | 4 种策略：`append` / `replace_section` / `upsert_kv` / `overwrite` |
 
-> **不在 v1.3.0 里**：`loop`（迭代 N 次或对数组逐项处理）、`invoke_skill`（直接调用 skill 不经过员工）。等用户反馈再加。
+> **仍未提供**：`loop`（迭代 N 次或对数组逐项处理）、`invoke_skill`（直接调用 skill 不经过员工）。v2 图通过 `maxAttempts` / `reworkPolicy` 覆盖重试与返工。
 
 > **`await_approval` 的渠道通知（1.7.0 起真正生效）**：`approverChannels[]` 的每个元素是
 > - `"channelType"`（如 `"web"`）—— **不主动推送**，运营到管理端 resolve；
@@ -157,24 +171,22 @@ v0 = internal alpha。**7 种 step mode + 6 种 trigger pattern**。`loop` / `in
 
 ### 入口
 
-`Workflows`（侧栏）→ 列表 → 点 **+ 新建**。
+`设置 → 工作流`（路由 `/settings/workflows`）→ 列表 → 点 **+ 新建**。
 
 ::: tip
-新装的实例 Workflows 列表是空的。这是故意的——v0 不内置模板，由用户和标杆客户共建。
+新装的实例工作流列表是空的——没有内置业务模板，需要自己编排，或用自然语言草稿生成器出第一稿。
 :::
 
-### 编辑器（v1.3.0 = JSON only）
+### 编辑器：画布 + JSON
 
-- **Monaco 编辑器**：JSON schema 校验 + 自动补全 + Pebble 表达式静态检查
+- **画布**：新增节点（顺序 / 扇出 / 汇聚 / 条件 / 等待审批 / 分发渠道 / 写入记忆），可切换布局与 JSON 编辑
+- **JSON**：schema 校验 + 自动补全 + Pebble 表达式静态检查
 - **模板下拉**：从 `GET /api/v1/workflows/draft/templates` 拉的内置骨架
 - **预编译**：`POST /api/v1/workflows/{id}/compile` 拿 compile diagnostics，**不写 revision、不真跑**
 - **发布**：跑编译 → ACL 校验 → 写一个新的 `aiworker_workflow_revision` 行（整数版本号 +1）
+- **立即运行**：发布后有 revision 才能点，真实启动一次运行并打开工作台
 
-::: warning v1 才上画布
-`@vue-flow/core` 画布在 v1.3.0 里**已经有 UI 雏形**，但它把 step 数组渲染为节点链，**不是**可拖拉编辑——双击节点弹出对应字段表单，主编辑路径仍是 JSON。完整的可视化拖拉编辑推到 v1.4+。
-:::
-
-### 自然语言 → 工作流草稿（v1.3.0）
+### 自然语言 → 工作流草稿
 
 `POST /api/v1/workflows/draft/generate` 接受一段自然语言描述（"我要一条客户工单分流流程，飞书入口，按客户层级路由 enterprise / pro / standard 分别走不同处理人"），让一个内置 agent 生成对应 graph_json，并**立即编译返回**——附带 compile diagnostics。
 
@@ -197,17 +209,20 @@ v0 = internal alpha。**7 种 step mode + 6 种 trigger pattern**。`loop` / `in
 生成器**不会**直接发布——它只生成草稿（`saveDraft`），仍要走人工审阅 → 编译 → 发布。生成的 JSON 会带编译错误也不奇怪，作者修完再发布。
 :::
 
-### 运行历史
+### 运行工作台
 
-每条 run 都持久化为 `aiworker_workflow_run` + `aiworker_workflow_run_step`。详情页：
-- 每个 step 的 input / output（payload URI 引用）
-- 每步耗时 + token 消耗
-- 跨 step 失败链路高亮
-- await_approval 暂停时显示等谁审批 + 等了多久
+每条 run 都持久化为 `aiworker_workflow_run` + `aiworker_workflow_run_step`，并可在 `/runs/{runId}` 回放：
+
+- **快照图** —— 运行时的图结构
+- **时间线 / 事件流** —— 每步开始、结束、耗时、token 消耗
+- **检查点** —— 可恢复的运行状态
+- **工作区文件** —— 本次运行产出的文件
+- **代码变更** —— SCM diff，带仓库上下文
+- **沙箱终端**（管理员）—— 进入执行沙箱排查
 
 ### 触发方式
 
-工作流的实际启动只能通过 [触发器（Triggers）](./triggers.md) 或 `await_approval` 恢复——v0 没有"立即手动跑一次"的 endpoint。详见上方 API 参考。
+一条 run 有三种启动方式：**立即运行**（手动，`POST /{id}/runs`）、[触发器](./triggers.md)、`await_approval` 恢复。
 
 ::: tip 1.4.0：触发器现在在调度中心里
 v1.4.0 起，**定时任务**和**触发器**合并为单个**调度中心**页面（`设置 → 调度中心`，路由 `/settings/scheduler`），分**计划任务 / 事件触发器 / 运行历史**三个 tab。要给工作流挂触发器，去调度中心的**事件触发器** tab 新建一条 `target_type=workflow` 的规则。详见 [触发器](./triggers.md)。
@@ -230,14 +245,15 @@ v1.4.0 起，**定时任务**和**触发器**合并为单个**调度中心**页�
 | `PUT` | `/api/v1/workflows/{id}/draft` | 保存内联草稿 graph_json（不编译） |
 | `DELETE` | `/api/v1/workflows/{id}` | 软删工作流 |
 
-### 编译 / 发布
+### 编译 / 发布 / 运行
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | `POST` | `/api/v1/workflows/{id}/compile` | 编译当前草稿，返回 compile diagnostics，**不写 revision** |
 | `POST` | `/api/v1/workflows/{id}/publish` | 编译 + 写新 revision；自动指向 `latest_revision_id` |
+| `POST` | `/api/v1/workflows/{id}/runs?userId=` | **立即运行**——执行已发布版本；`triggeredBy` 记为 `manual:<userId>` |
 
-### 草稿生成器（v1.3.0 内置）
+### 草稿生成器（内置）
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
@@ -254,13 +270,12 @@ v1.4.0 起，**定时任务**和**触发器**合并为单个**调度中心**页�
 | `GET` | `/api/v1/workflows/runs/{runId}` | 单个 run 详情 + 全部 step 行（input / output / duration） |
 | `POST` | `/api/v1/workflows/runs/{runId}/resume` | 从 `await_approval` 暂停恢复（系统在审批通过时自动调用，不需要前端手动调） |
 
-::: warning v0 没有"启动 run"的独立 endpoint
-工作流 run 的实际启动路径只有两条：
+::: tip 启动 run 的三条路径
+1. **立即运行**——工作流必须**已启用且已发布**；`POST /api/v1/workflows/{id}/runs?userId=<id>` 带 `{"inputs":{...}}`，`triggeredBy` 记为 `manual:<userId>`
+2. **通过 trigger**——在 [触发器](./triggers.md) 配一条 `target_type=workflow` 规则
+3. **通过 `await_approval` 恢复**——`/runs/{runId}/resume` 把 paused run 推下去
 
-1. **通过 trigger**——在 [Triggers](./triggers.md) 配一条 trigger 指向这个 workflow（`target_type=workflow`），事件到了引擎自动启动 run
-2. **通过 `await_approval` resume**——`/runs/{runId}/resume` 把 paused run 推下去
-
-v0 **没有** `POST /api/v1/workflows/{id}/runs` 这种"立即手动跑一次"的 API。要做"试运行"，用 `/draft/preview-compile` 拿编译结果（**只编译、不入库、不真跑**），或者临时挂一条 webhook trigger 触发。手动启动 run 在 RFC 里已规划，会在后续版本加。
+只想验证图能不能编译、不想真跑，用 `/draft/preview-compile`（只编译、不入库、不真跑）。
 :::
 
 ---
@@ -326,19 +341,19 @@ UI 渲染时按需 lazy-load。
 
 ---
 
-## 已知限制（v1.3.0）
+## 已知限制
 
-- **没有可视化拖拉编辑**——画布是只读的链式渲染，主编辑路径是 JSON
-- **没有 loop step**——做不了"对数组逐项处理"或"重试 N 次"。变通：用 `fan_out` 数个固定分支，或上层调度多 run
+- **没有 loop step**——做不了"对数组逐项处理"。变通：用 `fan_out` 数个固定分支，或用 v2 的 `maxAttempts` / `reworkPolicy` 做重试
 - **没有 invoke_skill step**——skill 必须挂在 agent 上由 agent 调用
 - **没有跨 workspace 共享**——同一份工作流模板要复用到多个 workspace 需要复制
 - **没有实时协作编辑**——同时间多人编辑同一草稿，**后写覆盖**
-- **没有 step 级 retry policy**——`errorMode.retry` 是 step-wide 的；细粒度 retry 推到后续
+- **重试以节点为单位**——更细粒度的分支级重试尚未在界面暴露
 
 ---
 
 ## 相关链接
 
+- [AI-Coding 研发闭环](./loopforge.md) —— 需求 → 发布 → 运行 → 交付 → 合并
 - [触发器（Triggers）](./triggers.md) —— 工作流的事件入口
 - [审批与安全](./security.md) —— `await_approval` 走的就是这条审批通道
 - [数字员工](./agents.md) —— Step 里 `agentName` 引用的就是它们

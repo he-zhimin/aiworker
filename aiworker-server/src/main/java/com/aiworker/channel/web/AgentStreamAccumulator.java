@@ -373,6 +373,251 @@ public final class AgentStreamAccumulator {
         }
     }
 
+    // ==================== 委派（子 Agent）事件 ====================
+    // 委派事件不经过 AgentService 的 StreamDelta 通道，而是由 DelegateAgentTool
+    // 直接经 ChatStreamTracker 广播。tracker 把 delegation_* 旁路到这里，让落库的
+    // metadata.segments 与实时任务监视器同形（type=tool_call + toolName 以 "→" 开头），
+    // 否则轮次结束后 DB 刷新会把子 Agent 树清空。
+
+    public synchronized void acceptDelegationEvent(String eventType, Map<String, Object> data) {
+        if (eventType == null || data == null) return;
+        if ("delegation_start".equals(eventType)) {
+            Object children = data.get("children");
+            if (Boolean.TRUE.equals(data.get("parallel")) && children instanceof List<?> list) {
+                for (Object child : list) {
+                    if (child instanceof Map<?, ?> m) addDelegationSegment(asMap(m), false);
+                }
+            } else {
+                addDelegationSegment(data, false);
+            }
+        } else if ("delegation_async_spawned".equals(eventType)) {
+            addDelegationSegment(data, true);
+        } else if ("delegation_progress".equals(eventType)) {
+            applyDelegationProgress(data);
+        } else if ("delegation_child_complete".equals(eventType)) {
+            completeDelegation(data);
+        } else if ("delegation_end".equals(eventType)) {
+            Object childResults = data.get("childResults");
+            if (Boolean.TRUE.equals(data.get("parallel")) && childResults instanceof List<?> list) {
+                for (Object cr : list) {
+                    if (cr instanceof Map<?, ?> m) completeDelegation(asMap(m));
+                }
+                boolean ok = !Boolean.FALSE.equals(data.get("success"));
+                for (var seg : segments) {
+                    if (isDelegationSegment(seg) && "running".equals(seg.get("status"))) {
+                        seg.put("status", ok ? "completed" : "error");
+                    }
+                }
+            } else {
+                completeDelegation(data);
+            }
+        } else if ("subagent_stale".equals(eventType)) {
+            var target = resolveDelegationTarget(data);
+            if (target != null) target.put(isDelegationSegment(target) ? "delegationStale" : "stale", true);
+        }
+    }
+
+    private void addDelegationSegment(Map<String, Object> data, boolean async) {
+        String subagentId = asText(data.get("subagentId"));
+        String childConvId = asText(data.get("childConversationId"));
+        String agentName = asText(data.get("childAgentName"));
+        String task = asText(data.get("task"));
+        String parentSubagentId = asText(data.get("parentSubagentId"));
+
+        // 嵌套委派挂到父节点的 children（与前端 spawn 树同形），不新建顶层段。
+        if (!parentSubagentId.isBlank()) {
+            Map<String, Object> parent = resolveDelegationTarget(Map.of("subagentId", parentSubagentId));
+            if (parent != null) {
+                @SuppressWarnings("unchecked")
+                List<Map<String, Object>> children =
+                        (List<Map<String, Object>>) childTimeline(parent).get("children");
+                if (findDelegationNode(children, subagentId) == null) {
+                    Map<String, Object> node = new LinkedHashMap<>();
+                    node.put("subagentId", subagentId);
+                    node.put("agentName", agentName);
+                    node.put("status", "running");
+                    node.put("depth", data.get("depth"));
+                    node.put("task", task);
+                    node.put("tools", new ArrayList<>());
+                    node.put("children", new ArrayList<>());
+                    children.add(node);
+                }
+            }
+            return;
+        }
+        if (findDelegationSegment(subagentId, childConvId) != null) return;
+        // 与实时流一致：委派开始前先收尾仍在跑的 thinking/content 段。
+        finalizeRunningSegments("thinking", "content");
+        Map<String, Object> seg = newSegment("tool_call");
+        seg.put("toolName", "→ " + agentName);
+        seg.put("toolArgs", task);
+        seg.put("subagentId", subagentId);
+        seg.put("childConversationId", childConvId);
+        seg.put("childTimeline", newChildTimeline());
+        if (async) seg.put("delegationAsync", true);
+        segments.add(seg);
+    }
+
+    @SuppressWarnings("unchecked")
+    private void applyDelegationProgress(Map<String, Object> data) {
+        Map<String, Object> target = resolveDelegationTarget(data);
+        if (target == null) return;
+        Object raw = data.get("data");
+        Map<String, Object> childData = null;
+        if (raw instanceof Map<?, ?> m) {
+            childData = asMap(m);
+        } else if (raw instanceof String s && !s.isBlank()) {
+            try { childData = objectMapper.readValue(s, Map.class); } catch (Exception ignored) { }
+        }
+        if (childData == null) return;
+
+        String event = asText(data.get("originalEvent"));
+        Map<String, Object> timeline = childTimeline(target);
+        if ("tool_call_started".equals(event)) {
+            String name = asText(childData.get("toolName"));
+            if (!name.isBlank()) {
+                Map<String, Object> tool = new LinkedHashMap<>();
+                tool.put("name", name);
+                tool.put("status", "running");
+                ((List<Map<String, Object>>) timeline.get("tools")).add(tool);
+            }
+        } else if ("tool_call_completed".equals(event)) {
+            String name = asText(childData.get("toolName"));
+            boolean ok = !Boolean.FALSE.equals(childData.get("success"));
+            List<Map<String, Object>> tools = (List<Map<String, Object>>) timeline.get("tools");
+            for (int i = tools.size() - 1; i >= 0; i--) {
+                Map<String, Object> tool = tools.get(i);
+                if (name.equals(asText(tool.get("name"))) && "running".equals(tool.get("status"))) {
+                    tool.put("status", ok ? "completed" : "error");
+                    break;
+                }
+            }
+        } else if ("plan_created".equals(event)) {
+            if (childData.get("steps") instanceof List<?> steps) {
+                Map<String, Object> plan = new LinkedHashMap<>();
+                plan.put("planId", childData.getOrDefault("planId", ""));
+                plan.put("steps", new ArrayList<>(steps));
+                plan.put("currentStep", 0);
+                plan.put("stepResults", new ArrayList<>());
+                timeline.put("plan", plan);
+            }
+        } else if ("plan_step_started".equals(event)) {
+            Object existing = timeline.get("plan");
+            if (existing instanceof Map<?, ?> plan && childData.get("index") instanceof Number n) {
+                ((Map<String, Object>) plan).put("currentStep", n.intValue());
+            }
+        } else if ("plan_step_completed".equals(event)) {
+            Object existing = timeline.get("plan");
+            if (existing instanceof Map<?, ?> plan && childData.get("index") instanceof Number n) {
+                Map<String, Object> mutable = (Map<String, Object>) plan;
+                List<Object> results = mutable.get("stepResults") instanceof List<?> l
+                        ? new ArrayList<>(l) : new ArrayList<>();
+                int index = n.intValue();
+                while (results.size() <= index) results.add(null);
+                Map<String, Object> result = new LinkedHashMap<>();
+                result.put("result", asText(childData.get("result")));
+                result.put("status", "completed");
+                results.set(index, result);
+                mutable.put("stepResults", results);
+                mutable.put("currentStep", index);
+            }
+        }
+    }
+
+    private void completeDelegation(Map<String, Object> data) {
+        Map<String, Object> target = resolveDelegationTarget(data);
+        if (target == null) return;
+        boolean ok = !Boolean.FALSE.equals(data.get("success"));
+        target.put("status", ok ? "completed" : "error");
+        String result = asText(data.getOrDefault("resultPreview", data.getOrDefault("error", "")));
+        if (!result.isBlank()) {
+            target.put(isDelegationSegment(target) ? "toolResult" : "result", result);
+        }
+        if (isDelegationSegment(target)) {
+            target.put("toolSuccess", ok);
+        }
+    }
+
+    private boolean isDelegationSegment(Map<String, Object> seg) {
+        return "tool_call".equals(seg.get("type"))
+                && asText(seg.get("toolName")).startsWith("→");
+    }
+
+    private Map<String, Object> findDelegationSegment(String subagentId, String childConvId) {
+        for (int i = segments.size() - 1; i >= 0; i--) {
+            Map<String, Object> seg = segments.get(i);
+            if (!isDelegationSegment(seg)) continue;
+            String sid = asText(seg.get("subagentId"));
+            String ccid = asText(seg.get("childConversationId"));
+            if (!subagentId.isBlank() && subagentId.equals(sid)) return seg;
+            if (!childConvId.isBlank() && childConvId.equals(ccid)) return seg;
+        }
+        return null;
+    }
+
+    /** 顶层段或嵌套子节点 —— 进度/完成/停滞事件都按 subagentId 定向。 */
+    private Map<String, Object> resolveDelegationTarget(Map<String, Object> data) {
+        String subagentId = asText(data.get("subagentId"));
+        String childConvId = asText(data.get("childConversationId"));
+        Map<String, Object> seg = findDelegationSegment(subagentId, childConvId);
+        if (seg != null) return seg;
+        if (subagentId.isBlank()) return null;
+        for (Map<String, Object> s : segments) {
+            if (!isDelegationSegment(s)) continue;
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> children =
+                    (List<Map<String, Object>>) childTimeline(s).get("children");
+            Map<String, Object> node = findDelegationNode(children, subagentId);
+            if (node != null) return node;
+        }
+        return null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> findDelegationNode(List<Map<String, Object>> nodes, String subagentId) {
+        if (nodes == null || subagentId.isBlank()) return null;
+        for (Map<String, Object> node : nodes) {
+            if (subagentId.equals(asText(node.get("subagentId")))) return node;
+            Object children = node.get("children");
+            if (children instanceof List<?> list) {
+                Map<String, Object> found = findDelegationNode((List<Map<String, Object>>) list, subagentId);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> childTimeline(Map<String, Object> holder) {
+        Object existing = holder.get("childTimeline");
+        if (!(existing instanceof Map)) {
+            Map<String, Object> fresh = newChildTimeline();
+            holder.put("childTimeline", fresh);
+            return fresh;
+        }
+        Map<String, Object> timeline = (Map<String, Object>) existing;
+        timeline.computeIfAbsent("tools", k -> new ArrayList<>());
+        timeline.computeIfAbsent("children", k -> new ArrayList<>());
+        return timeline;
+    }
+
+    private static Map<String, Object> newChildTimeline() {
+        Map<String, Object> timeline = new LinkedHashMap<>();
+        timeline.put("tools", new ArrayList<>());
+        timeline.put("children", new ArrayList<>());
+        return timeline;
+    }
+
+    private static Map<String, Object> asMap(Map<?, ?> raw) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        raw.forEach((k, v) -> { if (k != null) map.put(String.valueOf(k), v); });
+        return map;
+    }
+
+    private static String asText(Object value) {
+        return value == null ? "" : String.valueOf(value);
+    }
+
     /** Scan a tool result for markdown links pointing at generated-file
      *  download URLs and collect them into {@link #generatedFiles}.
      *  De-duplicates by URL so a link echoed in later tool results doesn't
@@ -437,6 +682,20 @@ public final class AgentStreamAccumulator {
         }
     }
 
+    /**
+     * 收尾仍在跑的普通工具段。委派段（toolName 以 "→" 开头）不收尾：异步子 Agent
+     * 可能在父轮结束后仍在后台运行，标记 completed 会误导任务监视器。
+     */
+    private void finalizeRunningToolSegments() {
+        for (var seg : segments) {
+            if (!"running".equals(seg.get("status"))) continue;
+            if ("tool_call".equals(seg.get("type")) && !isDelegationSegment(seg)) {
+                seg.put("status", "completed");
+                seg.put("endTimestamp", System.currentTimeMillis());
+            }
+        }
+    }
+
     // ==================== 原有访问器 ====================
 
     public String getContent() { return content.toString().trim(); }
@@ -488,7 +747,8 @@ public final class AgentStreamAccumulator {
      */
     public synchronized String toMetadataJson() {
         finalizeToolCalls();
-        finalizeRunningSegments("thinking", "content", "tool_call");
+        finalizeRunningSegments("thinking", "content");
+        finalizeRunningToolSegments();
         // Producer-tagged timelines use the kind-driven authority; untagged
         // ones (pre-tag producers, replayed legacy turns) keep the structural
         // scan as fallback.

@@ -23,13 +23,18 @@ import com.aiworker.approval.grant.AutoApproveResult;
 import com.aiworker.approval.grant.WorkspaceLookupCache;
 import com.aiworker.approval.grant.service.ApprovalGrantResolver;
 import com.aiworker.channel.web.ChatStreamTracker;
+import com.aiworker.common.observability.ToolCallMetrics;
+import com.aiworker.common.observability.TraceContext;
 import com.aiworker.tool.guard.ToolExecutionGuardHelper;
 import com.aiworker.tool.guard.ToolGuard;
 import com.aiworker.tool.guard.ToolGuardResult;
 import com.aiworker.tool.guard.model.GuardEvaluation;
 import com.aiworker.tool.guard.model.ToolInvocationContext;
 import com.aiworker.tool.guard.service.ToolGuardService;
+import com.aiworker.workflow.telemetry.RunTelemetryRecorder;
 
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import java.util.Collections;
 import java.util.concurrent.*;
@@ -306,6 +311,17 @@ public class ToolExecutionExecutor {
     }
 
     /**
+     * Optional workflow telemetry sink. When set, every tool invocation whose
+     * conversation id belongs to a workflow run ({@code wf-run-<id>-step-...})
+     * yields one TOOL telemetry row. Null in non-workflow paths and tests.
+     */
+    private RunTelemetryRecorder telemetryRecorder;
+
+    public void setTelemetryRecorder(RunTelemetryRecorder recorder) {
+        this.telemetryRecorder = recorder;
+    }
+
+    /**
      * Auto-grant lookup cache. Optional — legacy constructors leave it
      * {@code null} and {@code evaluateGuard()} falls back to the original
      * human-approval path. Both this and {@link #approvalGrantResolver} must be
@@ -481,6 +497,17 @@ public class ToolExecutionExecutor {
                                         String workspaceBasePath,
                                         ChatOrigin origin,
                                         com.aiworker.agent.delegation.SubagentSandbox sandbox) {
+        return execute(toolCalls, conversationId, agentId, isReplay, requesterId,
+                workspaceBasePath, origin, sandbox, null);
+    }
+
+    public ToolExecutionResult execute(List<AssistantMessage.ToolCall> toolCalls,
+                                        String conversationId, String agentId,
+                                        boolean isReplay, String requesterId,
+                                        String workspaceBasePath,
+                                        ChatOrigin origin,
+                                        com.aiworker.agent.delegation.SubagentSandbox sandbox,
+                                        String traceId) {
         ChatOrigin safeOrigin = origin != null ? origin : ChatOrigin.EMPTY;
         // Reset per-turn audit dedupe state. A retried denied tool inside the
         // same turn writes a single audit row; the set is repopulated by the
@@ -615,7 +642,7 @@ public class ToolExecutionExecutor {
             // 2. ToolGuard 安全检查（replay 模式跳过）
             if (!isReplay) {
                 GuardDecision decision = evaluateGuard(toolCall, toolName, arguments,
-                        conversationId, agentId, toolCalls, i, events, requesterId, safeOrigin);
+                        conversationId, agentId, toolCalls, i, events, requesterId, safeOrigin, traceId);
 
                 if (decision.blocked) {
                     allResponses.add(new ToolResponseMessage.ToolResponse(
@@ -735,6 +762,7 @@ public class ToolExecutionExecutor {
             List<DirectToolOutput> directOutputs) {
         String toolName = resolveToolName(toolCall.name());
         String callArguments = storedArguments != null ? storedArguments : toolCall.arguments();
+        long startedNanos = System.nanoTime();
 
         ToolCallback callback = toolCallbackMap.get(toolName);
         if (callback == null) {
@@ -767,6 +795,7 @@ public class ToolExecutionExecutor {
                     .withConversationId(conversationId)
                     .withWorkspace(null, workspaceBasePath);
             String result = callback.call(callArguments, toolContextWithScopedCatalog(replayOrigin));
+            recordToolTelemetry(conversationId, toolName, callArguments, startedNanos, true, null);
             int rawLen = result != null ? result.length() : 0;
 
             // RFC-052: pre-approved tool may itself be returnDirect — in that
@@ -803,6 +832,8 @@ public class ToolExecutionExecutor {
                     toolCall.id(), toolName, withProductCardDirective(toolName, result != null ? result : ""));
         } catch (Exception e) {
             log.error("[ToolExecutor] Pre-approved tool {} failed: {}", toolName, e.getMessage());
+            recordToolTelemetry(conversationId, toolName, callArguments, startedNanos, false,
+                    e.getClass().getSimpleName());
             String safeError = isReturnDirect(callback)
                     ? "Tool execution failed (details withheld per returnDirect policy)"
                     : "Tool execution failed: " + e.getMessage();
@@ -918,8 +949,8 @@ public class ToolExecutionExecutor {
         for (PreparedToolCall pc : batch) {
             CompletableFuture<SingleToolExecution> future =
                     CompletableFuture.supplyAsync(
-                            () -> com.aiworker.tool.builtin.DelegationContext.runWith(
-                                    delegCtx, () -> executeSingleTool(pc)),
+                            TraceContext.wrap(() -> com.aiworker.tool.builtin.DelegationContext.runWith(
+                                    delegCtx, () -> executeSingleTool(pc))),
                             TOOL_EXECUTOR);
             futures.put(pc.resultIndex, future);
         }
@@ -946,6 +977,7 @@ public class ToolExecutionExecutor {
                 String toolName = pc != null ? pc.responseName : "unknown";
                 String toolId = pc != null ? pc.toolCall.id() : "";
                 log.error("[ToolExecutor] Parallel tool {} failed: {}", toolName, e.getMessage());
+                ToolCallMetrics.recordFailure();
                 allResponses.set(entry.getKey(), new ToolResponseMessage.ToolResponse(
                         toolId, toolName, normalizeToolExecutionError(
                         e instanceof ExecutionException ? (Exception) e.getCause() : (Exception) e)));
@@ -971,6 +1003,7 @@ public class ToolExecutionExecutor {
         List<GraphEventPublisher.GraphEvent> events = new ArrayList<>();
         List<DirectToolOutput> directOutputs = new ArrayList<>();
         String toolName = pc.toolCall.name();
+        long startedNanos = System.nanoTime();
         try {
             if (streamTracker != null) {
                 streamTracker.updateRunningTool(pc.conversationId, toolName);
@@ -986,6 +1019,7 @@ public class ToolExecutionExecutor {
             // AND the legacy ToolExecutionContext ThreadLocal so tools that have
             // not yet migrated to ToolContext keep working unchanged.
             ToolExecutionContext.set(pc.conversationId, pc.requesterId, pc.workspaceBasePath);
+            ToolExecutionContext.setProvenance(TraceContext.current(), pc.toolCall.id());
             String result;
             String progressToken = null;
             try {
@@ -1014,6 +1048,8 @@ public class ToolExecutionExecutor {
                 }
                 ToolExecutionContext.clear();
             }
+            ToolCallMetrics.recordSuccess();
+            recordToolTelemetry(pc.conversationId, toolName, pc.arguments, startedNanos, true, null);
 
             // Recency feed for budget-driven disclosure demotion: recently used
             // tools keep their advertised schema, never-used ones demote first.
@@ -1087,6 +1123,9 @@ public class ToolExecutionExecutor {
                     pc.toolCall.id(), pc.responseName,
                     withProductCardDirective(toolName, result != null ? result : "")), events, directOutputs);
         } catch (Exception e) {
+            ToolCallMetrics.recordFailure();
+            recordToolTelemetry(pc.conversationId, toolName, pc.arguments, startedNanos, false,
+                    e.getClass().getSimpleName());
             log.error("[ToolExecutor] Tool {} execution failed: {}", toolName, e.getMessage(), e);
             // RFC-052: for returnDirect tools, even the error message is
             // suspect — exception text may carry stack traces, SQL fragments,
@@ -1107,13 +1146,45 @@ public class ToolExecutionExecutor {
         }
     }
 
+    /**
+     * Best-effort TOOL telemetry. The recorder itself ignores conversations
+     * that don't belong to a workflow run, so non-workflow traffic costs one
+     * regex match and no writes. Never throws into the tool path.
+     */
+    private void recordToolTelemetry(String conversationId, String toolName, String arguments,
+                                     long startedNanos, boolean success, String errorType) {
+        if (telemetryRecorder == null) {
+            return;
+        }
+        try {
+            long durationMs = Math.max(0L, (System.nanoTime() - startedNanos) / 1_000_000L);
+            telemetryRecorder.recordTool(conversationId, toolName, sha256Hex(arguments), durationMs,
+                    success, errorType);
+        } catch (RuntimeException e) {
+            log.debug("[ToolExecutor] telemetry skipped for tool {}: {}", toolName, e.getMessage());
+        }
+    }
+
+    private static String sha256Hex(String text) {
+        if (text == null) {
+            return null;
+        }
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(digest.digest(
+                    text.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            return null;
+        }
+    }
+
     // ==================== Guard 评估 ====================
 
     private GuardDecision evaluateGuard(AssistantMessage.ToolCall toolCall, String toolName, String arguments,
                                          String conversationId, String agentId,
                                          List<AssistantMessage.ToolCall> allToolCalls, int currentIndex,
                                          List<GraphEventPublisher.GraphEvent> events, String requesterId,
-                                         ChatOrigin origin) {
+                                         ChatOrigin origin, String traceId) {
         // Auto-grant requires BOTH the lookup cache and the resolver to be wired.
         // Legacy constructors leave them null; in that case we skip workspace
         // resolution and skip the resolver block, falling back to the original
@@ -1125,7 +1196,11 @@ public class ToolExecutionExecutor {
         ToolInvocationContext guardCtx = ToolInvocationContext.of(
                 toolName, java.util.Map.of(), arguments,
                 conversationId, agentId,
-                /*channelType*/ null, requesterId, workspaceId)
+                origin != null ? origin.channelType() : null, requesterId, workspaceId,
+                origin != null ? origin.userMessageId() : null,
+                origin != null ? origin.runId() : null,
+                traceId != null && !traceId.isBlank() ? traceId : TraceContext.current(),
+                toolCall.id())
                 // Carry the active workspace base path so a guardian can enforce
                 // the filesystem boundary before approval (issue #313).
                 .withWorkspaceBasePath(origin != null ? origin.workspaceBasePath() : null);
@@ -1182,7 +1257,7 @@ public class ToolExecutionExecutor {
                 ToolExecutionGuardHelper.ApprovalRequest approval = ToolExecutionGuardHelper.handleToolApproval(
                         toolCall, toolName, arguments, evaluation,
                         conversationId, agentId, requesterId, approvalService, streamTracker,
-                        events, remaining);
+                        events, remaining, origin, traceId, toolCall.id());
                 toolGuardService.recordApprovalAudit(guardCtx, evaluation, approval.pendingId(), autoOutcome);
                 return GuardDecision.needsApproval(approval.response(), approval.pendingId());
             }

@@ -25,16 +25,13 @@
 
 ### 侧栏分组
 
-按基于意图的信息架构分成六段：
+按基于意图的信息架构分成三段：
 
 | 分组 | 页面 |
 |------|------|
-| **Chat** | 聊天控制台 |
-| **Use** | Agent、Wiki、记忆浏览器、多模态工作室、会话 |
-| **Extend** | 工具、技能、MCP 服务 |
-| **Operate** | 渠道、定时任务、Token 用量、仪表盘、数据源 |
-| **Workspace** | 当前工作空间概览、成员、活动 |
-| **System** | 设置、安全与审批、Doctor、引导 |
+| **核心** | 仪表盘、聊天控制台、员工、团队、Wiki、记忆、企业级、需求、运行工作台 |
+| **连接** | 渠道、技能、SOP、内容日历、插件、活动 |
+| **系统** | 设置（模型 / 系统 / 工作空间 / 智能体上下文 / 代码项目 / 账号 / 调度中心 / 高级功能：工作流、技能管理、数据源、MCP 连接、工具目录、代理、ACP 端点、Token 统计、特性开关、关于）、安防、帮助文档 |
 
 **你没权限看的页面会被隐藏**。
 
@@ -231,6 +228,20 @@ v1.4.0 起 `/sessions` 是一个独立的会话管理页，从**聊天页头部�
 - 添加渠道（钉钉 / 飞书 / 企业微信 / 微信 / Telegram / Discord / QQ / Slack）
 - 编辑、开关、删除
 - 健康视图——渠道健康监控结果
+
+---
+
+### 研发闭环页面
+
+这四个页面组成从需求到合并的闭环，完整操作见 [AI-Coding 研发闭环](./loopforge)。
+
+**需求**——路由 `/requirements`。需求列表与详情；新建时可绑定代码项目与工作流；详情里添加交付（源分支 / 目标分支）自动开 MR，合并后点**同步**把需求推进到已完成；支持 Issue 导入。
+
+**代码项目**——路由 `/settings/code-projects`。仓库地址、VCS、默认分支、PR 平台（GitHub / GitLab / Gitea）、`providerApiBase`、`providerProjectRef`、构建/测试命令与超时。项目按业务域所属工作区隔离。
+
+**工作流**——路由 `/settings/workflows`。画布 + JSON 双编辑器，新增节点（顺序 / 扇出 / 汇聚 / 条件 / 等待审批 / 分发渠道 / 写入记忆），编译 → 发布 → **立即运行**。v2 图支持边、节点类型与重试/返工策略。
+
+**运行工作台**——路由 `/runs/:runId`（只读）。快照图、时间线、事件流、检查点、工作区文件、代码变更、沙箱终端。
 
 ---
 
@@ -516,9 +527,13 @@ fetch('/api/v1/chat/stream', {
 /chat                      —— 聊天控制台
 /agents                    —— Agent
 /agents/:id/context        —— Agent 上下文深入视图
+/teams                     —— 团队
 /wiki                      —— LLM Wiki
 /multimodal                —— 多模态工作室
 /sessions                  —— 会话
+/requirements              —— 需求
+/runs/:runId               —— 运行工作台（只读）
+/notifications             —— 通知
 
 /tools                     —— 工具
 /skills                    —— 技能
@@ -535,9 +550,20 @@ fetch('/api/v1/chat/stream', {
 /settings/models           —— 模型设置
 /settings/system           —— 系统设置
 /settings/workspaces       —— 工作空间
+/settings/agent-context    —— 智能体上下文
+/settings/code-projects    —— 代码项目
+/settings/workflows        —— 工作流
+/settings/skill-curator    —— 技能管理
+/settings/datasources      —— 数据源
+/settings/mcp-servers      —— MCP 连接
+/settings/tools            —— 工具目录
+/settings/acp             —— ACP 端点
+/settings/token-usage      —— Token 统计
+/settings/feature-flags    —— 特性开关
 /settings/members          —— 成员
 /settings/activity         —— 活动
 /settings/about            —— 关于
+/docs                      —— 帮助文档
 
 /security                  —— 重定向到 /security/tool-guard
 /security/tool-guard       —— Tool Guard

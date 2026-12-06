@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Flux;
 import com.aiworker.agent.AgentService.StreamDelta;
 import com.aiworker.channel.AbstractChannelAdapter;
+import com.aiworker.config.StorageLocations;
 import com.aiworker.channel.ChannelMessage;
 import com.aiworker.channel.ChannelMessageRouter;
 import com.aiworker.channel.ProvisionalContentTracker;
@@ -1000,7 +1001,7 @@ public class WeComChannelAdapter extends AbstractChannelAdapter implements Strea
                     Map<String, Object> imgBody = (Map<String, Object>) body.getOrDefault("image", Map.of());
                     String url = (String) imgBody.getOrDefault("url", "");
                     String aesKey = (String) imgBody.getOrDefault("aeskey", "");
-                    String inboundConvId = inboundConversationId(senderId, chatId, chatType, channelEntity != null ? channelEntity.getId() : null);
+                    String inboundConvId = resolvedInboundConversationId(senderId, chatId, chatType);
                     if (!url.isBlank()) {
                         contentParts.add(buildInboundImagePart(url, aesKey, msgId, "image.jpg", inboundConvId));
                     }
@@ -1029,7 +1030,7 @@ public class WeComChannelAdapter extends AbstractChannelAdapter implements Strea
                     String filename = (String) fileBody.getOrDefault("filename",
                             fileBody.getOrDefault("file_name",
                                     fileBody.getOrDefault("name", "file.bin")));
-                    String fileConvId = inboundConversationId(senderId, chatId, chatType, channelEntity != null ? channelEntity.getId() : null);
+                    String fileConvId = resolvedInboundConversationId(senderId, chatId, chatType);
                     if (!url.isBlank()) {
                         MessageContentPart filePart = buildInboundFilePart(
                                 url, aesKey, msgId, filename, fileConvId);
@@ -1059,7 +1060,7 @@ public class WeComChannelAdapter extends AbstractChannelAdapter implements Strea
                             Map<String, Object> img = (Map<String, Object>) item.getOrDefault("image", Map.of());
                             String url = (String) img.getOrDefault("url", "");
                             String aesKey = (String) img.getOrDefault("aeskey", "");
-                            String mixedConvId = inboundConversationId(senderId, chatId, chatType, channelEntity != null ? channelEntity.getId() : null);
+                            String mixedConvId = resolvedInboundConversationId(senderId, chatId, chatType);
                             if (!url.isBlank()) {
                                 contentParts.add(buildInboundImagePart(
                                         url, aesKey, msgId, "mixed_image.jpg", mixedConvId));
@@ -3054,6 +3055,22 @@ public class WeComChannelAdapter extends AbstractChannelAdapter implements Strea
         return channelId != null ? "wecom:" + channelId + ":" + identifier : "wecom:" + identifier;
     }
 
+    /**
+     * {@link #inboundConversationId} plus any session-rotation generation
+     * suffix ({@code ~N}), so inbound media lands in the directory the router
+     * will persist the message under. Falls back to the base id when the
+     * router has no rotation wired (unit tests use a mock router).
+     */
+    private String resolvedInboundConversationId(String senderId, String chatId, String chatType) {
+        String base = inboundConversationId(senderId, chatId, chatType,
+                channelEntity != null ? channelEntity.getId() : null);
+        if (messageRouter == null || base == null) {
+            return base;
+        }
+        String previewed = messageRouter.previewInboundConversationId(base);
+        return previewed != null ? previewed : base;
+    }
+
     // ==================== 引用消息（quote）解析 ====================
 
     /**
@@ -3107,7 +3124,7 @@ public class WeComChannelAdapter extends AbstractChannelAdapter implements Strea
             items = List.of(quote);
         }
 
-        String inboundConvId = inboundConversationId(senderId, chatId, chatType, channelEntity != null ? channelEntity.getId() : null);
+        String inboundConvId = resolvedInboundConversationId(senderId, chatId, chatType);
         StringBuilder summary = new StringBuilder();
         List<MessageContentPart> attached = new ArrayList<>();
 
@@ -3219,7 +3236,7 @@ public class WeComChannelAdapter extends AbstractChannelAdapter implements Strea
         String title = ((String) appmsg.getOrDefault("title", "")).trim();
         String desc  = ((String) appmsg.getOrDefault("description", "")).trim();
         String linkUrl = ((String) appmsg.getOrDefault("url", "")).trim();
-        String inboundConvId = inboundConversationId(senderId, chatId, chatType, channelEntity != null ? channelEntity.getId() : null);
+        String inboundConvId = resolvedInboundConversationId(senderId, chatId, chatType);
 
         Object fileObj = appmsg.get("file");
         Object imageObj = appmsg.get("image");
@@ -3422,7 +3439,7 @@ public class WeComChannelAdapter extends AbstractChannelAdapter implements Strea
         // inside the byte source so a fetch + decrypt is retried as one unit.
         Path uploadDir = (chatUploadLocationResolver != null)
                 ? chatUploadLocationResolver.resolveWriteDir(conversationId)
-                : Path.of("data", "chat-uploads", ChatUploadLocationResolver.sanitizeSegment(conversationId));
+                : StorageLocations.resolve("chat-uploads", ChatUploadLocationResolver.sanitizeSegment(conversationId));
         String hint = (fileNameHint == null || fileNameHint.isBlank()) ? null : fileNameHint;
         return InboundMediaDownloader.download(
                 () -> {

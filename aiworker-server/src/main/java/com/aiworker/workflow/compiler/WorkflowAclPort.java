@@ -21,4 +21,8 @@ public interface WorkflowAclPort {
 
     /** True if employeeId is a member of the workspace. */
     boolean employeeInWorkspace(long workspaceId, String employeeId);
+
+    default boolean teamInWorkspace(long workspaceId, long teamId) { return false; }
+
+    default boolean sopInWorkspace(long workspaceId, String sopCode) { return false; }
 }

@@ -36,8 +36,8 @@
         </div>
       </div>
       <input ref="fileInput" type="file" style="display:none" accept=".txt,.md,.csv,.pdf,.docx,.doc,.xlsx,.xls,.pptx,.ppt,.html,.htm" multiple @change="handleFileSelect" />
-      <button class="btn-secondary add-text-btn" @click="showAddText = true">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <button class="mc-btn mc-btn--secondary add-text-btn" @click="showAddText = true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
         </svg>
         {{ t('wiki.addText') }}
@@ -58,8 +58,8 @@
           @keyup.enter="handleScanDir"
         />
       </div>
-      <button class="btn-secondary" @click="handleScanDir" :disabled="scanning || !dirPath.trim()">
-        <svg v-if="!scanning" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <button class="mc-btn mc-btn--secondary" @click="handleScanDir" :disabled="scanning || !dirPath.trim()">
+        <svg v-if="!scanning" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
         </svg>
         {{ scanning ? t('wiki.scanning') : t('wiki.scan') }}
@@ -116,13 +116,13 @@
             class="raw-filter-input"
             :placeholder="t('wiki.batch.keywordPlaceholder')"
           />
-          <button v-if="hasActiveFilter" class="btn-text" @click="clearFilters">
+          <button v-if="hasActiveFilter" class="mc-btn mc-btn--ghost" @click="clearFilters">
             {{ t('wiki.batch.clearFilter') }}
           </button>
         </div>
         <button
           v-if="canManageWiki && failedCount > 0"
-          class="btn-text retry-all-failed"
+          class="mc-btn mc-btn--ghost retry-all-failed"
           :disabled="batchBusy"
           @click="retryAllFailed"
         >
@@ -141,18 +141,20 @@
             : t('wiki.batch.selectAll') }}</span>
         </label>
         <div class="raw-selection-actions">
-          <button class="btn-text" :disabled="batchBusy || selectedIds.size === 0" @click="batchReprocess">
+          <button class="mc-btn mc-btn--ghost" :disabled="batchBusy || selectedIds.size === 0" @click="batchReprocess">
             {{ t('wiki.batch.reprocess') }}
           </button>
-          <button class="btn-text btn-danger-text" :disabled="batchBusy || selectedIds.size === 0" @click="batchDelete">
+          <button class="mc-btn mc-btn--ghost btn-danger-text" :disabled="batchBusy || selectedIds.size === 0" @click="batchDelete">
             {{ t('wiki.batch.delete') }}
           </button>
         </div>
       </div>
 
-      <div v-if="store.rawMaterials.length === 0 && uploadingFiles.length === 0" class="empty-hint">
-        {{ hasActiveFilter ? t('wiki.batch.noMatch') : t('wiki.noRawMaterials') }}
-      </div>
+      <McStateView
+        v-if="store.rawMaterials.length === 0 && uploadingFiles.length === 0"
+        state="empty"
+        :title="hasActiveFilter ? t('wiki.batch.noMatch') : t('wiki.noRawMaterials')"
+      />
 
       <!-- Optimistic uploading items shown at the top -->
       <div
@@ -343,7 +345,7 @@
     <!-- Process all button -->
     <button
       v-if="store.currentKB && store.rawMaterials.some(r => r.processingStatus === 'pending')"
-      class="btn-primary process-btn"
+      class="mc-btn mc-btn--primary process-btn"
       @click="processAll"
     >
       {{ t('wiki.processAll') }}
@@ -362,8 +364,8 @@
           <textarea v-model="textContent" class="form-input" rows="12" :placeholder="t('wiki.pasteContent')"></textarea>
         </div>
         <div class="modal-actions">
-          <button class="btn-secondary" @click="showAddText = false">{{ t('common.cancel') }}</button>
-          <button class="btn-primary" @click="handleAddText" :disabled="!textTitle.trim() || !textContent.trim()">
+          <button class="mc-btn mc-btn--secondary" @click="showAddText = false">{{ t('common.cancel') }}</button>
+          <button class="mc-btn mc-btn--primary" @click="handleAddText" :disabled="!textTitle.trim() || !textContent.trim()">
             {{ t('common.add') }}
           </button>
         </div>
@@ -384,6 +386,7 @@ import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import { wikiApi } from '@/api/index'
 import { processWithConcurrency } from '@/utils/wikiUpload'
 import JobStageBar from './JobStageBar.vue'
+import McStateView from '@/components/common/McStateView.vue'
 import type { WikiProcessingJob } from '@/composables/useWikiJobPoller'
 
 const { t } = useI18n()
@@ -1028,11 +1031,7 @@ async function handleScanDir() {
 }
 
 /* Buttons */
-.btn-primary { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; background: var(--mc-primary); color: white; border: none; border-radius: 10px; font-size: 14px; font-weight: 500; cursor: pointer; }
-.btn-primary:hover { background: var(--mc-primary-hover); }
-.btn-primary:disabled { background: var(--mc-border); cursor: not-allowed; }
-.btn-secondary { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; background: var(--mc-bg-elevated); color: var(--mc-text-primary); border: 1px solid var(--mc-border); border-radius: 10px; font-size: 14px; cursor: pointer; white-space: nowrap; }
-.btn-secondary:hover { background: var(--mc-bg-sunken); }
+.add-text-btn { flex-shrink: 0; }
 
 /* Directory scan */
 .dir-scan-row { display: flex; gap: 10px; align-items: center; }
@@ -1044,11 +1043,11 @@ async function handleScanDir() {
 .auto-sync-toggle input { cursor: inherit; }
 .auto-sync-meta { font-size: 12px; color: var(--mc-text-tertiary); font-variant-numeric: tabular-nums; }
 .auto-sync-hint { font-size: 12px; color: var(--mc-text-tertiary); }
-.dir-input-wrap { flex: 1; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--mc-border); border-radius: 12px; background: var(--mc-bg-elevated); color: var(--mc-text-tertiary); }
-.dir-input-wrap:focus-within { border-color: var(--mc-primary); box-shadow: 0 0 0 2px rgba(217,119,87,0.1); }
-.dir-input { flex: 1; border: none; background: transparent; font-size: 13px; color: var(--mc-text-primary); outline: none; }
+.dir-input-wrap { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--mc-border); border-radius: var(--mc-radius-sm); background: var(--mc-bg-elevated); color: var(--mc-text-tertiary); }
+.dir-input-wrap:focus-within { border-color: var(--mc-primary); outline: 2px solid var(--mc-primary); outline-offset: 2px; }
+.dir-input { flex: 1; min-width: 0; border: none; background: transparent; font-size: 13px; color: var(--mc-text-primary); outline: none; }
 .dir-input::placeholder { color: var(--mc-text-tertiary); }
-.scan-result { font-size: 12px; color: var(--mc-text-secondary); padding: 8px 10px; background: rgba(90,138,90,0.1); border-radius: 10px; }
+.scan-result { font-size: 12px; color: var(--mc-text-secondary); padding: 8px 10px; background: var(--mc-bg-muted); border-radius: var(--mc-radius-sm); }
 .scan-errors { margin-top: 6px; display: flex; flex-direction: column; gap: 2px; }
 .scan-error-item { color: var(--mc-danger); font-size: 11px; }
 
@@ -1057,10 +1056,10 @@ async function handleScanDir() {
 .upload-zone {
   flex: 1;
   border: 1px dashed var(--mc-border);
-  border-radius: 16px;
+  border-radius: var(--mc-radius-lg);
   padding: 18px 20px;
   cursor: pointer;
-  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+  transition: border-color 0.15s, background 0.15s;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1070,9 +1069,9 @@ async function handleScanDir() {
 .upload-zone.is-dragging {
   border-color: var(--mc-primary);
   background: var(--mc-primary-bg);
-  box-shadow: 0 0 0 3px rgba(217,119,87,0.15);
   color: var(--mc-primary);
 }
+.upload-zone:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 .upload-zone.is-uploading {
   border-color: var(--mc-primary);
   background: var(--mc-primary-bg);
@@ -1083,7 +1082,6 @@ async function handleScanDir() {
 .upload-text { display: flex; flex-direction: column; gap: 2px; }
 .upload-label { font-size: 14px; color: var(--mc-text-secondary); }
 .upload-hint { font-size: 12px; color: var(--mc-text-tertiary); }
-.add-text-btn { flex-shrink: 0; }
 
 /* Spinner animation for uploading state */
 .upload-spinner {
@@ -1099,13 +1097,12 @@ async function handleScanDir() {
 /* Raw list */
 .raw-list { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
 .raw-list-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--mc-text-tertiary); margin-bottom: 4px; }
-.empty-hint { text-align: center; padding: 24px 0; font-size: 14px; color: var(--mc-text-tertiary); }
 
-.raw-item { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; background: linear-gradient(180deg, var(--mc-bg-elevated), var(--mc-bg-muted)); border: 1px solid var(--mc-border-light); border-radius: 14px; font-size: 13px; transition: border-color 0.15s, transform 0.15s; cursor: pointer; }
-.raw-item:hover { border-color: var(--mc-border); transform: translateY(-1px); }
-.raw-item--active { border-color: var(--mc-primary) !important; background: var(--mc-primary-bg) !important; transform: translateY(-1px); }
+.raw-item { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; background: var(--mc-card-bg); border: 1px solid var(--mc-border-light); border-radius: var(--mc-radius-lg); font-size: 13px; transition: border-color 0.15s, background 0.15s; cursor: pointer; }
+.raw-item:hover { border-color: var(--mc-border); }
+.raw-item--active { border-color: var(--mc-primary); background: var(--mc-primary-bg); }
 .raw-item--uploading { cursor: default; opacity: 0.85; }
-.raw-item--uploading:hover { transform: none; border-color: var(--mc-border-light); }
+.raw-item--uploading:hover { border-color: var(--mc-border-light); }
 .raw-item-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 
 .raw-item-info { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
@@ -1114,7 +1111,7 @@ async function handleScanDir() {
 .raw-item-meta { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .raw-item-actions { display: flex; gap: 4px; flex-shrink: 0; }
 .error-hint { font-size: 11px; color: var(--mc-danger); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.warning-hint { font-size: 11px; color: var(--mc-warning, #d98e00); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.warning-hint { font-size: 11px; color: var(--mc-warning); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .page-count-chip { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 500; color: var(--mc-text-secondary); background: var(--mc-bg-sunken); border-radius: 9999px; padding: 2px 7px; }
 
 /* Two-phase digest progress bar (RFC-012 M2 v2 UI) */
@@ -1135,19 +1132,20 @@ async function handleScanDir() {
 .raw-progress-label { font-size: 11px; color: var(--mc-text-tertiary); font-variant-numeric: tabular-nums; flex-shrink: 0; min-width: 56px; text-align: right; }
 
 /* Icon button */
-.btn-icon { width: 30px; height: 30px; border: 1px solid var(--mc-border-light); background: var(--mc-bg-elevated); cursor: pointer; border-radius: 8px; color: var(--mc-text-secondary); transition: all 0.15s; display: flex; align-items: center; justify-content: center; }
-.btn-icon:hover { background: var(--mc-bg-sunken); color: var(--mc-primary); border-color: var(--mc-border); }
+.btn-icon { width: 30px; height: 30px; border: 1px solid var(--mc-border-light); background: var(--mc-card-bg); cursor: pointer; border-radius: var(--mc-radius-sm); color: var(--mc-text-secondary); transition: background 0.15s, border-color 0.15s, color 0.15s; display: flex; align-items: center; justify-content: center; }
+.btn-icon:hover { background: var(--mc-bg-muted); color: var(--mc-primary); border-color: var(--mc-border); }
+.btn-icon:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 .btn-icon-danger:hover { background: var(--mc-danger-bg); color: var(--mc-danger); border-color: var(--mc-danger); }
 .btn-icon-resume { color: var(--mc-primary); border-color: var(--mc-primary); background: var(--mc-primary-bg); }
-.btn-icon-resume:hover { background: var(--mc-primary); color: #fff; border-color: var(--mc-primary); }
+.btn-icon-resume:hover { background: var(--mc-primary); color: var(--mc-text-inverse); border-color: var(--mc-primary); }
 
 /* Status badges */
 .status-badge { font-size: 10px; padding: 2px 8px; border-radius: 9999px; text-transform: uppercase; font-weight: 500; letter-spacing: 0.02em; }
 .status-badge.pending { background: var(--mc-bg-sunken); color: var(--mc-text-tertiary); }
-.status-badge.uploading { background: rgba(59, 130, 246, 0.12); color: #3b82f6; }
+.status-badge.uploading { background: var(--mc-bg-sunken); color: var(--mc-text-secondary); }
 .status-badge.processing { background: var(--mc-primary-bg); color: var(--mc-primary); }
-.status-badge.completed { background: rgba(90, 138, 90, 0.15); color: var(--mc-success); }
-.status-badge.partial { background: rgba(217, 119, 87, 0.15); color: var(--mc-primary); }
+.status-badge.completed { background: var(--mc-success-bg); color: var(--mc-success); }
+.status-badge.partial { background: var(--mc-warning-bg); color: var(--mc-warning); }
 .status-badge.failed { background: var(--mc-danger-bg); color: var(--mc-danger); }
 .status-badge.cancelled { background: var(--mc-bg-sunken); color: var(--mc-text-tertiary); }
 .status-badge.cancelling { background: var(--mc-bg-sunken); color: var(--mc-text-secondary); }
@@ -1160,15 +1158,15 @@ async function handleScanDir() {
 .process-btn { width: 100%; justify-content: center; margin-top: 16px; }
 
 /* Modal */
-.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
-.modal-content { background: var(--mc-bg-elevated); border: 1px solid var(--mc-border); border-radius: 16px; width: 100%; max-width: 640px; padding: 24px; max-height: 80vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,0.15); }
+.modal-overlay { position: fixed; inset: 0; background: var(--raw-material-panel-modal-overlay-bg); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
+.modal-content { background: var(--mc-card-bg); border: 1px solid var(--mc-border); border-radius: var(--mc-radius-xl); width: 100%; max-width: 640px; padding: 24px; max-height: 80vh; overflow-y: auto; box-shadow: var(--mc-shadow-strong); }
 .modal-title { font-size: 18px; font-weight: 600; color: var(--mc-text-primary); margin: 0 0 16px; }
 
 /* Form */
 .form-group { margin-bottom: 16px; }
 .form-group label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; color: var(--mc-text-secondary); }
-.form-input { width: 100%; padding: 8px 12px; border: 1px solid var(--mc-border); border-radius: 8px; font-size: 14px; background: var(--mc-bg-sunken); color: var(--mc-text-primary); outline: none; font-family: inherit; }
-.form-input:focus { border-color: var(--mc-primary); box-shadow: 0 0 0 2px rgba(217,119,87,0.1); }
+.form-input { width: 100%; padding: 8px 12px; border: 1px solid var(--mc-border); border-radius: var(--mc-radius-sm); font-size: 14px; background: var(--mc-bg-elevated); color: var(--mc-text-primary); outline: none; font-family: inherit; }
+.form-input:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
 
@@ -1179,7 +1177,7 @@ async function handleScanDir() {
   }
 
   .add-text-btn,
-  .dir-scan-row > .btn-secondary,
+  .dir-scan-row > .mc-btn,
   .process-btn {
     width: 100%;
     justify-content: center;
@@ -1217,34 +1215,33 @@ async function handleScanDir() {
   padding: 5px 10px;
   font-size: 12px;
   border: 1px solid var(--mc-border);
-  border-radius: 8px;
+  border-radius: var(--mc-radius-sm);
   background: var(--mc-bg-elevated);
   color: var(--mc-text-primary);
 }
-.raw-filter-input { min-width: 140px; }
-.raw-filter-select:focus,
-.raw-filter-input:focus { outline: none; border-color: var(--mc-primary); }
-.btn-text {
-  padding: 4px 8px;
+.raw-filter-input { min-width: 140px; flex: 1; }
+.raw-filter-select:focus-visible,
+.raw-filter-input:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
+.raw-toolbar .mc-btn,
+.raw-selection-actions .mc-btn {
+  min-height: 26px;
+  padding: 0 8px;
   font-size: 12px;
-  background: none;
-  border: none;
-  color: var(--mc-primary);
-  cursor: pointer;
-  border-radius: 6px;
+  border-radius: var(--mc-radius-sm);
 }
-.btn-text:hover:not(:disabled) { background: var(--mc-bg-sunken); }
-.btn-text:disabled { color: var(--mc-text-tertiary); cursor: not-allowed; }
-.btn-danger-text { color: var(--mc-danger, #e05252); }
+.raw-toolbar .mc-btn--ghost { color: var(--mc-primary); }
+.btn-danger-text,
+.raw-selection-actions .mc-btn.btn-danger-text { color: var(--mc-danger); }
 .raw-selection-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-wrap: wrap;
   padding: 6px 10px;
   margin-bottom: 8px;
-  background: var(--mc-bg-sunken);
-  border-radius: 8px;
+  background: var(--mc-bg-muted);
+  border-radius: var(--mc-radius-sm);
 }
 .raw-select-all {
   display: inline-flex;

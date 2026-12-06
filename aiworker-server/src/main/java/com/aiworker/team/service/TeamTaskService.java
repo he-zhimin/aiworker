@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.aiworker.agent.context.ChatOriginHolder;
 import com.aiworker.team.model.AgentTeamEntity;
 import com.aiworker.team.model.TeamTaskCommentEntity;
 import com.aiworker.team.model.TeamTaskCreateCommand;
@@ -52,6 +53,8 @@ public class TeamTaskService {
 
     public static final String COMMENT_NOTE = "note";
     public static final String COMMENT_BLOCKER = "blocker";
+
+    static final String TASK_METADATA_PARENT_RUN_ID = "parentRunId";
 
     private final TeamTaskMapper taskMapper;
     private final TeamTaskCommentMapper commentMapper;
@@ -115,7 +118,7 @@ public class TeamTaskService {
         task.setLeadConversationId(cmd.getLeadConversationId());
         task.setUsername(cmd.getUsername());
         task.setChannel(cmd.getChannel());
-        task.setMetadata(cmd.getMetadata());
+        task.setMetadata(withParentRunId(cmd.getMetadata()));
         taskMapper.insert(task);
         recordEvent(cmd.getTeamId(), task.getId(), TeamTaskEventEntity.CREATED,
                 cmd.getCreatedByAgentId() != null ? AUTHOR_AGENT
@@ -126,6 +129,24 @@ public class TeamTaskService {
         log.info("Team {} task #{} created ({}), assignee={} status={}",
                 cmd.getTeamId(), task.getTaskNumber(), task.getId(), assignee, task.getStatus());
         return task;
+    }
+
+    /** Preserve the originating agent run so an asynchronously dispatched child can correlate its audit trail. */
+    private String withParentRunId(String metadata) {
+        String parentRunId = ChatOriginHolder.get().runId();
+        if (parentRunId == null || parentRunId.isBlank()) {
+            return metadata;
+        }
+        try {
+            JSONObject json = metadata == null || metadata.isBlank()
+                    ? new JSONObject()
+                    : JSONUtil.parseObj(metadata);
+            json.set(TASK_METADATA_PARENT_RUN_ID, parentRunId);
+            return json.toString();
+        } catch (Exception e) {
+            log.warn("Could not attach parent run id to team task metadata: {}", e.getMessage());
+            return metadata;
+        }
     }
 
     // ==================== claim / assign ====================

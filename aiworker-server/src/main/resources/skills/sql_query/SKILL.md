@@ -1,31 +1,39 @@
 ---
 name: sql_query
-version: "1.1.0"
-description: "当用户提出数据查询需求（如'查数'、'查一下订单量'、'有多少用户'、'帮我跑个SQL'等），使用数据源工具发现表结构，生成并执行只读 SQL 查询。"
-dependencies:
-  tools:
-    - datasourceTool
-    - sqlQueryTool
+version: "2.0.0"
+description: "当用户提出数据查询需求（如'查数'、'查一下订单量'、'有多少用户'、'帮我跑个SQL'等），使用已绑定的数据源 MCP 工具发现表结构，生成并执行只读 SQL 查询。"
 ---
 
 # SQL 查询技能
 
 当用户提出与数据查询相关的问题时，按照以下工作流程操作。
 
+## 前置条件
+
+本技能依赖员工已绑定的「数据源 MCP」。每个数据源 MCP 固定提供三个工具：
+
+- `list_tables`：列出该数据源的表
+- `describe_table`：查看指定表的列名、类型和注释
+- `execute_sql`：在该数据源上执行只读 SELECT
+
+工具作用域由绑定关系决定，调用时不需要也不能传入 `datasourceId`。
+若当前员工没有绑定任何数据源 MCP，先提示用户在员工详情「MCP」页签中绑定所需数据源。
+
 ## 工作流程
 
-### 第一步：发现数据源
-调用 `query_datasource(action='list_datasources')` 查看所有可用的外部数据源。
+### 第一步：确认可用数据源
+查看当前可用的 `list_tables` 工具（工具名前缀或描述中带有数据源名称）。
 - 如果只有一个数据源，直接使用它
 - 如果有多个数据源，根据用户问题推断最相关的数据源；不确定时询问用户
+- 禁止使用未绑定数据源的任何工具
 
 ### 第二步：发现表结构
-调用 `query_datasource(action='list_tables', datasourceId=<id>)` 查看数据源中的表列表。
+调用对应数据源的 `list_tables`，`tableName` 可选，用于按表名子串过滤。
 - 根据表名和注释判断与用户问题相关的表
 - 不要一次查看所有表的结构，只查看相关的 2-3 张表
 
 ### 第三步：查看列详情
-调用 `query_datasource(action='describe_table', datasourceId=<id>, tableName='<表名>')` 查看列名、类型和注释。
+调用同一数据源的 `describe_table(tableName='<表名>')` 查看列名、类型和注释。
 - 记住列名和类型，生成 SQL 时必须使用正确的列名
 
 ### 第四步：生成 SQL
@@ -46,7 +54,7 @@ dependencies:
 - ClickHouse：日期用 `toDate()`、`today()`，注意不支持部分标准 SQL 语法
 
 ### 第五步：执行查询
-调用 `execute_sql(datasourceId=<id>, sql='<SQL>')` 执行查询。
+调用同一数据源的 `execute_sql(sql='<SQL>')` 执行查询。
 
 ### 第六步：解读结果
 - 用自然语言总结查询结果的要点
@@ -68,4 +76,5 @@ dependencies:
 - 本工具仅支持只读查询（SELECT），写操作会被系统拒绝
 - 查询结果默认限制为 500 行
 - 查询超时为 30 秒
+- 只能访问员工已绑定的数据源，跨数据源查询请让用户绑定对应数据源
 - 如果用户要求执行写操作，应礼貌拒绝并说明这是安全限制

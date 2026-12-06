@@ -21,7 +21,7 @@ withDefaults(defineProps<{
 .mc-skeleton__card { padding: 14px; margin-bottom: 8px; }
 .mc-skeleton__line {
   height: 10px; border-radius: 4px;
-  background: var(--mc-bg-sunken); margin-bottom: 8px;
+  background: var(--mc-bg-muted); margin-bottom: 8px;
 }
 .mc-skeleton__line--short { width: 60%; }
 </style>

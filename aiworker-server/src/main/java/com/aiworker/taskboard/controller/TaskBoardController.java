@@ -14,6 +14,7 @@ import com.aiworker.taskboard.model.TaskBoardQuery;
 import com.aiworker.taskboard.service.TaskBoardService;
 import com.aiworker.taskboard.source.TeamTaskSourceAdapter;
 import com.aiworker.workspace.core.annotation.RequireWorkspaceRole;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
@@ -155,10 +156,10 @@ public class TaskBoardController {
                 try {
                     return Long.parseLong(header.trim());
                 } catch (NumberFormatException ignored) {
-                    // Keep the same defaulting semantics as WorkspaceAccessInterceptor.
+                    // Unparseable header: fall through to the configured default workspace.
                 }
             }
         }
-        return 1L;
+        return WorkspaceDefaults.id();
     }
 }

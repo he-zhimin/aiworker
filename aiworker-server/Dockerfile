@@ -120,23 +120,34 @@ RUN apt-get update \
 # "error: externally-managed-environment".
 RUN rm -f /usr/lib/python3*/EXTERNALLY-MANAGED
 
+# Container timezone. Override at build time (--build-arg TZ=UTC) or at
+# runtime (compose `environment: TZ=...`).
+ARG TZ=Asia/Shanghai
+
 # Tell Playwright Java where Microsoft's image stored the browsers.
 # BrowserLauncher's BUNDLED strategy will then succeed without extra config.
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
-    TZ=Asia/Shanghai \
+    TZ=$TZ \
     LANG=C.UTF-8 \
     LC_ALL=C.UTF-8 \
-    JAVA_TOOL_OPTIONS="-Duser.timezone=Asia/Shanghai -Dsun.jnu.encoding=UTF-8"
+    JAVA_TOOL_OPTIONS="-Duser.timezone=$TZ -Dsun.jnu.encoding=UTF-8"
 
 # Default DB profile, overridable by the SPRING_PROFILES_ACTIVE env var
-# (compose sets it explicitly: mysql / postgres / kingbase). It must be an ENV,
-# not a -D system property on the ENTRYPOINT: a hardcoded
+# (compose sets it explicitly: postgres / mysql / kingbase). Matches the
+# database shipped by docker-compose.yml; a mismatched default used to send
+# the official stack hunting for a MySQL driver it never started.
+# It must be an ENV, not a -D system property on the ENTRYPOINT: a hardcoded
 # -Dspring.profiles.active outranks the SPRING_PROFILES_ACTIVE env var and would
 # silently pin the profile regardless of what compose passes.
-ENV SPRING_PROFILES_ACTIVE=mysql
+ENV SPRING_PROFILES_ACTIVE=postgres
 
 COPY --from=builder /build/aiworker-server/target/*.jar app.jar
 
 EXPOSE 18088
 EXPOSE 1455
+# Liveness at the TCP layer only: the app has no unauthenticated health
+# endpoint guaranteed across profiles, and bash is always present in the base
+# image. Gives compose/k8s a real signal instead of "process is running".
+HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 \
+    CMD bash -c 'exec 3<>/dev/tcp/127.0.0.1/18088 || exit 1'
 ENTRYPOINT ["java", "-jar", "app.jar"]

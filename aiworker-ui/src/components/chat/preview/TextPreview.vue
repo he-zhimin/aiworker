@@ -57,28 +57,28 @@ const highlighted = computed(() => {
 .text-preview {
   height: 100%;
   overflow-y: auto;
-  background: var(--mc-bg-sunken, #ebe3db);
+  background: var(--mc-bg-sunken);
 }
 .text-preview__markdown {
   padding: 24px 28px;
   max-width: 860px;
   margin: 20px auto;
-  background: var(--mc-bg-elevated, #fff);
+  background: var(--mc-bg-elevated);
   border-radius: var(--mc-radius-md, 12px);
-  box-shadow: var(--mc-shadow-soft, 0 10px 30px rgba(58, 32, 19, 0.08));
+  box-shadow: var(--mc-shadow-soft, 0 10px 30px var(--text-preview-text-preview-markdown-shadow));
 }
 .text-preview__code {
   margin: 20px auto;
   max-width: 900px;
   padding: 18px 20px;
-  background: var(--mc-code-bg, #faf6f1);
-  border: 1px solid var(--mc-border-light, #ebe3db);
+  background: var(--mc-code-bg);
+  border: 1px solid var(--mc-border-light);
   border-radius: var(--mc-radius-md, 12px);
   font-family: var(--mc-font-mono, ui-monospace, monospace);
   font-size: var(--mc-text-sm, 13px);
   line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-word;
-  color: var(--mc-text-primary, #1d1612);
+  color: var(--mc-text-primary);
 }
 </style>

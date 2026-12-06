@@ -11,6 +11,7 @@ import com.aiworker.llm.model.ModelProtocol;
 import com.aiworker.llm.model.ModelProviderEntity;
 import com.aiworker.llm.repository.ModelProviderMapper;
 import com.aiworker.llm.service.ModelProviderService;
+import com.aiworker.security.crypto.SecretCipher;
 
 import java.util.EnumMap;
 import java.util.List;
@@ -51,6 +52,8 @@ public class ProviderInitProbe {
     private final ModelProviderService providerService;
     private final AvailableProviderPool pool;
     private final Map<ModelProtocol, ProviderProbeStrategy> strategies;
+    /** Rows read straight from the mapper hold ciphertext; probes send the key to the vendor. */
+    private final SecretCipher secretCipher;
 
     /**
      * RFC-073: providers we've made a probe decision for (success / fail /
@@ -63,10 +66,12 @@ public class ProviderInitProbe {
     public ProviderInitProbe(ModelProviderMapper providerMapper,
                              ModelProviderService providerService,
                              AvailableProviderPool pool,
-                             List<ProviderProbeStrategy> probeStrategies) {
+                             List<ProviderProbeStrategy> probeStrategies,
+                             SecretCipher secretCipher) {
         this.providerMapper = providerMapper;
         this.providerService = providerService;
         this.pool = pool;
+        this.secretCipher = secretCipher;
         Map<ModelProtocol, ProviderProbeStrategy> map = new EnumMap<>(ModelProtocol.class);
         for (ProviderProbeStrategy s : probeStrategies) {
             ProviderProbeStrategy prev = map.put(s.supportedProtocol(), s);
@@ -196,6 +201,7 @@ public class ProviderInitProbe {
         if (provider == null) {
             return ProbeResult.fail(0, "provider not found: " + providerId);
         }
+        provider.setApiKey(secretCipher.decrypt(provider.getApiKey()));
         if (!providerService.isProviderConfigured(providerId)) {
             ProbeResult r = ProbeResult.fail(0, "provider not configured");
             pool.remove(providerId, AvailableProviderPool.RemovalSource.INIT_PROBE, r.errorMessage());
@@ -237,6 +243,7 @@ public class ProviderInitProbe {
         return providerMapper.selectList(null).stream()
                 .filter(p -> Boolean.TRUE.equals(p.getEnabled()))
                 .filter(p -> providerService.isProviderConfigured(p.getProviderId()))
+                .peek(p -> p.setApiKey(secretCipher.decrypt(p.getApiKey())))
                 .toList();
     }
 

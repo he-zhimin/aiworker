@@ -30,6 +30,14 @@ public class DefaultAgentInvoker implements AgentInvoker {
     }
 
     @Override
+    public AgentInvocation invokeWithUsage(long agentId, String prompt, String conversationId) {
+        AgentService.ChatResult result = agentService.chatWithUsage(agentId, prompt, conversationId);
+        return new AgentInvocation(result.content(), result.promptTokens(), result.completionTokens(),
+                result.cacheReadTokens(), result.cacheWriteTokens(), result.reasoningTokens(),
+                result.runtimeModel(), result.runtimeProvider());
+    }
+
+    @Override
     public Long resolveAgentId(long workspaceId, String agentName) {
         if (agentName == null || agentName.isBlank()) return null;
         // Workspace-scoped only — no fallback to a global lookup. The

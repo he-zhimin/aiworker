@@ -11,8 +11,8 @@ spring:
     #   loginTimeout=10    — database login timeout (s)
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:aiworker}?currentSchema=aiworker&connectTimeout=10&socketTimeout=30&loginTimeout=10
     driver-class-name: org.postgresql.Driver
-    username: ${DB_USERNAME:postgres}
-    password: ${DB_PASSWORD:postgres}
+    username: ${DB_USERNAME:}
+    password: ${DB_PASSWORD:}
     hikari:
       maximum-pool-size: 30
       minimum-idle: 5

@@ -342,7 +342,7 @@ After a successful reply, the bot adds a ✅ reaction to the inbound message as 
 
 #### Mention filtering
 
-By default the bot responds to anyone in a group chat. Set `require_mention` to `true` (default `false`) and only an @mention triggers it — the check uses the Feishu SDK's mentions field. The bot's own open_id is prefetched on startup with a 60s negative cache (if it can't be resolved, the gate falls open rather than locking the whole group on a single failure).
+In group chats the bot **wakes only on an @mention by default** (`require_mention` defaults to `true`; DMs are unaffected) — the check uses the Feishu SDK's mentions field. The bot's own open_id is prefetched on startup with a 60s negative cache (if it can't be resolved, the gate falls open rather than locking the whole group on a single failure). Set `require_mention` to `false` explicitly to restore "respond to every group message".
 
 ```bash
 curl -X POST http://localhost:18088/api/v1/channels \
@@ -361,7 +361,7 @@ curl -X POST http://localhost:18088/api/v1/channels \
       "stream_progress": true,
       "media_download_enabled": true,
       "enable_done_reaction": true,
-      "require_mention": false
+      "require_mention": true
     },
     "enabled": true
   }'
@@ -665,7 +665,7 @@ In any IM channel, a message that is entirely a `/`-prefixed command is intercep
 
 | Command | What it does |
 |------|--------|
-| `/new` | Start a fresh conversation (current context is archived) |
+| `/new` | Start a fresh conversation — actually rotates the conversationId (appends a `~N` generation suffix); the previous conversation stays intact in the web history |
 | `/clear` | Clear the current conversation's context (the conversation itself survives; the 1.8-era clear command folds into this framework) |
 | `/status` | Show the conversation's state — bound employee, model, whether a task is running |
 | `/stop` | Stop the running task — intercepted at the enqueue gate, so it preempts a long task mid-flight |
@@ -673,6 +673,8 @@ In any IM channel, a message that is entirely a `/`-prefixed command is intercep
 | `/help` | List all commands with descriptions |
 
 Every command carries Chinese and English aliases (e.g. `清空` / `新会话` / `状态`) and is case-insensitive. Matching is two-layered: **bare aliases match only as the entire message** ("help me write a report" is a normal prompt, not `/help`); **the slash form matches on the first token with arguments passed through** (which is how `/model qwen-max` carries its argument). A normal message that merely contains `/stop` mid-sentence never misfires. Command confirmations go through the channel's normal render-and-send path, so an already-posted "thinking…" placeholder bubble is properly consumed instead of spinning forever.
+
+`/new` vs `/clear`: `/clear` empties the current conversation in place, while `/new` rotates to a brand-new conversation — the previous one stays untouched in the web history, and long-term memory (`PROFILE.md` / `MEMORY.md`) is unaffected by the switch. On top of that, the next message after **12 hours of inactivity** in a conversation also starts a new session automatically, so coming back days later no longer drags the whole old context into a fresh round. The threshold is `aiworker.channel.auto-new-session-idle-hours` (env `AIWORKER_CHANNEL_AUTO_NEW_SESSION_IDLE_HOURS`); set it to `0` to disable automatic rotation (`/new` still works).
 
 ---
 

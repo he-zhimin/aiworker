@@ -1,13 +1,13 @@
 <template>
   <div class="settings-section">
-    <div class="section-header">
-      <div>
-        <h2 class="section-title">{{ t('security.fileGuard.title') }}</h2>
-        <p class="section-desc">{{ t('security.fileGuard.desc') }}</p>
+    <div class="mc-page-header">
+      <div class="mc-page-header__main">
+        <h2 class="mc-page-title">{{ t('security.fileGuard.title') }}</h2>
+        <p class="mc-page-desc">{{ t('security.fileGuard.desc') }}</p>
       </div>
     </div>
 
-    <div class="config-card">
+    <div class="config-card mc-surface-card">
       <div class="setting-item">
         <div class="setting-info">
           <div class="setting-label">{{ t('security.fileGuard.enabled') }}</div>
@@ -28,7 +28,7 @@
       <div class="tag-input tag-input-block">
         <span v-for="path in sensitivePaths" :key="path" class="tag">
           {{ path }}
-          <button class="tag-remove" @click="removeSensitivePath(path)">&times;</button>
+          <button class="tag-remove" :aria-label="t('common.delete')" @click="removeSensitivePath(path)">&times;</button>
         </span>
         <input
           v-model="newSensitivePath"
@@ -37,7 +37,7 @@
           class="tag-input-field"
         />
       </div>
-      <button class="btn-primary btn-sm" style="margin-top: 12px" @click="saveFileGuardConfig">
+      <button class="mc-btn mc-btn--primary" style="margin-top: 12px" @click="saveFileGuardConfig">
         {{ t('common.save') }}
       </button>
     </div>
@@ -103,4 +103,5 @@ onMounted(() => {
 <style scoped>
 .paths-section { margin-top: 8px; }
 .subsection-title { font-size: 16px; font-weight: 600; color: var(--mc-text-primary); margin: 0 0 12px; }
+.tag-remove:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 </style>

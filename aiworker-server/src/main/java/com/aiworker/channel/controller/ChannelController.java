@@ -25,6 +25,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * 渠道管理接口
@@ -62,7 +63,7 @@ public class ChannelController {
             return R.ok(channelService.listChannels());
         }
         long wsId = queryWorkspaceId != null ? queryWorkspaceId
-                : (headerWorkspaceId != null ? headerWorkspaceId : 1L);
+                : (WorkspaceDefaults.orDefault(headerWorkspaceId));
         return R.ok(channelService.listChannelsByWorkspace(wsId));
     }
 
@@ -71,7 +72,7 @@ public class ChannelController {
     @GetMapping("/type/{channelType}")
     public R<List<ChannelEntity>> listByType(@PathVariable String channelType,
                                               @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId) {
-        long wsId = workspaceId != null ? workspaceId : 1L;
+        long wsId = WorkspaceDefaults.orDefault(workspaceId);
         return R.ok(channelService.listChannelsByTypeAndWorkspace(channelType, wsId));
     }
 
@@ -85,13 +86,33 @@ public class ChannelController {
         return R.ok(channel);
     }
 
+    /**
+     * 群聊 @ 唤醒闸门健康位（排障用）：ok / degraded / off / inactive。
+     * degraded = 已开启 require_mention 但拿不到 bot 自身身份，群消息会被丢弃。
+     */
+    @RequireWorkspaceRole("admin")
+    @Operation(summary = "获取渠道 @ 唤醒闸门状态")
+    @GetMapping("/{id}/mention-gate")
+    public R<Map<String, Object>> mentionGate(@PathVariable Long id,
+                                              @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId) {
+        ChannelEntity channel = channelService.getChannel(id);
+        verifyResourceWorkspace(channel.getWorkspaceId(), workspaceId);
+        String status = channelManager.getAdapter(id)
+                .map(com.aiworker.channel.ChannelAdapter::mentionGateStatus)
+                .orElse("inactive");
+        return R.ok(Map.of(
+                "channelId", id,
+                "channelType", String.valueOf(channel.getChannelType()),
+                "mentionGate", status == null ? "n/a" : status));
+    }
+
     @RequireWorkspaceRole("admin")
     @Operation(summary = "创建渠道")
     @PostMapping
     public R<ChannelEntity> create(
             @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId,
             @RequestBody ChannelEntity channel) {
-        channel.setWorkspaceId(workspaceId != null ? workspaceId : 1L);
+        channel.setWorkspaceId(WorkspaceDefaults.orDefault(workspaceId));
         ChannelEntity created = channelService.createChannel(channel);
         // 创建后如果渠道已启用，自动启动（与 toggle 行为对齐）
         if (Boolean.TRUE.equals(created.getEnabled())) {
@@ -253,7 +274,7 @@ public class ChannelController {
             @RequestParam(value = "scope", required = false) String scope,
             @RequestParam(value = "workspaceId", required = false) Long queryWorkspaceId) {
         long ws = queryWorkspaceId != null ? queryWorkspaceId
-                : (headerWorkspaceId != null ? headerWorkspaceId : 1L);
+                : (WorkspaceDefaults.orDefault(headerWorkspaceId));
         // scope=all mirrors /list: probe every channel regardless of workspace.
         List<ChannelEntity> channels = "all".equalsIgnoreCase(scope)
                 ? channelService.listChannels()
@@ -300,7 +321,7 @@ public class ChannelController {
     public R<VerificationResult> preflight(
             @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId,
             @RequestBody PreflightRequest body) {
-        long ws = workspaceId != null ? workspaceId : 1L;
+        long ws = WorkspaceDefaults.orDefault(workspaceId);
         Map<String, Object> config = parseConfigJson(body.configJson());
         return verifierRegistry.find(body.channelType())
                 .map(v -> R.ok(v.verify(new VerificationRequest(body.channelType(), config, ws))))
@@ -323,7 +344,7 @@ public class ChannelController {
     public record PreflightRequest(String channelType, String configJson) {}
 
     private void verifyResourceWorkspace(Long resourceWorkspaceId, Long headerWorkspaceId) {
-        long requestedWs = headerWorkspaceId != null ? headerWorkspaceId : 1L;
+        long requestedWs = WorkspaceDefaults.orDefault(headerWorkspaceId);
         if (resourceWorkspaceId != null && !resourceWorkspaceId.equals(requestedWs)) {
             throw new aiworkerException("err.common.wrong_workspace", 403, "资源不属于当前工作区");
         }

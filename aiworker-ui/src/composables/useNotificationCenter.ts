@@ -12,6 +12,7 @@
  */
 import { computed, onScopeDispose, ref } from 'vue'
 import { notificationApi, type NotificationSummary } from '@/api'
+import { STORAGE_KEYS } from '@/utils/storageKeys'
 
 const POLL_INTERVAL_MS = 15_000
 
@@ -29,7 +30,7 @@ let timer: ReturnType<typeof setInterval> | null = null
 let inFlight = false
 
 function isAdminRole(): boolean {
-  return (localStorage.getItem('role') || 'user') === 'admin'
+  return (localStorage.getItem(STORAGE_KEYS.role) || 'user') === 'admin'
 }
 
 /**

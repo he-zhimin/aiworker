@@ -3,7 +3,7 @@
 > 版本: v1.0
 > 日期: 2026-08-13
 > 阶段: 需求域扩容设计(递归到 `AI-Coding研发平台改造分析.md` 的 P2/P3)
-> 目标: 在"4 类员工 + 8 阶段 workflow"基础上,按业务域(SRM/TMS/WMS)划分员工、建立需求管理域知识库、实现需求生命周期可控调度(排队/取消/召回)、并提供成本与人天对比总览
+> 目标: 在"4 类员工 + 8 阶段 workflow"基础上,按业务域(Demo 及其他业务域)划分员工、建立需求管理域知识库、实现需求生命周期可控调度(排队/取消/召回)、并提供成本与人天对比总览
 > 方案基调: **新增一个需求领域实体 + 轻量调度器 + 少量 tool**,执行仍复用现有 workflow/agent 引擎
 
 ---
@@ -14,7 +14,7 @@
 
 本设计在此基础上,承接三处用户新诉求,并对"域内多需求并发"给出隔离与合并方案:
 
-1. **员工按业务域划分**(SRM/TMS/WMS 等),业务域驱动员工执行。
+1. **员工按业务域划分**(Demo 及其他业务域 等),业务域驱动员工执行。
 2. **需求形成"需求管理域知识库"**,各阶段产物自动沉淀、可检索、可复盘。
 3. **需求生命周期可控调度**(草稿→…→已关闭,可取消/召回)+ **成本与人天对比总览看板**。
 
@@ -37,10 +37,10 @@ RequirementEntity(业务态主记录)  ←→  调度器(DomainScheduler)  ←�
 
 ### 3.1 数据层
 
-- `AgentEntity` 加 `business_domain` 列(varchar,枚举 SRM/TMS/WMS…),Flyway 迁移。
+- `AgentEntity` 加 `business_domain` 列(varchar,枚举 Demo 及其他业务域…),Flyway 迁移。
 - 员工 = 4 角色(梳理/方案/编码/评审)× N 业务域,每行 `(agentType, businessDomain)`。
 - 新增轻量 `BusinessDomainEntity`(表 `aiworker_business_domain`),存每域配置:
-  - `name`(SRM/TMS/WMS)、`workspaceId`
+  - `name`(Demo 及其他业务域)、`workspaceId`
   - `codeKbId`(代码资产 KB)、`requirementKbId`(需求 KB)
   - `gitRepoUrl`(该域代码仓库)、`baseBranch`(主分支名)
   - `concurrency`(该域并发执行位,默认 1)
@@ -58,21 +58,21 @@ RequirementEntity(业务态主记录)  ←→  调度器(DomainScheduler)  ←�
 
 ### 3.3 一键建域(BusinessDomainService)
 
-新增 `BusinessDomainService.provision(BusinessDomainProvisionRequest)`,把建域底座封装为**可重复执行**的原子命令,输入 `name`(SRM)、`codeDir`(代码库路径)、`concurrency`(并发位)、`baseBranch`(主分支),自动完成:
+新增 `BusinessDomainService.provision(BusinessDomainProvisionRequest)`,把建域底座封装为**可重复执行**的原子命令,输入 `name`(Demo)、`codeDir`(代码库路径)、`concurrency`(并发位)、`baseBranch`(主分支),自动完成:
 
 1. 建 workspace(若该域不存在),`basePath` 指向 `codeDir`。
-2. 建代码资产库 `SRM-代码资产` + 需求库 `SRM-需求`,`updateSourceDirectory(codeDir)` + 开启 watcher 定时同步。
+2. 建代码资产库 `Demo-代码资产` + 需求库 `Demo-需求`,`updateSourceDirectory(codeDir)` + 开启 watcher 定时同步。
 3. 建 4 个域员工(梳理/方案/编码/评审),`agentType` 用 `plan_execute` / `react`,systemPrompt 带域上下文。
 4. `AgentBindingService.setKbBindings` 把 4 员工绑上两个 KB,编码员工 `primaryKbId = 代码资产库`。
 5. 写 `BusinessDomainEntity` 配置(记下各 id / gitRepoUrl / baseBranch / concurrency)。
 6. 幂等:检测到同名域已存在则跳过或报错,不重复建。
 
-对外暴露 `POST /api/v1/business-domains`(一键建域)+ 列表/详情(看板筛选用)。改造启动时用 `data.sql` 或首次调用预置 SRM/TMS/WMS 三域。
+对外暴露 `POST /api/v1/business-domains`(一键建域)+ 列表/详情(看板筛选用)。改造启动时用 `data.sql` 或首次调用预置 Demo 及其他业务域 三域。
 
 ### 3.4 知识库分层
 
 - **代码资产库**:每域一个 `codeKbId`,`WikiDirectoryScanService` 扫描前后端代码目录 + `WikiSourceWatcherService` 定时同步;测试库连接信息做成一个 wiki 页面。这是员工检索底座。
-- **需求 KB**:每域一个 `requirementKbId`(命名如 `SRM-需求`),由 `WikiKnowledgeBaseService.create(...)` 创建。域内需求产物归档于此,靠命名/`pageType` 区分单条需求。
+- **需求 KB**:每域一个 `requirementKbId`(命名如 `Demo-需求`),由 `WikiKnowledgeBaseService.create(...)` 创建。域内需求产物归档于此,靠命名/`pageType` 区分单条需求。
 
 ---
 
@@ -197,27 +197,27 @@ RequirementEntity(业务态主记录)  ←→  调度器(DomainScheduler)  ←�
 
 ## 10. 分期落地
 
-**落地总策略(2026-08-13):SRM 单域先行验证,再逐步推广。** 先聚焦 SRM 一个域跑通"域底座 → 需求闭环 → 成本看板"完整链路并验证,验证通过后,用同一套「一键建域 + 需求域机制」推广到 TMS/WMS,避免一次性铺开多个域。
+**落地总策略(2026-08-13):Demo 单域先行验证,再逐步推广。** 先聚焦 Demo 一个域跑通"域底座 → 需求闭环 → 成本看板"完整链路并验证,验证通过后,用同一套「一键建域 + 需求域机制」推广到 其他业务域,避免一次性铺开多个域。
 
-- **MVP 目标**:SRM 域底座建成 + 4 员工在 SRM 域跑通需求→交付闭环 + 失败重试/转人工 + token 成本展示。
+- **MVP 目标**:Demo 域底座建成 + 4 员工在 Demo 域跑通需求→交付闭环 + 失败重试/转人工 + token 成本展示。
 - **暂缓**:取消/召回(不做)、联合评审会签(可先串两节点)、CI/CD 完整编排(可先做测试串联)。
-- **推广**:SRM 验证通过后,按 `BusinessDomainService` 一键建域复制到 TMS/WMS。
+- **推广**:Demo 验证通过后,按 `BusinessDomainService` 一键建域复制到 其他业务域。
 
-### Part A(域底座,SRM 先行)
-- `business_domain` 字段 + 业务域配置 + 一键建域 `BusinessDomainService`(建 SRM workspace+两 KB+四员工+绑定)。
-- SRM 代码资产库导入(前后端代码目录 + 测试库连接信息 wiki 页面)。
+### Part A(域底座,Demo 先行)
+- `business_domain` 字段 + 业务域配置 + 一键建域 `BusinessDomainService`(建 Demo workspace+两 KB+四员工+绑定)。
+- Demo 代码资产库导入(前后端代码目录 + 测试库连接信息 wiki 页面)。
 - 需求实体与状态机骨架(草稿→…→已关闭 + 失败待处理)。
 
-### Part B(可控调度,SRM 域内)
+### Part B(可控调度,Demo 域内)
 - DomainScheduler 每域并发队列(N 并发位)。
 - 失败自动重试 1 次 → 转人工【失败待处理】。
-- 需求看板(SRM 域)。
+- 需求看板(Demo 域)。
 
-### Part C(成本与沉淀,SRM 闭环)
+### Part C(成本与沉淀,Demo 闭环)
 - token 按需求聚合 + 单价展示 + 自动沉淀到需求 KB + 总览看板。
 
-### Part D(编码增强,SRM 单域验证核心)
-- Git rebase/merge/冲突解决 + ACP 异步化(依赖能力点,SRM 域单独验证编码员工真实可用性)。
+### Part D(编码增强,Demo 单域验证核心)
+- Git rebase/merge/冲突解决 + ACP 异步化(依赖能力点,Demo 域单独验证编码员工真实可用性)。
 
 ---
 

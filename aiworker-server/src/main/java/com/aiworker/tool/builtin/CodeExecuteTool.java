@@ -69,6 +69,10 @@ public class CodeExecuteTool {
     @Autowired
     private AgentBindingResolver agentBindingResolver;
 
+    // Package-private so trust-mode tests can drive it without Spring wiring.
+    @Autowired(required = false)
+    com.aiworker.sandbox.SandboxProperties sandboxProperties = new com.aiworker.sandbox.SandboxProperties();
+
     @com.aiworker.tool.ConcurrencyUnsafe("code execution can have arbitrary side effects on the host process and filesystem")
     @Tool(name = "execute_code", description = """
         Execute a snippet of code you write, in python, bash, or node.
@@ -117,6 +121,13 @@ public class CodeExecuteTool {
     ) {
         log.info("[CodeExecute] language={}, skill={}, codeChars={}",
                 language, skillName, code == null ? 0 : code.length());
+
+        if (sandboxProperties.sandboxRequired()) {
+            // execute_code has no sandbox execution path, so sandbox-only
+            // posture disables it outright rather than silently running inline.
+            return formatError("Sandbox trust mode forbids inline host execution: tool=execute_code, "
+                    + "trustMode=sandbox-only, sandboxEnabled=" + sandboxProperties.isEnabled());
+        }
 
         if (MemberFileIsolation.isEnabled() && skillName != null && !skillName.isBlank()) {
             return formatError("Shared skill execution is unavailable in member isolation mode");

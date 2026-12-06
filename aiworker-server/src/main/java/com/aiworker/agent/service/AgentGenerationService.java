@@ -28,6 +28,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Turns a single natural-language requirement into a ready-to-review employee
@@ -65,7 +66,7 @@ public class AgentGenerationService {
             throw new aiworkerException("err.agent.generate_empty", 400,
                     "Please describe the employee you want to create");
         }
-        long wsId = workspaceId != null ? workspaceId : 1L;
+        long wsId = WorkspaceDefaults.orDefault(workspaceId);
 
         ModelConfigEntity defaultModel = modelConfigService.getDefaultModel();
         if (defaultModel == null) {

@@ -96,6 +96,8 @@ aiworker:
 
 aiworker 出厂带 `admin` / `admin123`。**除了你自己笔记本之外的任何部署都必须立刻改。**
 
+启动时若发现 `admin` 仍是出厂口令：设置了 `AIWORKER_ADMIN_INITIAL_PASSWORD` 会自动替换为该值（BCrypt 重新编码，仅生效一次）；未设置则启动日志打印 WARN。口令被改过后该变量不再生效，不会覆盖你自己设的密码。
+
 ### Spring Security 配置
 
 - **无状态会话**——服务端不存 session；所有状态都在 JWT 里
@@ -438,43 +440,58 @@ aiworker:
 
 ## 审计日志
 
-每一个安全相关的动作都被记在 `aiworker_audit_event`。**仅追加**——你不能改一条已有的记录，按配置的窗口（默认 90 天）保留。
+安全记录按用途分为三类，不能把“操作审计”和“工具审批结果”混为一谈：
+
+| 类型 | 数据表 | 记录内容 |
+|------|--------|----------|
+| 操作审计 | `aiworker_audit_event` | 登录、配置变更等操作事件及操作者、IP、结果 |
+| Tool Guard 审计 | `aiworker_tool_guard_audit_log` | 每次工具调用匹配的规则、最终 Guard 决定、严重级别、审批与自动批准结果 |
+| 审批最终决策 | `aiworker_approval_resolution_log` | 一次审批链路的最终结果及决策来源：`USER_MANUAL`、`AUTO_GRANT`、`HARD_BLOCK`、`TIMEOUT` |
+
+原始审批请求另存于 `aiworker_tool_approval`；Guard 审计记录的是规则评估事实，最终决策日志避免在统计时重复计算。
 
 ### 记什么
 
 | 事件类型 | 捕获的数据 |
 |----------|------------|
 | **工具调用** | 工具名、参数、结果摘要、耗时、Agent、工作空间 |
-| **Tool Guard 决定** | 匹配的规则、执行的动作、规则 ID |
-| **审批** | 谁批准/拒绝、什么时候、备注 |
+| **Tool Guard 决定** | 匹配的规则、执行的动作、规则 ID、自动批准结果 |
+| **审批** | 谁批准/拒绝、什么时候、备注、最终决策来源 |
 | **File Guard 决定** | 路径、允许/拒绝、原因 |
 | **技能执行** | 技能名、参数、Agent |
 | **登录事件** | 用户、IP、成功/失败 |
 | **配置变更** | 安全相关设置的旧值和新值 |
 
-### 记录结构
+### 定位触发消息
+
+新产生的工具安全记录会携带以下关联标识：
 
 ```
-timestamp       什么时候发生
-user_id         谁做的（自动事件是 system）
-action          做了什么
-resource        对什么做的
-details         具体细节的 JSON
-result          success / failure / denied
-ip_address      源 IP（可用时）
-workspace_id    属于哪个工作空间
+user_message_id  实际保存到 aiworker_message 的用户消息 ID
+run_id           一次顶层 Agent 对话运行的逻辑 ID（审批重放时保持不变）
+trace_id         执行链路关联 ID
+tool_call_id     模型返回的 AssistantMessage.ToolCall.id
+pending_id       经过 createPending 时的审批请求 ID
 ```
+
+这些标识从保存用户消息开始，贯穿 Guard 审计、待审批记录、数据库恢复和最终决策日志。委派子 Agent 会先保存自己的用户消息，再绑定实际消息 ID，不会把父会话的消息 ID 配到子会话。系统不会通过“查询该会话最新用户消息”来猜测来源；定时任务、团队任务等非聊天入口使用自己的运行标识，嵌套团队运行 ID 会限制在数据库字段长度内。审批请求重放会保留原来的消息和运行标识。
+
+在 `设置 → 安全与审批 → 审计日志` 展开一条记录即可查看关联标识。存在完整的消息、会话和 Agent 信息时，点击 **查看触发消息** 打开对应会话；若消息不在最近一页，会继续向前分页加载，找到后滚动到消息并短暂高亮。页面会提示“未找到”或“已达到加载上限”等结果，不会无限加载。
+
+**历史数据兼容性**：升级前产生的记录、未持久化用户消息的入口或缺失关联信息的记录允许这些字段为空。界面会标注为历史记录，不猜测、不回填消息 ID，也不提供精确跳转。消息 ID 以字符串形式传输，避免浏览器丢失雪花 ID 精度。
 
 ### 查询
 
-`设置 → 安全与审批 → 审计日志`：按时间范围、事件类型、用户、工作空间、结果过滤。导出 CSV。
+`设置 → 安全与审批 → 审计日志`：按时间范围、工具名、决定、会话过滤。导出 CSV。
 
-API：
+Tool Guard 审计 API（需要工作空间管理员权限）：
 
 ```bash
-curl "http://localhost:18088/api/v1/audit/events?from=2026-04-01&to=2026-04-11&action=tool_call" \
+curl "http://localhost:18088/api/v1/security/audit/logs?page=1&size=20&decision=BLOCK" \
   -H "Authorization: Bearer <token>"
 ```
+
+该接口读取 `aiworker_tool_guard_audit_log`，不是操作审计的 `/api/v1/audit/events`。
 
 ---
 

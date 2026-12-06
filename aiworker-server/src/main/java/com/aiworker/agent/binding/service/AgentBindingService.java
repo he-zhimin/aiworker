@@ -43,6 +43,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Agent 能力绑定服务
@@ -429,8 +430,8 @@ public class AgentBindingService implements AgentBindingResolver {
         if (Boolean.TRUE.equals(skill.getBuiltin())) {
             return;
         }
-        long agentWs = agent.getWorkspaceId() == null ? 1L : agent.getWorkspaceId();
-        long skillWs = skill.getWorkspaceId() == null ? 1L : skill.getWorkspaceId();
+        long agentWs = WorkspaceDefaults.orDefault(agent.getWorkspaceId());
+        long skillWs = WorkspaceDefaults.orDefault(skill.getWorkspaceId());
         if (agentWs != skillWs) {
             throw new aiworkerException("err.skill.cross_workspace_binding", 403,
                     "Skill " + skillId + " (workspace=" + skillWs
@@ -591,11 +592,16 @@ public class AgentBindingService implements AgentBindingResolver {
         // enabled, use the tool-guard deny path in AgentGraphBuilder.
         if (!toolsDisabled) {
             Set<String> enabledMcpTools = getEnabledMcpToolNames();
+            Set<String> exclusiveMcpTools = getExclusiveMcpToolNames();
             boolean agentScopedMcpExplicitly = directTools != null && !directTools.isEmpty()
-                    && !Collections.disjoint(directTools, enabledMcpTools);
+                    && (!Collections.disjoint(directTools, enabledMcpTools)
+                        || !Collections.disjoint(directTools, exclusiveMcpTools));
             if (!agentScopedMcpExplicitly) {
                 merged.addAll(enabledMcpTools);
             }
+            // Exclusive MCP tools (datasource-scoped) are never auto-inherited:
+            // an agent only gains them through an explicit binding row, which
+            // directTools already contributed above.
         }
 
         return merged;
@@ -612,12 +618,40 @@ public class AgentBindingService implements AgentBindingResolver {
             return availableToolService.listAvailable().stream()
                     .filter(t -> "mcp".equals(t.getSource()))
                     .filter(AvailableToolDTO::getAvailable)
+                    .filter(t -> !t.getExclusive())
                     .map(AvailableToolDTO::getName)
                     .filter(n -> n != null && !n.isBlank())
                     .collect(Collectors.toCollection(LinkedHashSet::new));
         } catch (Exception e) {
             log.warn("AvailableToolService unavailable while computing effective tool allowlist; "
                     + "MCP tools will be excluded for this resolve cycle: {}", e.getMessage());
+            return Collections.emptySet();
+        }
+    }
+
+    /**
+     * Names of MCP tools that are scoped to a single business resource
+     * (currently datasource MCP). Unlike {@link #getEnabledMcpToolNames()}
+     * these are never auto-inherited by unrestricted agents; they only reach
+     * an agent through an explicit binding row. Used by
+     * {@code AgentGraphBuilder} to deny them on the global-default path so a
+     * never-configured agent cannot query every registered datasource.
+     */
+    public Set<String> getExclusiveMcpToolNames() {
+        try {
+            return availableToolService.listAvailable().stream()
+                    .filter(t -> "mcp".equals(t.getSource()))
+                    .filter(AvailableToolDTO::getAvailable)
+                    .filter(AvailableToolDTO::getExclusive)
+                    .map(AvailableToolDTO::getName)
+                    .filter(n -> n != null && !n.isBlank())
+                    .collect(Collectors.toCollection(LinkedHashSet::new));
+        } catch (Exception e) {
+            // Fail open for the deny list would leak datasources; fail closed
+            // would need the names we just failed to load. Returning empty
+            // means the graph keeps its previous behaviour, so we log loudly.
+            log.warn("Cannot resolve exclusive MCP tool names; datasource tools may be visible: {}",
+                    e.getMessage());
             return Collections.emptySet();
         }
     }
@@ -662,7 +696,12 @@ public class AgentBindingService implements AgentBindingResolver {
      *
      * <p>Add new entries here only after verifying the tool is genuinely
      * agent-wide, not skill-specific. Tools added here bypass the
-     * {@link #getEffectiveToolNames} allowlist completely.
+     * {@link #getEffectiveToolNames} allowlist completely — with the deliberate
+     * exception of file/code mutation tools ({@code write_file}, {@code edit_file},
+     * {@code send_file}, {@code execute_shell_command}, {@code execute_code}),
+     * which must be explicitly ticked in the agent tool picker. They are kept out
+     * of this set so an agent that was never granted write access cannot modify
+     * code, write files, execute commands, or push artifacts to IM channels.
      */
     private static final Set<String> SYSTEM_LEVEL_TOOLS = Set.of(
             // Structured memory primitives — used by every agent regardless
@@ -766,15 +805,9 @@ public class AgentBindingService implements AgentBindingResolver {
             "web_search",
             "browser_use",
             "read_file",
-            "send_file",
-            "write_file",
-            "edit_file",
-            "execute_shell_command",
-            // Inline code execution — an agent-wide capability alongside shell.
-            // Lets any agent act on a documentation-only skill (a SKILL.md with
-            // no scripts) by writing and running the code its instructions
-            // describe. Dangerous code is screened by the same tool guard.
-            "execute_code",
+            // File/code mutation tools are intentionally absent here: they must
+            // be explicitly ticked in the agent tool picker (or contributed by
+            // an explicitly bound skill) before they become callable.
             "detect_file_type",
             "extract_document_text",
             "extract_pdf_text",
@@ -1101,8 +1134,8 @@ public class AgentBindingService implements AgentBindingResolver {
             throw new aiworkerException("err.wiki.kb_not_found", 404,
                     "Knowledge base 不存在: " + kbId);
         }
-        long agentWs = agent.getWorkspaceId() == null ? 1L : agent.getWorkspaceId();
-        long kbWs = kb.getWorkspaceId() == null ? 1L : kb.getWorkspaceId();
+        long agentWs = WorkspaceDefaults.orDefault(agent.getWorkspaceId());
+        long kbWs = WorkspaceDefaults.orDefault(kb.getWorkspaceId());
         if (agentWs != kbWs) {
             throw new aiworkerException("err.wiki.cross_workspace_kb_binding", 403,
                     "Knowledge base " + kbId + " (workspace=" + kbWs

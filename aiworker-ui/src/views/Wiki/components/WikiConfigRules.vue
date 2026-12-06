@@ -11,23 +11,23 @@
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
               </svg>
-              <span>处理规则</span>
+              <span>{{ t('wiki.configPanel.rulesUI.title') }}</span>
               <span class="cfg-modal__kb">{{ kbName }}</span>
             </div>
             <div class="cfg-modal__mode-switch">
               <button :class="['mode-btn', { active: mode === 'guided' }]" @click="mode = 'guided'">
                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
-                向导
+                {{ t('wiki.configPanel.rulesUI.guided') }}
               </button>
               <button :class="['mode-btn', { active: mode === 'source' }]" @click="switchToSource">
                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
-                源码
+                {{ t('wiki.configPanel.rulesUI.source') }}
               </button>
             </div>
             <div class="cfg-modal__actions">
-              <button class="btn-cfg-reset" @click="resetRules">重置</button>
+              <button class="btn-cfg-reset" @click="resetRules">{{ t('common.reset') }}</button>
               <button class="btn-cfg-save" :disabled="saving" @click="save">
-                {{ saving ? '保存中…' : '保存' }}
+                {{ saving ? t('common.saving') : t('common.save') }}
               </button>
               <button class="btn-cfg-close" @click="emit('close')">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -43,7 +43,7 @@
             <!-- ── Guided mode ── -->
             <div v-if="mode === 'guided'" class="guided-wrap">
               <div class="guided-intro">
-                选择启用的规则 — AI 在生成页面时会严格遵循。选中即生效，不需要写配置文件。
+                {{ t('wiki.configPanel.rulesUI.intro') }}
               </div>
 
               <div v-for="cat in categories" :key="cat.id" class="rule-cat">
@@ -68,7 +68,7 @@
                   <textarea
                     v-model="customExtra"
                     class="custom-rules-textarea"
-                    placeholder="# 自定义规则&#10;&#10;- 用 Markdown 写额外规则…"
+                    :placeholder="t('wiki.configPanel.rulesUI.customPlaceholder')"
                     rows="5"
                   />
                 </div>
@@ -78,10 +78,10 @@
               <div class="guided-preview">
                 <div class="guided-preview__header">
                   <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-                  生成预览
-                  <button class="guided-preview__edit" @click="switchToSource">切换到源码编辑</button>
+                  {{ t('wiki.configPanel.rulesUI.preview') }}
+                  <button class="guided-preview__edit" @click="switchToSource">{{ t('wiki.configPanel.rulesUI.switchToSource') }}</button>
                 </div>
-                <pre class="guided-preview__content">{{ generatedContent || '（未选择任何规则）' }}</pre>
+                <pre class="guided-preview__content">{{ generatedContent || t('wiki.configPanel.rulesUI.emptyPreview') }}</pre>
               </div>
             </div>
 
@@ -89,8 +89,8 @@
             <div v-else class="source-wrap">
               <div class="source-bar">
                 <span class="source-lang">Markdown</span>
-                <span class="source-lines">{{ sourceContent.split('\n').length }} 行</span>
-                <button class="source-back" @click="mode = 'guided'">← 返回向导</button>
+                <span class="source-lines">{{ t('wiki.configPanel.rulesUI.lineCount', { count: sourceContent.split('\n').length }) }}</span>
+                <button class="source-back" @click="mode = 'guided'">{{ t('wiki.configPanel.rulesUI.backToGuided') }}</button>
               </div>
               <textarea
                 ref="sourceEl"
@@ -110,6 +110,9 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, reactive } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n()
 
 const props = defineProps<{
   open: boolean
@@ -289,7 +292,7 @@ function save() {
   position: fixed;
   inset: 0;
   z-index: 3100;
-  background: rgba(0,0,0,0.48);
+  background: var(--wiki-config-rules-cfg-modal-overlay-bg);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -301,7 +304,7 @@ function save() {
   height: min(88vh, 760px);
   background: var(--mc-bg-elevated);
   border-radius: 18px;
-  box-shadow: 0 24px 64px rgba(0,0,0,0.28);
+  box-shadow: 0 24px 64px var(--wiki-config-rules-cfg-modal-shadow);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -358,7 +361,7 @@ function save() {
   transition: all 0.15s;
   white-space: nowrap;
 }
-.mode-btn.active { background: var(--mc-bg-elevated); color: var(--mc-text-primary); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+.mode-btn.active { background: var(--mc-bg-elevated); color: var(--mc-text-primary); font-weight: 600; box-shadow: 0 1px 3px var(--wiki-config-rules-mode-btn-active-shadow); }
 .cfg-modal__actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .btn-cfg-reset { padding: 5px 12px; border: 1px solid var(--mc-border); border-radius: 7px; background: transparent; color: var(--mc-text-secondary); font-size: 12px; cursor: pointer; }
 .btn-cfg-reset:hover { background: var(--mc-bg-sunken); }

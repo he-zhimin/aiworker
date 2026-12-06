@@ -1,18 +1,19 @@
 # Workflow
 
-::: tip New in 1.3.0
-Workflow orchestration is available from v1.3.0. Earlier releases (v1.2.0 and below) do not ship this capability.
+::: tip Current status
+Workflows now ship with a **canvas editor** and a **run workbench**: a v2 graph (edges, node kinds, retry/rework) can be authored visually, compiled, published, and started on demand; every run is replayable at `/runs/{runId}`.
+
+For the full requirement → merge loop (code projects, delivery MRs, quality gates, cost, runners), see **[AI-Coding Delivery Loop](./loopforge)**.
 :::
 
-**What workflow is**: a way to compose multiple digital employees plus system actions (approval / channel dispatch / memory write) into a linear-step business process. Each step can be gated by the previous step's output, fan out in parallel, wait for human approval, or persist results into an employee's `MEMORY.md`.
+**What workflow is**: a way to compose multiple digital employees plus system actions (approval / channel dispatch / memory write) into a business process. Each step can be gated by the previous step's output, fan out in parallel, wait for human approval, or persist results into an employee's `MEMORY.md`. v2 graphs add explicit edges and richer node kinds.
 
 **What workflow is not**:
 - Not a replacement for ReAct / Plan-and-Execute — single-agent multi-turn reasoning still lives in those engines
-- Not a low-code drag-and-drop if/else builder — v0 is **JSON-first** (canvas comes in v1)
-- Not a 30-node Dify-style orchestrator — aiworker workflows stay deliberately minimal: **a linear array of steps with one `mode` field expressing the control flow**
+- Not a 30-node Dify-style orchestrator — the linear v1 array is still the default authoring shape: **one `mode` field expresses the control flow**
 
-::: warning v1.3.0 scope
-v0 = internal alpha. **7 step modes + 6 trigger pattern types**. `loop` and `invoke_skill` are deferred. Run it on a flagship account / internal workspace before rolling out broadly.
+::: warning Version scope
+Both graph formats are accepted: **v1** (`schemaVersion: "1.0"`, a linear step array) and **v2** (`schemaVersion: "2.0"`, steps + edges + node kinds). `loop` and `invoke_skill` remain deferred; use `maxAttempts` / `reworkPolicy` for retry-style needs.
 :::
 
 ---
@@ -84,7 +85,20 @@ How it reads:
 
 ## Core concepts
 
-### Seven step modes (v1.3.0)
+### v2 graphs: edges and node kinds
+
+`schemaVersion: "2.0"` keeps the step shape and adds a graph layer:
+
+| Field | Meaning |
+|---|---|
+| `edges[]` | `{ from, to, type }` with `success` / `failure` / `conditional` |
+| `nodeKind` | `AGENT` / `TEAM` / `SCRIPT` / `APPROVAL` / `SOP` / `REMOTE` |
+| `maxAttempts` / `maxReworks` / `reworkPolicy` | Retry and rework limits per node |
+| `artifactContract` | What the node must produce, checked by the runtime |
+
+The canvas lists **顺序 / 扇出 / 汇聚 / 条件 / 等待审批 / 分发渠道 / 写入记忆** node types when adding a node, and can switch between layout and JSON editing.
+
+### Seven step modes (v1)
 
 | Mode | Behavior | Required fields | Key semantics |
 |---|---|---|---|
@@ -96,7 +110,7 @@ How it reads:
 | `dispatch_channel` | Multi-channel delivery of `{{input}}` | `channels[]` | Per-channel failure follows `errorMode` |
 | `write_memory` | Writes employee memory file | `employeeId`, `file`, `mergeStrategy` | Four strategies: `append` / `replace_section` / `upsert_kv` / `overwrite` |
 
-> **Not in v1.3.0**: `loop` (iterate N times or per-item over an array) and `invoke_skill` (call a skill without going through an employee). Coming based on user feedback.
+> **Not yet available**: `loop` (iterate N times or per-item over an array) and `invoke_skill` (call a skill without going through an employee). v2 graphs cover retry/rework through `maxAttempts` / `reworkPolicy`.
 
 > **`await_approval` channel notifications (actually delivered since 1.7.0)**: each element of `approverChannels[]` is either
 > - `"channelType"` (e.g. `"web"`) — **not actively pushed**; resolve from the admin side; or
@@ -157,22 +171,20 @@ Publish runs `WorkflowCompiler.validate(graphJson) → List<CompileError>`. Each
 
 ### Entry point
 
-`Workflows` (sidebar) → list → **+ New**.
+`Settings → Workflows` (route `/settings/workflows`) → list → **+ New**.
 
 ::: tip
-The Workflows list is empty on a fresh install. That's intentional — v0 ships no built-in templates; flagship accounts co-author them.
+The Workflows list is empty on a fresh install. There are no built-in business templates — author your own, or ask the draft generator for a first pass.
 :::
 
-### Editor (v1.3.0 = JSON only)
+### Editor: canvas + JSON
 
-- **Monaco editor**: JSON-schema validation, autocomplete, static Pebble checking
+- **Canvas**: add nodes (顺序 / 扇出 / 汇聚 / 条件 / 等待审批 / 分发渠道 / 写入记忆), toggle layout, switch to JSON editing for full control
+- **JSON**: schema validation, autocomplete, static Pebble checking
 - **Template dropdown**: built-in skeletons fetched from `GET /api/v1/workflows/draft/templates`
 - **Pre-compile**: `POST /api/v1/workflows/{id}/compile` returns compile diagnostics — **does not write a revision, does not actually run**
 - **Publish**: compile → ACL validate → write a new `aiworker_workflow_revision` row (integer revision +1)
-
-::: warning Canvas comes in v1
-The `@vue-flow/core` canvas has a UI shell in v1.3.0, but it renders the step array as a node chain — **not** drag-to-edit. Double-click a node to open its field form; the primary edit path is still JSON. Full visual editing lands in v1.4+.
-:::
+- **Run now**: enabled once a revision is published; starts a real run and opens the workbench
 
 ### Natural language → workflow draft (v1.3.0)
 
@@ -197,17 +209,20 @@ Response shape:
 The generator **never publishes directly** — it only emits a draft (via `saveDraft`); a human still has to review → compile → publish. The generated JSON may carry compile errors; the author cleans them up before publishing.
 :::
 
-### Run history
+### Run workbench
 
-Every run persists as `aiworker_workflow_run` + `aiworker_workflow_run_step`. Detail view shows:
-- Per-step input / output (payload URI references)
-- Per-step duration + token usage
-- Cross-step failure chain highlight
-- For paused `await_approval` steps: who's approving, how long it's been waiting
+Every run persists as `aiworker_workflow_run` + `aiworker_workflow_run_step`, and is replayable at `/runs/{runId}`:
+
+- **Snapshot graph** — the graph as it ran
+- **Timeline / event stream** — per-step start, end, duration, token usage
+- **Checkpoints** — resumable state
+- **Workspace files** — what the run produced
+- **SCM diff** — code changes, with repository context
+- **Sandbox terminal** (admin) — inspect the execution sandbox
 
 ### Trigger sources
 
-A workflow run can only start through [Triggers](./triggers.md) or via `await_approval` resume — v0 has no "fire one now" endpoint. See API reference above for details.
+A run starts from one of three paths: **Run now** (manual, `POST /{id}/runs`), a [Trigger](./triggers.md), or `await_approval` resume.
 
 ::: tip 1.4.0: triggers now live in the Scheduler
 As of v1.4.0, **Scheduled Jobs** and **Triggers** are merged into a single **Scheduler** page (`Settings → Scheduler`, route `/settings/scheduler`) with three tabs: **Scheduled Jobs / Event Triggers / Run History**. To attach a trigger to a workflow, create a `target_type=workflow` rule on the Scheduler's **Event Triggers** tab. See [Triggers](./triggers.md).
@@ -230,12 +245,13 @@ All endpoints live under `/api/v1/workflows/`. Requests must carry the `X-Worksp
 | `PUT` | `/api/v1/workflows/{id}/draft` | Save the inline draft graph_json (does not compile) |
 | `DELETE` | `/api/v1/workflows/{id}` | Soft-delete |
 
-### Compile / Publish
+### Compile / Publish / Run
 
 | Method | Path | Description |
 |---|---|---|
 | `POST` | `/api/v1/workflows/{id}/compile` | Compile the current draft and return diagnostics — **does not persist a revision** |
 | `POST` | `/api/v1/workflows/{id}/publish` | Compile + persist a new revision; updates `latest_revision_id` |
+| `POST` | `/api/v1/workflows/{id}/runs?userId=` | **Run now** — execute the published revision; `triggeredBy` becomes `manual:<userId>` |
 
 ### Draft generator (built-in in v1.3.0)
 
@@ -254,13 +270,12 @@ All endpoints live under `/api/v1/workflows/`. Requests must carry the `X-Worksp
 | `GET` | `/api/v1/workflows/runs/{runId}` | One run's detail + all step rows (input / output / duration) |
 | `POST` | `/api/v1/workflows/runs/{runId}/resume` | Resume from `await_approval` pause (called automatically when an approval lands; not for manual use) |
 
-::: warning v0 has no standalone "start run" endpoint
-There are only two paths to actually start a workflow run:
+::: tip Three ways to start a run
+1. **Run now** — the workflow must be **enabled and published**; `POST /api/v1/workflows/{id}/runs?userId=<id>` with `{"inputs":{...}}` records `triggeredBy = manual:<userId>`
+2. **Via a trigger** — configure a trigger in [Triggers](./triggers.md) pointing at this workflow (`target_type=workflow`)
+3. **Via `await_approval` resume** — the resume endpoint pushes a paused run forward
 
-1. **Via a trigger** — configure a trigger in [Triggers](./triggers.md) pointing at this workflow (`target_type=workflow`); when an event arrives the engine starts the run
-2. **Via `await_approval` resume** — the resume endpoint pushes a paused run forward
-
-There is **no** `POST /api/v1/workflows/{id}/runs` "fire one now" endpoint in v0. For a dry run, use `/draft/preview-compile` to get compile output (**compile only — no persist, no real run**), or attach a temporary webhook trigger. A manual run-start endpoint is on the RFC but lands in a later release.
+For a dry run without execution, use `/draft/preview-compile` (compile only — no persist, no run).
 :::
 
 ---
@@ -326,19 +341,19 @@ The workflow subsystem touches 8 tables:
 
 ---
 
-## Known limitations (v1.3.0)
+## Known limitations
 
-- **No drag-to-edit canvas** — the canvas is read-only chain rendering; primary edit path is JSON
-- **No `loop` step** — can't iterate per-item or retry N times. Workaround: a fixed number of `fan_out` branches, or higher-level scheduling of multiple runs
+- **No `loop` step** — can't iterate per-item. Workaround: a fixed number of `fan_out` branches, or v2 `maxAttempts` / `reworkPolicy` for retries
 - **No `invoke_skill` step** — skills must be attached to an agent and invoked through the agent
 - **No cross-workspace sharing** — to reuse a workflow template across workspaces, copy it
 - **No realtime collaborative editing** — concurrent edits to the same draft: **last write wins**
-- **No per-step retry policy** — `errorMode.retry` is step-wide; finer-grained retry is deferred
+- **Retry is node-wide** — finer-grained per-branch retry is not exposed in the UI
 
 ---
 
 ## Related
 
+- [AI-Coding Delivery Loop](./loopforge.md) — requirement → publish → run → delivery → merge
 - [Triggers](./triggers.md) — workflow's event entry point
 - [Approval & security](./security.md) — what `await_approval` plugs into
 - [Agents](./agents.md) — what `agentName` references

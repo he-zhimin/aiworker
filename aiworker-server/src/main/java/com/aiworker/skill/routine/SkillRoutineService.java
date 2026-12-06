@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import com.aiworker.skill.routine.model.SkillRoutineCandidateEntity;
 import com.aiworker.skill.routine.repository.SkillRoutineCandidateMapper;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -44,7 +45,7 @@ public class SkillRoutineService {
      * @param limit  maximum rows
      */
     public List<Map<String, Object>> list(String status, int limit) {
-        return list(status, limit, 1L);
+        return list(status, limit, WorkspaceDefaults.id());
     }
 
     public List<Map<String, Object>> list(String status, int limit, Long workspaceId) {
@@ -78,7 +79,7 @@ public class SkillRoutineService {
      * the next nightly pass would simply re-detect the same pattern.
      */
     public Map<String, Object> dismiss(Long id) {
-        return dismiss(id, 1L);
+        return dismiss(id, WorkspaceDefaults.id());
     }
 
     public Map<String, Object> dismiss(Long id, Long workspaceId) {
@@ -91,7 +92,7 @@ public class SkillRoutineService {
 
     /** Put a dismissed candidate back under observation. */
     public Map<String, Object> reopen(Long id) {
-        return reopen(id, 1L);
+        return reopen(id, WorkspaceDefaults.id());
     }
 
     public Map<String, Object> reopen(Long id, Long workspaceId) {
@@ -110,7 +111,7 @@ public class SkillRoutineService {
      * the thresholds, so an explicit request is allowed through.
      */
     public Map<String, Object> promoteNow(Long id) {
-        return promoteNow(id, 1L);
+        return promoteNow(id, WorkspaceDefaults.id());
     }
 
     public Map<String, Object> promoteNow(Long id, Long workspaceId) {
@@ -164,6 +165,6 @@ public class SkillRoutineService {
     }
 
     private static long normalizeWorkspaceId(Long workspaceId) {
-        return workspaceId != null && workspaceId > 0 ? workspaceId : 1L;
+        return WorkspaceDefaults.orDefault(workspaceId);
     }
 }

@@ -92,8 +92,20 @@ public class NodeStreamingChatHelper {
      */
     private final com.aiworker.llm.failover.AvailableProviderPool providerPool;
 
+    /**
+     * Optional per-provider bulkhead (concurrency + minute budgets). Every
+     * primary attempt and every fallback attempt takes a permit for the span
+     * of the call; a provider that cannot hand one out within its short wait
+     * is skipped so the turn reaches a healthy fallback faster. {@code null}
+     * disables the bulkhead (tests, legacy callers).
+     */
+    private final com.aiworker.llm.failover.ProviderBulkhead bulkhead;
+
+    /** Upper bound for the coarse TPM cost estimate, whatever the prompt size. */
+    private static final int MAX_ESTIMATED_PROMPT_TOKENS = 200_000;
+
     public NodeStreamingChatHelper(ChatStreamTracker streamTracker) {
-        this(streamTracker, List.of(), null, null, null, null);
+        this(streamTracker, List.of(), null, null, null, null, null);
     }
 
     /**
@@ -102,7 +114,7 @@ public class NodeStreamingChatHelper {
      */
     @Deprecated
     public NodeStreamingChatHelper(ChatStreamTracker streamTracker, ChatModel fallbackModel) {
-        this(streamTracker, wrap(fallbackModel), null, null, null, null);
+        this(streamTracker, wrap(fallbackModel), null, null, null, null, null);
     }
 
     /**
@@ -111,7 +123,7 @@ public class NodeStreamingChatHelper {
     @Deprecated
     public NodeStreamingChatHelper(ChatStreamTracker streamTracker, ChatModel fallbackModel,
                                    com.aiworker.llm.cache.LlmCacheMetricsAggregator cacheMetrics) {
-        this(streamTracker, wrap(fallbackModel), cacheMetrics, null, null, null);
+        this(streamTracker, wrap(fallbackModel), cacheMetrics, null, null, null, null);
     }
 
     /**
@@ -121,7 +133,7 @@ public class NodeStreamingChatHelper {
     public NodeStreamingChatHelper(ChatStreamTracker streamTracker,
                                    List<com.aiworker.llm.failover.FallbackEntry> fallbackChain,
                                    com.aiworker.llm.cache.LlmCacheMetricsAggregator cacheMetrics) {
-        this(streamTracker, fallbackChain, cacheMetrics, null, null, null);
+        this(streamTracker, fallbackChain, cacheMetrics, null, null, null, null);
     }
 
     /**
@@ -133,7 +145,7 @@ public class NodeStreamingChatHelper {
                                    List<com.aiworker.llm.failover.FallbackEntry> fallbackChain,
                                    com.aiworker.llm.cache.LlmCacheMetricsAggregator cacheMetrics,
                                    com.aiworker.llm.failover.ProviderHealthTracker healthTracker) {
-        this(streamTracker, fallbackChain, cacheMetrics, healthTracker, null, null);
+        this(streamTracker, fallbackChain, cacheMetrics, healthTracker, null, null, null);
     }
 
     /**
@@ -147,7 +159,7 @@ public class NodeStreamingChatHelper {
                                    com.aiworker.llm.cache.LlmCacheMetricsAggregator cacheMetrics,
                                    com.aiworker.llm.failover.ProviderHealthTracker healthTracker,
                                    String primaryProviderId) {
-        this(streamTracker, fallbackChain, cacheMetrics, healthTracker, primaryProviderId, null);
+        this(streamTracker, fallbackChain, cacheMetrics, healthTracker, primaryProviderId, null, null);
     }
 
     /**
@@ -162,12 +174,28 @@ public class NodeStreamingChatHelper {
                                    com.aiworker.llm.failover.ProviderHealthTracker healthTracker,
                                    String primaryProviderId,
                                    com.aiworker.llm.failover.AvailableProviderPool providerPool) {
+        this(streamTracker, fallbackChain, cacheMetrics, healthTracker, primaryProviderId, providerPool, null);
+    }
+
+    /**
+     * Full constructor with the per-provider bulkhead. Production wiring passes
+     * the {@link com.aiworker.llm.failover.ProviderBulkhead} bean; {@code null}
+     * keeps the legacy behaviour (no bulkhead).
+     */
+    public NodeStreamingChatHelper(ChatStreamTracker streamTracker,
+                                   List<com.aiworker.llm.failover.FallbackEntry> fallbackChain,
+                                   com.aiworker.llm.cache.LlmCacheMetricsAggregator cacheMetrics,
+                                   com.aiworker.llm.failover.ProviderHealthTracker healthTracker,
+                                   String primaryProviderId,
+                                   com.aiworker.llm.failover.AvailableProviderPool providerPool,
+                                   com.aiworker.llm.failover.ProviderBulkhead bulkhead) {
         this.streamTracker = streamTracker;
         this.fallbackChain = fallbackChain == null ? List.of() : List.copyOf(fallbackChain);
         this.cacheMetrics = cacheMetrics;
         this.healthTracker = healthTracker;
         this.primaryProviderId = primaryProviderId;
         this.providerPool = providerPool;
+        this.bulkhead = bulkhead;
     }
 
     /**
@@ -208,6 +236,30 @@ public class NodeStreamingChatHelper {
     private void recordPrimaryFailure(long cooldownOverrideMs) {
         if (healthTracker == null || primaryProviderId == null) return;
         healthTracker.recordFailure(primaryProviderId, cooldownOverrideMs);
+    }
+
+    /**
+     * Take a provider bulkhead permit for one streaming attempt. A {@code null}
+     * return means the provider is at capacity (or over its minute budget) and
+     * the caller should move on instead of retrying the same provider.
+     */
+    private com.aiworker.llm.failover.ProviderBulkhead.Permit acquireBulkhead(String providerId, Prompt prompt) {
+        if (bulkhead == null) {
+            return com.aiworker.llm.failover.ProviderBulkhead.Permit.NOOP;
+        }
+        return bulkhead.tryAcquire(providerId, estimatePromptTokens(prompt));
+    }
+
+    /** Coarse prompt-size estimate for the optional per-provider TPM fence. */
+    private static int estimatePromptTokens(Prompt prompt) {
+        int chars = 0;
+        for (var message : prompt.getInstructions()) {
+            String text = message.getText();
+            if (text != null) {
+                chars += text.length();
+            }
+        }
+        return Math.min(MAX_ESTIMATED_PROMPT_TOKENS, chars / 4);
     }
 
     /**
@@ -366,7 +418,8 @@ public class NodeStreamingChatHelper {
     private static final int CONTENT_REPEAT_CHECK_INTERVAL = 200;
 
     /**
-     * Maximum retry attempts for SERVER_ERROR / transient network failures.
+     * Maximum retry attempts for SERVER_ERROR / CONNECT_ERROR / transient
+     * network failures.
      * Total LLM calls per turn = MAX_RETRIES + 1 (attempt 0 is the initial,
      * attempts 1..MAX_RETRIES are the retries). Bumped from 5 to 10 in
      * commit 1dd99b68 so sustained wiki batch load can ride out provider
@@ -405,6 +458,18 @@ public class NodeStreamingChatHelper {
      * budget still bounds the total wait.
      */
     static final long[] OVERLOADED_BACKOFF_MS = {10_000, 20_000, 40_000, 60_000, 60_000};
+    /**
+     * Backoff table for {@link ErrorType#CONNECT_ERROR}, indexed by
+     * {@code attempt - 1} (attempts past the table reuse the last entry).
+     *
+     * <p>These failures happen before the provider produced a single byte —
+     * typically a pooled socket that the peer idle-closed, or a port that is
+     * not accepting yet. Retrying on a fresh connection is cheap and should
+     * not wait seconds: the caller-visible cost of the generic 3s/6s/12s
+     * table here was a 10–60s TTFT spike from one connection blip. A ±30%
+     * jitter keeps concurrent conversations from re-dialing in lockstep.
+     */
+    static final long[] CONNECT_ERROR_BACKOFF_MS = {150, 300, 600, 1_200, 2_000};
     // Hard time budget for the primary retry loop (3 min). Prevents
     // retries from stalling a single conversation turn indefinitely.
     // Aligned with WikiProcessingService.llmMaxTotalDurationMs.
@@ -555,6 +620,25 @@ public class NodeStreamingChatHelper {
                 || msg.contains("InvalidEndpointOrModel")) {
             return ErrorType.MODEL_NOT_FOUND;
         }
+        // Connection-establishment failures: the request never reached the
+        // provider's model loop — the socket was already closed when the
+        // headers were written, or the port refused the connection. There is
+        // nothing to bill, nothing to un-generate, and no provider capacity
+        // insight (a stale keep-alive socket on OUR side looks identical to a
+        // flapping gateway). Retry fast on a fresh connection instead of
+        // sleeping through the 5xx backoff table.
+        if (msg.contains("header parser received no bytes")
+                || msg.contains("Connection refused")
+                || msg.contains("ConnectException")
+                || msg.contains("Failed to connect")
+                || msg.contains("connect timed out")
+                || msg.contains("Connection reset")
+                || msg.contains("Broken pipe")
+                || msg.contains("PrematureCloseException")
+                || msg.contains("Connection prematurely closed")
+                || msg.contains("Connection closed prematurely")) {
+            return ErrorType.CONNECT_ERROR;
+        }
         // Server errors and transient TLS / socket-level network hiccups.
         // MUST be checked BEFORE CLIENT_ERROR. 5xx patterns (502/503/504) are
         // transient gateway failures that self-heal on retry. If the error chain
@@ -571,18 +655,14 @@ public class NodeStreamingChatHelper {
         // they belong in the same retryable bucket as 5xx/timeouts.
         if (msg.contains("500") || msg.contains("502") || msg.contains("503") || msg.contains("504")
                 || msg.contains("APITimeoutError") || msg.contains("APIConnectionError")
-                || msg.contains("Connection reset") || msg.contains("Connection refused")
                 || msg.contains("timeout") || msg.contains("Timeout")
                 // TLS-layer transients: bad_record_mac (RFC 5246 §7.2.2 fatal
                 // alert 20), aborted handshakes, mid-stream protocol errors.
                 || msg.contains("SSLException") || msg.contains("SSLHandshakeException")
                 || msg.contains("SSLProtocolException") || msg.contains("bad_record_mac")
-                // Socket-level transients: a peer closing the TCP connection
-                // mid-response, or the OS reporting a half-closed pipe.
-                || msg.contains("SocketException") || msg.contains("Broken pipe")
-                || msg.contains("Premature close") || msg.contains("PrematureCloseException")
-                || msg.contains("Connection prematurely closed")
-                || msg.contains("Connection closed prematurely")
+                // Socket-level transients not classified as CONNECT_ERROR above
+                // (e.g. bare "SocketException: Socket closed").
+                || msg.contains("SocketException")
                 // Reactor Netty wraps the raw socket cause in WebClientRequestException;
                 // surface that wrapper too so retries fire even when the cause chain
                 // string is "WebClientRequestException ...; nested ... SSLException".
@@ -817,7 +897,24 @@ public class NodeStreamingChatHelper {
             }
             llmCallCount++;
             if (attempt > 0) retryCount++;
-            lastResult = doStreamCall(chatModel, prompt, conversationId, phase, broadcast, attempt, true, retryType, retryHint);
+            // Per-provider bulkhead: bounded wait, then hand the turn to the
+            // fallback chain instead of queueing behind a saturated provider.
+            com.aiworker.llm.failover.ProviderBulkhead.Permit bulkheadPermit =
+                    acquireBulkhead(primaryProviderId, prompt);
+            if (bulkheadPermit == null) {
+                log.warn("[{}] Provider={} bulkhead saturated — handing off to fallback chain",
+                        phase, primaryProviderId);
+                if (broadcast) {
+                    broadcastDelta(conversationId, "warning",
+                            buildDeltaJson("模型通道繁忙，正在切换备选模型..."));
+                }
+                break;
+            }
+            try {
+                lastResult = doStreamCall(chatModel, prompt, conversationId, phase, broadcast, attempt, true, retryType, retryHint);
+            } finally {
+                bulkheadPermit.close();
+            }
             if (lastResult != null) {
                 ErrorType errType = lastResult.errorType();
                 // Success — reaffirm health / pool membership and return.
@@ -929,9 +1026,21 @@ public class NodeStreamingChatHelper {
             }
             failoverCount++;
             llmCallCount++;
-            StreamResult fallbackResult = doStreamCall(fallback, prompt, conversationId,
-                    phase + "_fallback_" + (i + 1), broadcast, 0, false,
-                    new AtomicReference<>(), new AtomicReference<>(0L));
+            com.aiworker.llm.failover.ProviderBulkhead.Permit fallbackPermit =
+                    acquireBulkhead(entry.providerId(), prompt);
+            if (fallbackPermit == null) {
+                log.info("[{}] Skipping fallback {}/{} provider={} — bulkhead saturated",
+                        phase, i + 1, fallbackChain.size(), entry.providerId());
+                continue;
+            }
+            StreamResult fallbackResult;
+            try {
+                fallbackResult = doStreamCall(fallback, prompt, conversationId,
+                        phase + "_fallback_" + (i + 1), broadcast, 0, false,
+                        new AtomicReference<>(), new AtomicReference<>(0L));
+            } finally {
+                fallbackPermit.close();
+            }
             // Accept only fully successful fallbacks. Non-successful results (auth
             // error, client error, still-rate-limited) propagate to the next
             // fallback instead of being surfaced as the final result.
@@ -1074,6 +1183,7 @@ public class NodeStreamingChatHelper {
                                             AtomicReference<Long> retryHintRef) {
         if (attempt > 0) {
             boolean overloaded = retryTypeRef.get() == ErrorType.OVERLOADED;
+            boolean connectError = retryTypeRef.get() == ErrorType.CONNECT_ERROR;
             Long hintedMs = retryHintRef.get();
             long delay;
             if (hintedMs != null && hintedMs > 0) {
@@ -1084,6 +1194,12 @@ public class NodeStreamingChatHelper {
                 // in lockstep at the stated instant.
                 delay = Math.min(hintedMs, HINTED_BACKOFF_CAP_MS)
                         + ThreadLocalRandom.current().nextLong(0, 1_000);
+            } else if (connectError) {
+                // Nothing was generated and no capacity signal — re-dial on a
+                // fresh connection quickly instead of sleeping seconds.
+                int idx = Math.min(attempt - 1, CONNECT_ERROR_BACKOFF_MS.length - 1);
+                long base = CONNECT_ERROR_BACKOFF_MS[idx];
+                delay = base * (70 + ThreadLocalRandom.current().nextLong(61)) / 100;
             } else if (overloaded) {
                 // Saturated provider: recovery periods run tens of seconds, so
                 // the generic 3s-based exponential would burn attempts before
@@ -1100,8 +1216,9 @@ public class NodeStreamingChatHelper {
             }
             log.warn("[{}] Retry attempt {}/{} after {}ms (prev type={}) for conversation {}",
                     phase, attempt, MAX_RETRIES, delay, retryTypeRef.get(), conversationId);
-            // 广播给前端：用户可见的重试倒计时
-            if (broadcast) {
+            // 广播给前端：用户可见的重试倒计时。连接级重试在亚秒内完成，
+            // 且原因不是限流——不打扰用户，只在日志里留痕。
+            if (broadcast && !connectError) {
                 String cause = overloaded ? "模型服务繁忙" : "请求频率受限";
                 broadcastDelta(conversationId, "warning",
                         buildDeltaJson("⏱️ " + cause + "，等待 " + (delay / 1000) + " 秒后重试（第 " + attempt + "/" + MAX_RETRIES + " 次）..."));
@@ -2052,6 +2169,16 @@ public class NodeStreamingChatHelper {
         OVERLOADED           (MAX_RETRIES_OVERLOADED,     true,      false,  false),
         /** Transient server / network failure (5xx, timeout, TLS/socket flap). */
         SERVER_ERROR         (MAX_RETRIES,                true,      false,  true),
+        /**
+         * Connection-establishment failure: the socket died before the
+         * provider produced any response byte ("header parser received no
+         * bytes", connection refused/reset, premature close). Retried with a
+         * sub-second backoff table on a fresh connection — there is no output
+         * to duplicate and no capacity signal to wait for. Health-neutral: a
+         * stale pooled socket on our side must not cool down a healthy
+         * provider.
+         */
+        CONNECT_ERROR        (MAX_RETRIES,                true,      false,  false),
         /**
          * Context window exceeded. Never retried here — returned to the node,
          * which owns structured compaction and its own retry.

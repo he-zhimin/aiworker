@@ -18,6 +18,7 @@ import com.aiworker.workflow.runtime.StubAgentInvoker;
 import com.aiworker.workflow.runtime.StubAgentInvokerConfig;
 
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -181,16 +182,22 @@ class ChannelMessageTriggerTest {
     }
 
     // The channel-message event bridge dispatches on an @Async listener, so the
-    // downstream run is produced off the event-publishing thread. Poll briefly
-    // for it instead of reading immediately (which would race the listener).
+    // downstream run is produced off the event-publishing thread. The run row is
+    // inserted in `running` state before the runner finishes, so poll until the
+    // row exists AND has settled — returning on existence alone races completion.
     private List<WorkflowRunEntity> awaitRuns(long workflowId) {
         var q = new LambdaQueryWrapper<WorkflowRunEntity>().eq(WorkflowRunEntity::getWorkflowId, workflowId);
         for (int i = 0; i < 50; i++) {
             List<WorkflowRunEntity> runs = runMapper.selectList(q);
-            if (!runs.isEmpty()) return runs;
+            if (!runs.isEmpty() && runs.stream().allMatch(ChannelMessageTriggerTest::settled)) return runs;
             try { Thread.sleep(100); } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
         }
         return runMapper.selectList(q);
+    }
+
+    private static boolean settled(WorkflowRunEntity run) {
+        String state = run.getState();
+        return state != null && Set.of("succeeded", "failed", "paused", "cancelled").contains(state);
     }
 
     // Give the @Async listener time to run, then confirm it produced nothing.

@@ -24,4 +24,5 @@ data
 *.md
 !docs/**/*.md
 !aiworker-plugin-api/**
-!aiworker-server/**
+# NOTE: do NOT re-include `aiworker-server/**` here — a later `!` rule wins
+# over `**/target` and would push the whole build output into the context.

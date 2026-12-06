@@ -1,17 +1,20 @@
 <template>
-  <div class="content-calendar">
-    <div class="page-header">
-      <h2>{{ t('contentCalendar.title') }}</h2>
-      <p class="subtitle">{{ t('contentCalendar.subtitle') }}</p>
-    </div>
+  <div class="mc-page-shell">
+    <div class="mc-page-frame">
+      <div class="mc-page-inner content-calendar">
+        <McPageHeader
+          :title="t('contentCalendar.title')"
+          :description="t('contentCalendar.subtitle')"
+        />
 
-    <!-- Status summary cards (glass) -->
+    <!-- Status summary cards -->
     <div class="summary-cards">
       <button
         v-for="card in summaryCards"
         :key="card.key"
-        class="summary-card glass"
+        class="summary-card mc-surface-card"
         :class="[{ active: statusFilter === card.key }, `accent-${card.tone}`]"
+        :aria-pressed="statusFilter === card.key"
         @click="toggleStatus(card.key)"
       >
         <span class="card-dot" :class="`dot-${card.tone}`"></span>
@@ -20,35 +23,35 @@
       </button>
     </div>
 
-    <!-- Filter bar (glass) -->
-    <div class="filters glass">
+    <!-- Filter bar -->
+    <div class="filters mc-surface-card">
       <el-select v-model="platformFilter" :placeholder="t('contentCalendar.allPlatforms')" clearable @change="reload" class="platform-select">
-        <el-option label="公众号" value="gzh" />
-        <el-option label="小红书" value="xhs" />
+        <el-option :label="t('contentCalendar.platformGzh')" value="gzh" />
+        <el-option :label="t('contentCalendar.platformXhs')" value="xhs" />
       </el-select>
-      <button class="refresh-btn" @click="reload">
+      <button class="mc-btn mc-btn--secondary refresh-btn" @click="reload">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
         {{ t('contentCalendar.refresh') }}
       </button>
     </div>
 
-    <!-- Table (glass card) -->
-    <div class="table-card glass">
+    <!-- Table -->
+    <div class="table-card mc-surface-card">
       <el-table :data="rows" v-loading="loading" class="calendar-table" :show-header="true">
         <el-table-column :label="t('contentCalendar.platform')" width="110">
           <template #default="{ row }">
             <span class="platform-pill" :class="row.platform === 'gzh' ? 'pill-gzh' : 'pill-xhs'">
-              {{ row.platform === 'gzh' ? '公众号' : '小红书' }}
+              {{ row.platform === 'gzh' ? t('contentCalendar.platformGzh') : t('contentCalendar.platformXhs') }}
             </span>
           </template>
         </el-table-column>
         <el-table-column :label="t('contentCalendar.colTitle')" min-width="240">
           <template #default="{ row }">
             <a v-if="row.previewUrl" :href="row.previewUrl" target="_blank" rel="noopener" class="title-link">
-              {{ row.title || '(无标题)' }}
+              {{ row.title || t('contentCalendar.untitled') }}
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="ext-icon"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
             </a>
-            <span v-else>{{ row.title || '(无标题)' }}</span>
+            <span v-else>{{ row.title || t('contentCalendar.untitled') }}</span>
           </template>
         </el-table-column>
         <el-table-column prop="topic" :label="t('contentCalendar.topic')" min-width="150" show-overflow-tooltip>
@@ -77,6 +80,8 @@
         />
       </div>
     </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -84,6 +89,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { contentItemApi } from '@/api'
+import McPageHeader from '@/components/common/McPageHeader.vue'
 
 const { t } = useI18n()
 
@@ -168,62 +174,37 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.content-calendar { padding: 24px 24px 40px; max-width: 1180px; margin: 0 auto; }
-.page-header h2 { margin: 0 0 4px; font-size: 21px; font-weight: 700; color: var(--mc-text-primary); }
-.subtitle { margin: 0 0 20px; color: var(--mc-text-tertiary); font-size: 13px; }
+.content-calendar { max-width: var(--mc-form-content-width); margin: 0 auto; }
 
-/* Frosted-glass surface shared by cards, filter bar, and table wrapper. */
-.glass {
-  background: rgba(255, 255, 255, 0.55);
-  backdrop-filter: blur(16px) saturate(1.15);
-  -webkit-backdrop-filter: blur(16px) saturate(1.15);
-  border: 1px solid var(--mc-border);
-  box-shadow: var(--mc-shadow-soft);
-}
-html.dark .glass { background: rgba(255, 255, 255, 0.045); border-color: rgba(255, 255, 255, 0.12); }
-
-/* Summary cards */
-.summary-cards { display: flex; gap: 14px; margin-bottom: 16px; flex-wrap: wrap; }
+/* Summary cards — clickable filters, so hover stays light (border + tint) */
+.summary-cards { display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
 .summary-card {
-  position: relative; flex: 1; min-width: 130px; padding: 16px 18px; border-radius: 16px;
+  position: relative; flex: 1; min-width: 130px; padding: 14px 16px;
   cursor: pointer; text-align: left; font-family: inherit;
-  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+  transition: border-color 0.16s ease, background 0.16s ease;
   overflow: hidden;
 }
-.summary-card:hover { transform: translateY(-3px); box-shadow: var(--mc-shadow-medium); }
-.summary-card.active { border-color: var(--mc-primary); box-shadow: 0 0 0 3px var(--mc-primary-bg), var(--mc-shadow-medium); }
-.card-dot { position: absolute; top: 16px; right: 16px; width: 9px; height: 9px; border-radius: 50%; }
+.summary-card:hover { border-color: var(--mc-border-strong); background: var(--mc-bg-muted); box-shadow: none; }
+.summary-card:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
+.summary-card.active,
+.summary-card.active:hover { border-color: var(--mc-primary); background: var(--mc-primary-bg); box-shadow: none; }
+.card-dot { position: absolute; top: 14px; right: 16px; width: 8px; height: 8px; border-radius: var(--mc-radius-full); }
 .dot-primary { background: var(--mc-primary); }
-.dot-amber { background: #f59e0b; }
+.dot-amber { background: var(--mc-warning); }
 .dot-gray { background: var(--mc-text-tertiary); }
-.dot-green { background: #22a06b; }
-.card-count { font-size: 28px; font-weight: 800; line-height: 1.1; color: var(--mc-text-primary); }
-.card-label { font-size: 13px; color: var(--mc-text-secondary); margin-top: 4px; }
-/* Subtle tinted glow per tone, layered under the glass */
-.summary-card.accent-primary::before,
-.summary-card.accent-amber::before,
-.summary-card.accent-gray::before,
-.summary-card.accent-green::before {
-  content: ''; position: absolute; inset: 0; opacity: 0.5; pointer-events: none;
-  background: radial-gradient(120% 90% at 100% 0%, var(--tone-glow, transparent), transparent 60%);
-}
-.accent-primary { --tone-glow: rgba(217, 119, 87, 0.14); }
-.accent-amber { --tone-glow: rgba(245, 158, 11, 0.13); }
-.accent-gray { --tone-glow: rgba(120, 120, 120, 0.1); }
-.accent-green { --tone-glow: rgba(34, 160, 107, 0.13); }
+.dot-green { background: var(--mc-success); }
+.card-count { font-size: var(--mc-text-xl); font-weight: 600; line-height: var(--mc-leading-tight); color: var(--mc-text-primary); }
+.card-label { font-size: var(--mc-text-sm); color: var(--mc-text-secondary); margin-top: 2px; }
 
-/* Filter bar */
-.filters { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 14px; margin-bottom: 16px; }
+/* Filter bar — static surface, no hover elevation */
+.filters { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 12px; margin-bottom: 16px; }
+.filters:hover { box-shadow: var(--mc-shadow-soft); }
 .platform-select { width: 170px; }
-.refresh-btn {
-  display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 10px;
-  border: 1px solid var(--mc-border); background: var(--mc-bg-muted); color: var(--mc-text-primary);
-  font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.15s; font-family: inherit;
-}
-.refresh-btn:hover { background: var(--mc-primary-bg); border-color: var(--mc-primary-light); color: var(--mc-primary); }
+.refresh-btn { gap: 6px; }
 
 /* Table card */
-.table-card { border-radius: 16px; padding: 8px 8px 14px; }
+.table-card { padding: 8px 8px 14px; overflow-x: auto; }
+.table-card:hover { box-shadow: var(--mc-shadow-soft); }
 .calendar-table { width: 100%; background: transparent; }
 .calendar-table :deep(.el-table__inner-wrapper::before) { display: none; }
 .calendar-table :deep(.el-table),
@@ -232,30 +213,41 @@ html.dark .glass { background: rgba(255, 255, 255, 0.045); border-color: rgba(25
 .calendar-table :deep(.el-table th.el-table__cell),
 .calendar-table :deep(.el-table td.el-table__cell) { background: transparent; }
 .calendar-table :deep(.el-table th.el-table__cell) {
-  font-weight: 600; color: var(--mc-text-tertiary); font-size: 12.5px; border-bottom: 1px solid var(--mc-border-light);
+  font-weight: 600; color: var(--mc-text-tertiary); font-size: var(--mc-text-sm); border-bottom: 1px solid var(--mc-border-light);
 }
 .calendar-table :deep(.el-table td.el-table__cell) { border-bottom: 1px solid var(--mc-border-light); }
-.calendar-table :deep(.el-table__row:hover > td.el-table__cell) { background: var(--mc-primary-bg) !important; }
+.calendar-table :deep(.el-table__row:hover > td.el-table__cell) { background: var(--mc-bg-muted); }
 
-/* Platform pills — gradient */
-.platform-pill { display: inline-block; padding: 3px 11px; border-radius: 20px; font-size: 12px; font-weight: 600; color: #fff; white-space: nowrap; }
-.pill-gzh { background: linear-gradient(135deg, #2e8b6a, #184a45); }
-.pill-xhs { background: linear-gradient(135deg, #ff6a86, #e0345a); }
+/* Platform pills */
+.platform-pill { display: inline-block; padding: 3px 10px; border-radius: var(--mc-radius-full); font-size: var(--mc-text-sm); font-weight: 600; white-space: nowrap; }
+.pill-gzh { background: var(--mc-primary-bg); color: var(--mc-primary); }
+.pill-xhs { background: var(--mc-success-bg); color: var(--mc-success); }
 
 /* Status chips */
-.status-chip { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 12px; font-weight: 500; }
-.chip-packaged { color: #b26a00; background: rgba(245, 158, 11, 0.14); }
-.chip-published { color: #157a52; background: rgba(34, 160, 107, 0.15); }
-.chip-draft { color: var(--mc-text-tertiary); background: var(--mc-bg-sunken); }
+.status-chip { display: inline-block; padding: 3px 10px; border-radius: var(--mc-radius-full); font-size: var(--mc-text-sm); font-weight: 500; }
+.chip-packaged { color: var(--mc-warning); background: var(--mc-warning-bg); }
+.chip-published { color: var(--mc-success); background: var(--mc-success-bg); }
+.chip-draft { color: var(--mc-text-tertiary); background: var(--mc-bg-muted); }
 .chip-failed { color: var(--mc-danger); background: var(--mc-danger-bg); }
-.chip-unknown { color: var(--mc-text-tertiary); background: var(--mc-bg-sunken); }
+.chip-unknown { color: var(--mc-text-tertiary); background: var(--mc-bg-muted); }
 
 .title-link { display: inline-flex; align-items: center; gap: 5px; color: var(--mc-text-primary); text-decoration: none; font-weight: 500; }
 .title-link:hover { color: var(--mc-primary); }
+.title-link:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 .title-link .ext-icon { opacity: 0; transition: opacity 0.15s; }
 .title-link:hover .ext-icon { opacity: 0.7; }
-.topic-text { color: var(--mc-text-secondary); font-size: 13px; }
-.time-text { color: var(--mc-text-tertiary); font-size: 12.5px; }
+.topic-text { color: var(--mc-text-secondary); font-size: var(--mc-text-sm); }
+.time-text { color: var(--mc-text-tertiary); font-size: var(--mc-text-sm); }
 
 .pager { margin-top: 14px; display: flex; justify-content: flex-end; padding: 0 8px; }
+
+/* Narrow screens — cards stack 2-up, toolbar goes full width, table scrolls */
+@media (max-width: 600px) {
+  .summary-cards { gap: 8px; }
+  .summary-card { flex: 1 1 calc(50% - 4px); min-width: 0; }
+  .filters { flex-direction: column; align-items: stretch; }
+  .platform-select { width: 100%; }
+  .refresh-btn { justify-content: center; }
+  .pager { justify-content: center; }
+}
 </style>

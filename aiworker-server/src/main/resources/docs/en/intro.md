@@ -11,6 +11,10 @@ head:
 
 **Your multi-agent AI. On your hardware. Under your rules.**
 
+> **New: SOP + OKF** — turn policy documents into executable digital-employee flows. See the
+> [SOP + OKF Guide](./sop-okf) for knowledge bases, OKF import/export, cross-KB links,
+> AI generation/rewrite, versions and agent branches.
+
 aiworker is a full AI operating system you deploy yourself. One JAR. One login. Your data never leaves the room.
 
 **Three things it does that other AI products can't:**

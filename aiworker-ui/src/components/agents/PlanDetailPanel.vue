@@ -201,12 +201,12 @@ onBeforeUnmount(() => {
   z-index: 1500;
   display: flex;
   justify-content: flex-end;
-  background: rgba(20, 14, 10, 0.42);
+  background: var(--plan-detail-panel-pd-backdrop-bg);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
 }
 html.dark .pd-backdrop {
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--plan-detail-panel-pd-backdrop-bg);
 }
 
 /* Slide-in from the right */
@@ -237,7 +237,7 @@ html.dark .pd-backdrop {
   overflow-y: auto;
   padding: 28px 28px 32px;
   border-radius: 24px 0 0 24px;
-  box-shadow: -28px 0 80px -24px rgba(0, 0, 0, 0.35);
+  box-shadow: -28px 0 80px -24px var(--plan-detail-panel-pd-panel-shadow);
 }
 
 .pd-close {
@@ -318,7 +318,7 @@ html.dark .pd-backdrop {
   color: var(--mc-text-secondary);
 }
 .pd-status.is-running { background: var(--mc-primary-bg); color: var(--mc-primary); }
-.pd-status.is-completed { background: var(--mc-success); color: #fff; }
+.pd-status.is-completed { background: var(--mc-success); color: var(--plan-detail-panel-pd-status-is-completed-text); }
 .pd-status.is-failed { background: var(--mc-danger-bg); color: var(--mc-danger); }
 
 /* Title */
@@ -347,7 +347,7 @@ html.dark .pd-backdrop {
   min-width: 0;
 }
 html.dark .pd-tile {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--plan-detail-panel-pd-tile-bg);
 }
 .pd-tile__value {
   font-size: 19px;

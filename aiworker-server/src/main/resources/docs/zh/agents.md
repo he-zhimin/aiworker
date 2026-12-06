@@ -137,6 +137,34 @@ head:
 
 这组默认拒绝列表可通过 `aiworker.delegation.child-denied-tools` 调整。
 
+### 委派边界 —— 团队关系驱动
+
+::: tip 新增
+委派不再"任何已启用员工都能互相调用"，而是按**团队关系**收敛，既保住团队协作，又防止员工失控越界。
+:::
+
+判定顺序：
+
+1. **禁止自委派** —— 员工不能把任务派给自己（硬规则）
+2. **禁止跨工作区委派** —— 目标员工属于其他工作区时拦截（硬规则）
+3. **同团队放行** —— 同一团队的成员之间自动放行，团队执行体验不变
+4. **白名单放行** —— 命中 `aiworker.delegation.cross-team-allowlist` 的 `源员工->目标员工` 放行
+5. **策略兜底** —— `aiworker.delegation.cross-team-policy` 为 `allow` 时放行（等于恢复旧行为）
+6. 否则 **跨团队拦截**
+
+被拦截时，模型会收到一条可操作的中文说明——点名调用方与目标员工、给出拦截原因，并列出三种放行方式（拉进同一团队 / 加白名单 / 改策略）。`listAvailableAgents` 与"未找到员工"提示也会按同一套边界过滤，只展示当前调用方**可见**的员工，不会把调用不了的员工泄露给模型。
+
+跨团队放行/拦截都会写入审计（`delegation.cross_team_allowed` / `delegation.blocked`），actor 记为 `agent:<源员工名>`，便于事后追责与调参。
+
+相关配置：
+
+| 配置 | 默认 | 说明 |
+|------|------|------|
+| `aiworker.delegation.cross-team-policy` | `deny` | `deny` 跨团队拦截；`allow` 恢复全员互调 |
+| `aiworker.delegation.cross-team-allowlist` | 空 | 逗号分隔的 `源员工->目标员工` 白名单 |
+
+对应环境变量：`AIWORKER_DELEGATION_CROSS_TEAM_POLICY`、`AIWORKER_DELEGATION_CROSS_TEAM_ALLOWLIST`。
+
 委派和[目标系统](./goals)配合使用——父员工定目标、拆任务、把子任务委派下去，子员工专注执行。
 
 ### UI —— 嵌套子员工时间线 + 常驻计划面板

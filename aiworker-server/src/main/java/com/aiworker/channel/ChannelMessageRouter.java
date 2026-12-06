@@ -2,6 +2,7 @@ package com.aiworker.channel;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
@@ -10,6 +11,7 @@ import com.aiworker.agent.context.ChatOrigin;
 import com.aiworker.agent.model.AgentEntity;
 import com.aiworker.approval.ApprovalWorkflowService;
 import com.aiworker.approval.ResolveOutcome;
+import com.aiworker.config.StorageLocations;
 import com.aiworker.approval.PendingApproval;
 import com.aiworker.channel.event.ChannelMessageReceivedEvent;
 import com.aiworker.channel.model.ChannelEntity;
@@ -35,20 +37,23 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.ArrayDeque;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.*;
-import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * 渠道消息路由器
  * <p>
  * 采用每渠道独立队列架构：
  * - 每渠道一个 BlockingQueue，N 个消费线程从队列取消息处理
- * - 会话级锁保证同一 conversationId 串行处理
+ * - 会话级「信箱」保证同一 conversationId 串行处理，但排队不再占用消费线程
+ * - 同一会话并发到达时立即回执「前面还有 N 条」，避免用户以为消息丢了
  * - 500ms 防抖：同一会话的连续消息合并为一条
  * - Web 渠道不走队列（有自己的 SSE 流程）
  *
@@ -100,8 +105,16 @@ public class ChannelMessageRouter {
     @Autowired(required = false)
     private com.aiworker.tool.document.GeneratedFileCache generatedFileCache;
 
-    /** 队列条目：封装消息及其路由上下文 */
-    private record QueueEntry(ChannelMessage message, ChannelAdapter adapter, ChannelEntity channelEntity) {}
+    /** Session rotation for /new and idle auto-new-session. Field-injected
+     *  for the same test-construction reason as {@link #events}: when unset
+     *  (unit tests, stripped-down wiring) conversation ids are used verbatim,
+     *  which is the legacy behaviour. */
+    @Autowired(required = false)
+    private ChannelConversationRotation conversationRotation;
+
+    /** 队列条目：封装消息及其路由上下文；conversationId 在入队时已按代际解析，消费端不再重算 */
+    private record QueueEntry(ChannelMessage message, ChannelAdapter adapter, ChannelEntity channelEntity,
+                              String conversationId) {}
 
     /** 每个渠道类型的消息队列 */
     private final ConcurrentHashMap<String, LinkedBlockingQueue<QueueEntry>> channelQueues = new ConcurrentHashMap<>();
@@ -109,8 +122,45 @@ public class ChannelMessageRouter {
     /** 每个渠道类型的消费线程池 */
     private final ConcurrentHashMap<String, ExecutorService> channelExecutors = new ConcurrentHashMap<>();
 
-    /** 会话级别的锁：保证同一 conversationId 串行处理 */
-    private final ConcurrentHashMap<String, ReentrantLock> sessionLocks = new ConcurrentHashMap<>();
+    /** 会话级别的信箱：同一 conversationId 串行处理，排队消息不再占用消费线程 */
+    private final ConcurrentHashMap<String, ConversationMailbox> mailboxes = new ConcurrentHashMap<>();
+
+    /** 每个会话最近一次“排队回执”的发送时间，用于节流（避免连发刷屏） */
+    private final ConcurrentHashMap<String, Long> lastBusyAckMs = new ConcurrentHashMap<>();
+
+    /** 单会话信箱容量（不含正在处理的那条）：aiworker.channel.mailbox-capacity */
+    @Value("${aiworker.channel.mailbox-capacity:20}")
+    private int mailboxCapacity = 20;
+
+    /** 排队回执最小间隔毫秒：aiworker.channel.busy-ack-min-interval-ms */
+    @Value("${aiworker.channel.busy-ack-min-interval-ms:15000}")
+    private long busyAckMinIntervalMs = 15_000L;
+
+    /** 每个渠道的消费线程数：aiworker.channel.consumers-per-channel */
+    @Value("${aiworker.channel.consumers-per-channel:4}")
+    private int consumersPerChannel = 4;
+
+    /** 每个渠道的队列容量：aiworker.channel.queue-capacity */
+    @Value("${aiworker.channel.queue-capacity:1000}")
+    private int queueCapacity = 1000;
+
+    /** 全局同时执行的会话轮次上限：aiworker.channel.max-active-turns */
+    @Value("${aiworker.channel.max-active-turns:32}")
+    private int maxActiveTurns = 32;
+
+    /** Lazily created so directly-constructed routers (unit tests) work without Spring. */
+    private volatile Semaphore activeTurnPermits;
+
+    /** 平台消息 ID → 会话 ID：引用回复时据此把消息接回原会话。 */
+    private final QuoteIndex quoteIndex = new QuoteIndex(4096);
+
+    /** 同步回复等待上限（秒）：aiworker.channel.sync-reply-timeout-secs */
+    @Value("${aiworker.channel.sync-reply-timeout-secs:600}")
+    private long syncReplyTimeoutSecs = 600;
+
+    /** /model 列表最多展示行数：aiworker.channel.model-list-max-rows */
+    @Value("${aiworker.channel.model-list-max-rows:20}")
+    private int modelListMaxRows = 20;
 
     /** 防抖调度器 */
     private final ScheduledExecutorService debounceScheduler = Executors.newSingleThreadScheduledExecutor(r -> {
@@ -122,11 +172,14 @@ public class ChannelMessageRouter {
     /** 防抖缓冲区：conversationId -> 待合并消息 */
     private final ConcurrentHashMap<String, PendingMessage> pendingMessages = new ConcurrentHashMap<>();
 
-    /** 每个渠道的消费线程数 */
-    private static final int CONSUMERS_PER_CHANNEL = 4;
-
-    /** 每个渠道的队列容量 */
-    private static final int QUEUE_CAPACITY = 1000;
+    /** busy_policy 取值：排队（默认） */
+    static final String BUSY_POLICY_QUEUE = "queue";
+    /** 每条入队消息都回执位次（默认）。 */
+    static final String ACK_MODE_PER_MESSAGE = "per-message";
+    /** 同一会话按 busy-ack-min-interval 节流回执（兼容旧行为）。 */
+    static final String ACK_MODE_THROTTLED = "throttled";
+    /** busy_policy 取值：直接拒绝 */
+    static final String BUSY_POLICY_REJECT = "reject";
 
     /** 防抖等待时间（毫秒）。Package-private for unit-test access. */
     static final long DEBOUNCE_MS = 500;
@@ -234,6 +287,123 @@ public class ChannelMessageRouter {
         }
     }
 
+    // ==================== 会话信箱 ====================
+
+    /** submit 返回值：会话空闲，调用线程应立即执行该任务。 */
+    static final int MAILBOX_START_NOW = 0;
+    /** submit 返回值：排队已满，任务未入队。 */
+    static final int MAILBOX_FULL = -1;
+    /** submit 返回值：会话繁忙且 busy_policy=reject，任务未入队。 */
+    static final int MAILBOX_REJECTED = -2;
+
+    /**
+     * 单会话串行信箱。
+     * <p>
+     * 同一会话同时只有一个任务在执行，后续任务按 FIFO 排队；排队的消息
+     * 由当前执行线程在收尾时顺带取出继续处理，因此等待中的会话不会占住
+     * 渠道消费线程（4 个消费线程不会被同一个会话的积压耗尽）。
+     * <p>
+     * submit 返回“前面还有几条”（含正在处理的那一条），供路由器立即回执；
+     * 返回 {@link #MAILBOX_START_NOW} 表示空闲、由调用线程执行。
+     * <p>
+     * 信箱对象不随空闲回收——与原先的会话锁一致，避免回收与并发 submit
+     * 之间的竞态；会话数量级与活跃聊天数相当。
+     */
+    static final class ConversationMailbox {
+        private final ArrayDeque<Runnable> queued = new ArrayDeque<>();
+        private final int capacity;
+        private boolean running;
+        private boolean closed;
+
+        ConversationMailbox(int capacity) {
+            this.capacity = capacity;
+        }
+
+        /**
+         * @param allowQueue false 时繁忙直接拒绝（busy_policy=reject）
+         * @return {@link #MAILBOX_START_NOW}；正数 = 前面还有几条；
+         *         {@link #MAILBOX_FULL} 或 {@link #MAILBOX_REJECTED}
+         */
+        synchronized int submit(Runnable task, boolean allowQueue) {
+            if (closed) {
+                return MAILBOX_REJECTED;
+            }
+            if (!running) {
+                running = true;
+                return MAILBOX_START_NOW;
+            }
+            if (!allowQueue) {
+                return MAILBOX_REJECTED;
+            }
+            if (queued.size() >= capacity) {
+                return MAILBOX_FULL;
+            }
+            queued.addLast(task);
+            // 当前正在执行 1 条，加上刚入队的就是“前面还有几条”。
+            return queued.size();
+        }
+
+        /** 取下一个待执行任务；返回 null 表示信箱已空（同时标记空闲）。 */
+        synchronized Runnable next() {
+            Runnable task = queued.pollFirst();
+            if (task == null) {
+                running = false;
+            }
+            return task;
+        }
+
+        /** 当前积压（含正在执行的那一条）；0 = 空闲。 */
+        synchronized int depth() {
+            return running ? queued.size() + 1 : 0;
+        }
+
+        synchronized void close() {
+            closed = true;
+            queued.clear();
+        }
+    }
+
+    /**
+     * Bounded LRU mapping platform message id → conversation id.
+     * <p>Feishu (and other IM channels) expose only the quoted message's id;
+     * this index lets a "quote + @bot" reply resume the conversation that owns
+     * the quoted message instead of the currently active one. Bounded so a
+     * long-running process cannot grow memory without limit.
+     */
+    static final class QuoteIndex {
+        private final int capacity;
+        private final Map<String, String> map;
+
+        QuoteIndex(int capacity) {
+            this.capacity = capacity;
+            this.map = new LinkedHashMap<>(256, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+                    return size() > QuoteIndex.this.capacity;
+                }
+            };
+        }
+
+        synchronized void put(String messageId, String conversationId) {
+            if (messageId != null && !messageId.isBlank()
+                    && conversationId != null && !conversationId.isBlank()) {
+                map.put(messageId, conversationId);
+            }
+        }
+
+        synchronized String get(String messageId) {
+            return messageId == null ? null : map.get(messageId);
+        }
+
+        synchronized int size() {
+            return map.size();
+        }
+
+        synchronized void clear() {
+            map.clear();
+        }
+    }
+
     // ==================== 入队（替代原 route 方法） ====================
 
     /**
@@ -277,14 +447,18 @@ public class ChannelMessageRouter {
         // own agent turn and the user gets the same answer again. Claiming here
         // rather than in each adapter means every channel — including the four
         // that never had dedup — is covered by one code path.
-        if (!inboundDedup.claim(channelEntity.getId(), inboundIdentity(message))) {
+        if (!inboundDedup.claim(channelEntity.getId(), inboundIdentity(message),
+                isWebhookChannel(channelEntity))) {
             log.info("[{}] Duplicate inbound message (id={}) on channel {}; dropping",
                     adapter.getChannelType(), inboundIdentity(message), channelEntity.getId());
             return;
         }
 
-        String conversationId = buildConversationId(message, channelEntity.getId());
-        if (handleMagicCommand(message, adapter, channelEntity, conversationId)) {
+        String baseConversationId = buildConversationId(message, channelEntity.getId());
+        String activeConversationId = conversationRotation == null
+                ? baseConversationId
+                : conversationRotation.active(baseConversationId);
+        if (handleMagicCommand(message, adapter, channelEntity, baseConversationId, activeConversationId)) {
             return;
         }
 
@@ -307,6 +481,12 @@ public class ChannelMessageRouter {
             log.warn("Router is shutting down, rejecting message from {}", message.getSenderId());
             return;
         }
+
+        // Only normal prompts reach this point (control commands returned above).
+        // Resolution order: quoted reply → its original conversation; plain
+        // @bot with wake_on_mention → fresh generation; otherwise idle-aware
+        // rotation of the active conversation.
+        String conversationId = resolveInboundConversation(message, channelEntity, baseConversationId);
 
         String channelType = adapter.getChannelType();
 
@@ -462,6 +642,41 @@ public class ChannelMessageRouter {
     }
 
     /**
+     * 决定入站消息落到哪个会话。
+     * <ol>
+     *   <li>「引用 + @」且 quote_routing 开启：接回被引用消息所属会话；</li>
+     *   <li>群聊纯 @（无引用）且 wake_on_mention 开启：轮代后立即用新会话；</li>
+     *   <li>其余：按空闲阈值轮代（onInbound）。</li>
+     * </ol>
+     */
+    private String resolveInboundConversation(ChannelMessage message, ChannelEntity channelEntity,
+                                              String baseConversationId) {
+        boolean group = message.getChatId() != null;
+        String quoted = message.getReplyToMessageId();
+        if (quoted != null && channelConfigBoolean(channelEntity, "quote_routing", true)) {
+            String target = quoteIndex.get(quoted);
+            if (target != null) {
+                log.info("[{}] quote_route=hit: replyTo={} -> conversationId={}",
+                        message.getChannelType(), quoted, target);
+                return target;
+            }
+            log.info("[{}] quote_route=miss: replyTo={} falls back to active conversation",
+                    message.getChannelType(), quoted);
+        }
+
+        if (conversationRotation == null) {
+            return baseConversationId;
+        }
+        if (group && quoted == null && Boolean.TRUE.equals(message.getBotMentioned())
+                && channelConfigBoolean(channelEntity, "wake_on_mention", false)) {
+            String rotated = conversationRotation.rotate(baseConversationId);
+            log.info("[{}] wake_on_mention: rotated to {}", message.getChannelType(), rotated);
+            return rotated;
+        }
+        return conversationRotation.onInbound(baseConversationId);
+    }
+
+    /**
      * 防抖到期：将合并后的消息真正放入渠道队列
      */
     private void flushPending(String conversationId) {
@@ -475,12 +690,16 @@ public class ChannelMessageRouter {
         pending.firstMessage.setContent(pending.getMergedContent());
 
         String channelType = pending.adapter.getChannelType();
+        // Remember where this inbound message landed so a later "quote + @"
+        // reply to it can resume the same conversation.
+        quoteIndex.put(pending.firstMessage.getMessageId(), conversationId);
         LinkedBlockingQueue<QueueEntry> queue = channelQueues.computeIfAbsent(channelType, this::createChannelQueue);
 
-        boolean offered = queue.offer(new QueueEntry(pending.firstMessage, pending.adapter, pending.channelEntity));
+        boolean offered = queue.offer(new QueueEntry(pending.firstMessage, pending.adapter,
+                pending.channelEntity, conversationId));
         if (!offered) {
             log.error("[{}] Message queue full (capacity={}), dropping message from {}",
-                    channelType, QUEUE_CAPACITY, pending.firstMessage.getSenderId());
+                    channelType, queueCapacity, pending.firstMessage.getSenderId());
             // Never handed off — give the claim back so the platform's own
             // retry can still get an answer. A turn that ran and *failed*
             // keeps its claim: the user already got the error reply, and a
@@ -505,9 +724,9 @@ public class ChannelMessageRouter {
      * 为渠道类型创建队列并启动消费线程
      */
     private LinkedBlockingQueue<QueueEntry> createChannelQueue(String channelType) {
-        LinkedBlockingQueue<QueueEntry> queue = new LinkedBlockingQueue<>(QUEUE_CAPACITY);
+        LinkedBlockingQueue<QueueEntry> queue = new LinkedBlockingQueue<>(queueCapacity);
 
-        ExecutorService executor = Executors.newFixedThreadPool(CONSUMERS_PER_CHANNEL, new ThreadFactory() {
+        ExecutorService executor = Executors.newFixedThreadPool(consumersPerChannel, new ThreadFactory() {
             private int counter = 0;
             @Override
             public Thread newThread(Runnable r) {
@@ -517,18 +736,21 @@ public class ChannelMessageRouter {
             }
         });
 
-        for (int i = 0; i < CONSUMERS_PER_CHANNEL; i++) {
+        for (int i = 0; i < consumersPerChannel; i++) {
             executor.execute(() -> consumeLoop(channelType, queue));
         }
 
         channelExecutors.put(channelType, executor);
         log.info("[{}] Created message queue (capacity={}) with {} consumer threads",
-                channelType, QUEUE_CAPACITY, CONSUMERS_PER_CHANNEL);
+                channelType, queueCapacity, consumersPerChannel);
         return queue;
     }
 
     /**
-     * 消费线程循环：从队列取消息，加会话锁后串行处理
+     * 消费线程循环：从队列取消息，交给会话信箱串行处理。
+     * <p>
+     * 会话繁忙时立即回执“前面还有 N 条”后返回，不在此线程等待——排队
+     * 由信箱持有、由正在执行的线程收尾时继续消化。
      */
     private void consumeLoop(String channelType, LinkedBlockingQueue<QueueEntry> queue) {
         log.info("[{}] Consumer thread started: {}", channelType, Thread.currentThread().getName());
@@ -538,17 +760,7 @@ public class ChannelMessageRouter {
                 if (entry == null) {
                     continue; // 超时，重新检查 shutdown 标志
                 }
-
-                String conversationId = buildConversationId(entry.message(), entry.channelEntity().getId());
-                ReentrantLock lock = sessionLocks.computeIfAbsent(conversationId, k -> new ReentrantLock());
-
-                lock.lock();
-                try {
-                    processMessage(entry.message(), entry.adapter(), entry.channelEntity(), conversationId);
-                } finally {
-                    lock.unlock();
-                }
-
+                dispatchToMailbox(entry);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 break;
@@ -557,6 +769,156 @@ public class ChannelMessageRouter {
             }
         }
         log.info("[{}] Consumer thread stopped: {}", channelType, Thread.currentThread().getName());
+    }
+
+    /**
+     * 把一条已防抖合并的消息投递到会话信箱。
+     * <ul>
+     *   <li>会话空闲 → 当前线程直接执行，并在结束后顺带消化排队的消息；</li>
+     *   <li>繁忙且 busy_policy=queue → 入队并回执“前面还有 N 条”；</li>
+     *   <li>繁忙且 busy_policy=reject / 队列已满 → 不入队，回执繁忙提示并释放
+     *       去重认领（让平台的自动重投还有机会拿到答复）。</li>
+     * </ul>
+     */
+    private void dispatchToMailbox(QueueEntry entry) {
+        // Rotation already happened at enqueue time; reuse that id so the
+        // mailbox and the persisted conversation never disagree.
+        String conversationId = entry.conversationId();
+        ConversationMailbox mailbox = mailboxes.computeIfAbsent(
+                conversationId, k -> new ConversationMailbox(mailboxCapacity));
+        boolean allowQueue = !BUSY_POLICY_REJECT.equalsIgnoreCase(
+                channelConfigString(entry.channelEntity(), "busy_policy", BUSY_POLICY_QUEUE));
+
+        Runnable task = () -> processMessage(
+                entry.message(), entry.adapter(), entry.channelEntity(), conversationId);
+        int ahead = mailbox.submit(task, allowQueue);
+
+        if (ahead == MAILBOX_FULL || ahead == MAILBOX_REJECTED) {
+            log.warn("[{}] Conversation {} busy ({}); message from {} not queued (policy={}, limit={})",
+                    entry.adapter().getChannelType(), conversationId,
+                    ahead == MAILBOX_FULL ? "queue full" : "reject policy",
+                    entry.message().getSenderId(),
+                    allowQueue ? BUSY_POLICY_QUEUE : BUSY_POLICY_REJECT, mailboxCapacity);
+            inboundDedup.release(entry.channelEntity() != null ? entry.channelEntity().getId() : null,
+                    inboundIdentity(entry.message()));
+            sendBusyNotice(entry, ahead == MAILBOX_FULL
+                    ? "⏳ 当前会话排队已满（" + mailboxCapacity + " 条），本条未处理，请稍后重试或发送 /new 开启新会话。"
+                    : "⏳ 当前会话正在处理上一条消息，请稍后重试，或发送 /new 立即开启新会话。");
+            return;
+        }
+
+        // 每条入队消息都要让用户看到自己的位次：
+        // - ack_mode=per-message（默认）：立即回执，不节流；
+        // - ack_mode=throttled：保留旧的 15s 节流（高频连发时少打扰）。
+        if (ahead > MAILBOX_START_NOW) {
+            log.info("[{}] Conversation {} busy; message from {} queued at position {}",
+                    entry.adapter().getChannelType(), conversationId,
+                    entry.message().getSenderId(), ahead);
+            String ackMode = channelConfigString(entry.channelEntity(), "ack_mode", ACK_MODE_PER_MESSAGE);
+            if (ACK_MODE_THROTTLED.equalsIgnoreCase(ackMode)) {
+                sendBusyAckThrottled(conversationId, entry, ahead);
+            } else {
+                sendBusyNotice(entry, "⏳ 已收到：前面还有 " + ahead
+                        + " 条（含正在处理的 1 条），处理完立刻执行你这条；发送 /wake 可立即开新会话。");
+            }
+            return;
+        }
+
+        // 会话空闲：把 drain 交给虚拟线程，渠道消费线程立刻归还，
+        // 长任务不会占死 4 个 consumer。全局用信号量限流，防止同时开
+        // 太多 agent 轮次。
+        startDrain(entry, conversationId, mailbox, task);
+    }
+
+    /** 每会话一个虚拟线程按序消化信箱；全局 permit 限制同时执行的轮次。 */
+    private void startDrain(QueueEntry entry, String conversationId,
+                            ConversationMailbox mailbox, Runnable first) {
+        Thread.ofVirtual()
+                .name("channel-turn-" + conversationId)
+                .start(() -> drainMailbox(entry, conversationId, mailbox, first));
+    }
+
+    private void drainMailbox(QueueEntry entry, String conversationId,
+                              ConversationMailbox mailbox, Runnable first) {
+        Runnable current = first;
+        while (current != null) {
+            Semaphore permits = turnPermits();
+            boolean acquired = false;
+            try {
+                permits.acquire();
+                acquired = true;
+                current.run();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                log.warn("[{}] Mailbox drain interrupted for {}; queued messages dropped",
+                        entry.adapter().getChannelType(), conversationId);
+                mailbox.close();
+                return;
+            } catch (Exception e) {
+                // processMessage already reports its own failures; this is a
+                // last-resort guard so one bad turn can't kill the drain loop.
+                log.error("[{}] Mailbox task failed for {}: {}", entry.adapter().getChannelType(),
+                        conversationId, e.getMessage(), e);
+            } finally {
+                if (acquired) {
+                    permits.release();
+                }
+            }
+            current = mailbox.next();
+        }
+    }
+
+    private Semaphore turnPermits() {
+        Semaphore permits = activeTurnPermits;
+        if (permits == null) {
+            synchronized (this) {
+                if (activeTurnPermits == null) {
+                    activeTurnPermits = new Semaphore(Math.max(1, maxActiveTurns), true);
+                }
+                permits = activeTurnPermits;
+            }
+        }
+        return permits;
+    }
+
+    /**
+     * 排队回执带节流：同一会话在一个间隔内只发一次，避免用户连发时刷屏；
+     * 每次发送的内容都是当时的真实位次。
+     */
+    private void sendBusyAckThrottled(String conversationId, QueueEntry entry, int ahead) {
+        long now = System.currentTimeMillis();
+        boolean[] send = {false};
+        lastBusyAckMs.compute(conversationId, (k, previous) -> {
+            if (previous == null || now - previous >= busyAckMinIntervalMs) {
+                send[0] = true;
+                return now;
+            }
+            return previous;
+        });
+        if (!send[0]) {
+            return;
+        }
+        sendBusyNotice(entry, "⏳ 已加入队列：前面还有 " + ahead
+                + " 条消息（含正在处理的 1 条），将依次回复；发送 /new 可立即开启新会话。");
+    }
+
+    /** 会话信箱积压（含正在执行的那一条）；0 = 空闲 / 从未收到消息。 */
+    private int mailboxDepth(String conversationId) {
+        ConversationMailbox mailbox = mailboxes.get(conversationId);
+        return mailbox == null ? 0 : mailbox.depth();
+    }
+
+    /** 回执类消息（排队位置 / 繁忙提示）— 与回复正文分开，发送失败不影响主流程。 */
+    private void sendBusyNotice(QueueEntry entry, String text) {
+        try {
+            String replyTarget = resolveReplyTarget(entry.message());
+            if (replyTarget != null) {
+                entry.adapter().sendMessage(replyTarget, text);
+            }
+        } catch (Exception e) {
+            log.warn("[{}] Failed to send busy notice: {}",
+                    entry.adapter().getChannelType(), e.getMessage());
+        }
     }
 
     // ==================== 审批命令识别 ====================
@@ -642,6 +1004,12 @@ public class ChannelMessageRouter {
      * <p>
      * 当钉钉渠道启用 AI Card 时，走流式卡片路径。
      */
+    /** 私聊判定与适配器侧一致：无 chatId，或 chatId 就是发送者本人。 */
+    private static boolean isDirectMessage(ChannelMessage message) {
+        String chatId = message.getChatId();
+        return chatId == null || chatId.equals(message.getSenderId());
+    }
+
     private void processMessage(ChannelMessage message, ChannelAdapter adapter,
                                 ChannelEntity channelEntity, String conversationId) {
         // The snapshot captured at enqueue time can be stale: an admin may
@@ -663,6 +1031,15 @@ public class ChannelMessageRouter {
             return;
         }
         channelEntity = fresh;
+        // 二级闸（防御纵深）：渠道声明"群聊必须 @ 机器人才唤醒"时，
+        // 即使上游入口遗漏了适配器闸门，路由层仍会再拦一次。
+        if (adapter.requiresBotMention(channelEntity)
+                && !isDirectMessage(message)
+                && !Boolean.TRUE.equals(message.getBotMentioned())) {
+            log.warn("[{}] mention gate (router) DROP: conversationId={}, sender={}, botMentioned={}",
+                    adapter.getChannelType(), conversationId, message.getSenderId(), message.getBotMentioned());
+            return;
+        }
         Long agentId = channelEntity.getAgentId();
         log.info("[{}] Processing message: sender={}, conversationId={}, agentId={}",
                 adapter.getChannelType(), message.getSenderId(), conversationId, agentId);
@@ -670,7 +1047,8 @@ public class ChannelMessageRouter {
         try {
             // Magic commands run before the agent-binding check so /help and
             // /status still answer on a channel with no agent attached.
-            if (handleMagicCommand(message, adapter, channelEntity, conversationId)) {
+            // Already enqueue-rotated: this id doubles as base (rotate strips ~N).
+            if (handleMagicCommand(message, adapter, channelEntity, conversationId, conversationId)) {
                 return;
             }
             if (agentId == null) {
@@ -827,7 +1205,8 @@ public class ChannelMessageRouter {
             // through unchanged (chatId is null).
             List<MessageContentPart> parts = message.getContentParts();
             String attributedContent = applyGroupTag(message, message.getContent());
-            conversationService.saveMessage(conversationId, "user", attributedContent, parts);
+            MessageEntity savedUserMessage = conversationService.saveMessage(conversationId, "user", attributedContent,
+                    withGroupTagInTextPart(message, parts));
 
             // 构建 prompt（语音输入时注入场景提示词）
             String promptText = buildPromptFromParts(message.getContent(), parts, message.getInputMode());
@@ -853,7 +1232,8 @@ public class ChannelMessageRouter {
                 // so cron jobs created during this conversation inherit the
                 // channel binding (Issue #25 root path).
                 ChatOrigin chatOrigin = chatOriginFactory.from(
-                        channelEntity, message, conversationId, /* workspaceBasePath */ null);
+                        channelEntity, message, conversationId, /* workspaceBasePath */ null)
+                        .withUserMessageId(savedUserMessage != null ? savedUserMessage.getId() : null);
 
                 if (adapter instanceof StreamingChannelAdapter streamingAdapter) {
                     savedAssistantId = processWithStreaming(message, streamingAdapter, conversationId, agentId, promptText, channelEntity, chatOrigin);
@@ -915,7 +1295,7 @@ public class ChannelMessageRouter {
                                     }
                                 }
                             })
-                            .blockLast(Duration.ofMinutes(10));
+                            .blockLast(Duration.ofSeconds(syncReplyTimeoutSecs));
                     String reply = accumulator.getContent();
                     // The last narration was held back until the answer was
                     // known: superseded → dropped, otherwise it still goes out
@@ -1047,7 +1427,8 @@ public class ChannelMessageRouter {
      * inbound message: it never reaches the debounce queue or the LLM.
      */
     private boolean handleMagicCommand(ChannelMessage message, ChannelAdapter adapter,
-                                       ChannelEntity channelEntity, String conversationId) {
+                                       ChannelEntity channelEntity, String baseConversationId,
+                                       String conversationId) {
         String userText = message != null ? message.getContent() : null;
         ChannelMagicCommand.Parsed command = ChannelMagicCommand.parse(userText).orElse(null);
         if (command == null) {
@@ -1061,12 +1442,60 @@ public class ChannelMessageRouter {
                 yield ChannelMagicCommand.clearConfirmation();
             }
             case NEW -> {
-                // Channel conversation ids are deterministic (channelType:chatId),
-                // so "new session" cannot rotate the id — it clears the context
-                // like CLEAR and only differs in the confirmation wording.
-                cancelPending(conversationId);
-                conversationService.clearMessages(conversationId);
-                yield ChannelMagicCommand.newConfirmation();
+                // Rotate to a fresh conversation id; the previous conversation
+                // row is left untouched, so it stays viewable in the Web history
+                // and long-term memory (PROFILE.md / MEMORY.md) still applies.
+                // Queued messages in the old session keep draining there —
+                // /new is an escape hatch, not a cancel.
+                int queuedInOldSession = Math.max(0, mailboxDepth(conversationId) - 1);
+                String rotated = conversationRotation == null
+                        ? null
+                        : conversationRotation.rotate(baseConversationId);
+                if (rotated != null) {
+                    cancelPending(conversationId);
+                    startFreshConversation(rotated, conversationId, message, adapter, channelEntity);
+                } else {
+                    // No rotation service wired (direct construction in tests):
+                    // keep the legacy in-place clear so /new still resets context.
+                    cancelPending(conversationId);
+                    conversationService.clearMessages(conversationId);
+                }
+                yield rotated != null
+                        ? ChannelMagicCommand.newConfirmation(queuedInOldSession)
+                        : "✨ 已开启新会话，之前的上下文不会带入。";
+            }
+            case WAKE -> {
+                // Rotate to a fresh generation and run the trailing text there
+                // immediately. The old session keeps draining untouched.
+                String wakeText = command.args() == null ? "" : command.args().trim();
+                int queuedInOldSession = Math.max(0, mailboxDepth(conversationId) - 1);
+                String rotated = conversationRotation == null
+                        ? null
+                        : conversationRotation.rotate(baseConversationId);
+                String targetConversation;
+                if (rotated != null) {
+                    cancelPending(conversationId);
+                    startFreshConversation(rotated, conversationId, message, adapter, channelEntity);
+                    quoteIndex.put(message.getMessageId(), rotated);
+                    targetConversation = rotated;
+                } else {
+                    cancelPending(conversationId);
+                    conversationService.clearMessages(conversationId);
+                    targetConversation = conversationId;
+                }
+                String confirmation = wakeText.isEmpty()
+                        ? ChannelMagicCommand.newConfirmation(queuedInOldSession)
+                        : ChannelMagicCommand.wakeConfirmation(
+                                ChannelConversationRotation.generationOf(targetConversation),
+                                queuedInOldSession);
+                if (replyTarget != null) {
+                    adapter.renderAndSend(replyTarget, confirmation);
+                }
+                if (!wakeText.isEmpty()) {
+                    enqueueWakeText(message, adapter, channelEntity, targetConversation, wakeText);
+                }
+                // Confirmation already sent above; keep ordering deterministic.
+                yield null;
             }
             case STOP -> {
                 cancelPending(conversationId);
@@ -1092,10 +1521,75 @@ public class ChannelMessageRouter {
         return true;
     }
 
+    /**
+     * Materialise the new conversation a /new rotation points at and rebind the
+     * proactive-push session to it, so /status and push agree before the next
+     * message arrives. Failures never block the confirmation reply.
+     */
+    private void startFreshConversation(String newConversationId, String previousConversationId,
+                                        ChannelMessage message, ChannelAdapter adapter,
+                                        ChannelEntity channelEntity) {
+        Long agentId = channelEntity.getAgentId();
+        if (agentId != null) {
+            try {
+                // Carry the session-level model pin across the rotation: /new
+                // resets context, not the user's model choice.
+                String[] pinned = findPinnedModel(previousConversationId);
+                conversationService.getOrCreateSharedConversation(newConversationId, agentId,
+                        channelEntity.getWorkspaceId(),
+                        pinned != null ? pinned[0] : null,
+                        pinned != null ? pinned[1] : null);
+            } catch (Exception e) {
+                log.warn("[{}] Failed to pre-create conversation {}: {}",
+                        adapter.getChannelType(), newConversationId, e.getMessage());
+            }
+        }
+        String replyTarget = resolveReplyTarget(message);
+        if (replyTarget == null) {
+            return;
+        }
+        try {
+            channelSessionStore.saveOrUpdate(newConversationId,
+                    adapter.getChannelType(), replyTarget,
+                    message.getSenderId(), message.getSenderName(), channelEntity.getId());
+        } catch (Exception e) {
+            log.warn("[{}] Failed to rebind session store to {}: {}",
+                    adapter.getChannelType(), newConversationId, e.getMessage());
+        }
+    }
+
+    /**
+     * /wake 的执行体：把命令后的文本包装成一条正常消息，直接投递到目标会话，
+     * 跳过防抖与去重（这条消息从未经过平台，去重认领属于 /wake 命令本身）。
+     */
+    private void enqueueWakeText(ChannelMessage original, ChannelAdapter adapter,
+                                 ChannelEntity channelEntity, String conversationId, String text) {
+        ChannelMessage wake = ChannelMessage.builder()
+                .messageId(original.getMessageId() + ":wake")
+                .channelType(original.getChannelType())
+                .senderId(original.getSenderId())
+                .senderName(original.getSenderName())
+                .chatId(original.getChatId())
+                .content(text)
+                .contentType("text")
+                .contentParts(List.of(MessageContentPart.text(text)))
+                .inputMode(original.getInputMode())
+                .timestamp(LocalDateTime.now())
+                .replyToken(original.getReplyToken())
+                .rawPayload(original.getRawPayload())
+                .botMentioned(Boolean.TRUE)
+                .build();
+        dispatchToMailbox(new QueueEntry(wake, adapter, channelEntity, conversationId));
+    }
+
     /** Build the /status reply; every lookup degrades gracefully to keep the command side-effect free. */
     private String buildStatusReply(ChannelEntity channelEntity, String conversationId) {
         StringBuilder sb = new StringBuilder("📊 会话状态\n");
         sb.append("- 会话: ").append(conversationId).append('\n');
+        int generation = ChannelConversationRotation.generationOf(conversationId);
+        sb.append("- 代际: ").append(generation == 0 ? "初始" : "第 " + generation + " 次轮换").append('\n');
+        int ahead = Math.max(0, mailboxDepth(conversationId) - 1);
+        sb.append("- 排队: ").append(ahead).append(" 条待执行（发送 /wake <文本> 可立即开新会话）").append('\n');
         Long agentId = channelEntity != null ? channelEntity.getAgentId() : null;
         String[] pinned = findPinnedModel(conversationId);
         if (agentId == null) {
@@ -1128,7 +1622,14 @@ public class ChannelMessageRouter {
             log.warn("Failed to count messages for /status: {}", e.getMessage());
         }
         boolean running = streamTracker.isRunning(conversationId);
-        sb.append("- 当前任务: ").append(running ? "进行中（可用 /stop 停止）" : "空闲");
+        sb.append("- 当前任务: ").append(running ? "进行中（可用 /stop 停止）" : "空闲").append('\n');
+        int depth = mailboxDepth(conversationId);
+        if (depth > 1) {
+            sb.append("- 排队: 前面还有 ").append(depth - 1)
+                    .append(" 条（发送 /new 可立即开启新会话）");
+        } else {
+            sb.append("- 排队: 无");
+        }
         return sb.toString();
     }
 
@@ -1161,9 +1662,8 @@ public class ChannelMessageRouter {
     }
 
     /** Max rows shown by /model list — a full catalog can exceed 180 rows,
-     *  which segments into several IM bubbles and buries the usage hint. */
-    private static final int MODEL_LIST_MAX_ROWS = 20;
-
+     *  which segments into several IM bubbles and buries the usage hint.
+     *  Configurable via aiworker.channel.model-list-max-rows. */
     private String buildModelListReply(List<ModelConfigEntity> models, String conversationId) {
         if (models.isEmpty()) {
             return "当前没有已启用的对话模型，请先在控制台配置。";
@@ -1172,7 +1672,7 @@ public class ChannelMessageRouter {
         StringBuilder sb = new StringBuilder("🧠 可用模型（/model <名称> 切换，/model reset 恢复默认）：\n");
         int shown = 0;
         for (ModelConfigEntity m : models) {
-            if (shown >= MODEL_LIST_MAX_ROWS) {
+            if (shown >= modelListMaxRows) {
                 break;
             }
             sb.append("- ").append(m.getProvider()).append(':').append(m.getModelName());
@@ -1183,9 +1683,9 @@ public class ChannelMessageRouter {
             sb.append('\n');
             shown++;
         }
-        if (models.size() > MODEL_LIST_MAX_ROWS) {
+        if (models.size() > modelListMaxRows) {
             sb.append("…共 ").append(models.size())
-                    .append(" 个已启用模型，仅展示前 ").append(MODEL_LIST_MAX_ROWS)
+                    .append(" 个已启用模型，仅展示前 ").append(modelListMaxRows)
                     .append(" 个；发送 /model <关键词> 搜索其余模型。\n");
         }
         sb.append(pinned == null
@@ -1219,7 +1719,7 @@ public class ChannelMessageRouter {
             List<ModelConfigEntity> fuzzy = models.stream()
                     .filter(m -> String.valueOf(m.getModelName()).toLowerCase(Locale.ROOT).contains(keyword)
                             || String.valueOf(m.getProvider()).toLowerCase(Locale.ROOT).contains(keyword))
-                    .limit(MODEL_LIST_MAX_ROWS)
+                    .limit(modelListMaxRows)
                     .toList();
             if (fuzzy.isEmpty()) {
                 return "⚠️ 未找到已启用的模型「" + arg + "」，发送 /model 查看可用列表。";
@@ -1467,6 +1967,7 @@ public class ChannelMessageRouter {
                 replayOrigin = chatOriginFactory.from(
                         channelEntity, triggerMessage, conversationId, /* workspaceBasePath */ null);
             }
+            replayOrigin = consumed.restoreProvenance(replayOrigin);
             AgentService.ChatResult replayResult = agentService.chatWithReplayWithUsage(
                     agentId, replayPrompt, conversationId, consumed.getToolCallPayload(), replayOrigin);
             String reply = replayResult.content();
@@ -1596,14 +2097,16 @@ public class ChannelMessageRouter {
         // Mirror processMessage's group attribution for the streaming path
         // (Web channel today; future streaming IM channels inherit it).
         String attributedContent = applyGroupTag(message, message.getContent());
-        conversationService.saveMessage(conversationId, "user", attributedContent, parts);
+        MessageEntity savedUserMessage = conversationService.saveMessage(conversationId, "user", attributedContent,
+                withGroupTagInTextPart(message, parts));
 
         String promptText = buildPromptFromParts(message.getContent(), parts, message.getInputMode());
         promptText = applyGroupTag(message, promptText);
         // RFC-063r §2.5: forward ChatOrigin so tools created during this
         // streaming conversation inherit channel binding.
         ChatOrigin origin = chatOriginFactory.from(
-                channelEntity, message, conversationId, /* workspaceBasePath */ null);
+                channelEntity, message, conversationId, /* workspaceBasePath */ null)
+                .withUserMessageId(savedUserMessage != null ? savedUserMessage.getId() : null);
         return agentService.chatStream(agentId, promptText, conversationId, origin);
     }
 
@@ -1647,7 +2150,10 @@ public class ChannelMessageRouter {
 
         channelExecutors.clear();
         channelQueues.clear();
-        sessionLocks.clear();
+        mailboxes.forEach((convId, mailbox) -> mailbox.close());
+        mailboxes.clear();
+        lastBusyAckMs.clear();
+        quoteIndex.clear();
 
         // 4. 关闭语音回复线程池
         voiceReplyExecutor.shutdownNow();
@@ -1737,6 +2243,21 @@ public class ChannelMessageRouter {
     }
 
     /**
+     * The conversation id an inbound message for {@code baseConversationId}
+     * will be routed to, evaluated without claiming the message or refreshing
+     * activity. Adapters use it to pick the media directory before the
+     * {@link ChannelMessage} (and therefore the router) exists; the router's
+     * own {@link ChannelConversationRotation#onInbound} then lands on the same
+     * id. Returns the base id unchanged when rotation is not wired.
+     */
+    public String previewInboundConversationId(String baseConversationId) {
+        if (conversationRotation == null || baseConversationId == null) {
+            return baseConversationId;
+        }
+        return conversationRotation.preview(baseConversationId);
+    }
+
+    /**
      * Build a sender-attribution tag for group messages. Returns
      * {@code [@senderName]} when the message is from a multi-user channel
      * context (chatId is set), else {@code null} for 1:1 chats.
@@ -1780,6 +2301,35 @@ public class ChannelMessageRouter {
         if (content == null || content.isEmpty()) return content;
         if (content.startsWith(tag)) return content;
         return tag + " " + content;
+    }
+
+    /**
+     * Mirror {@link #applyGroupTag} into a copy of the first text content part
+     * so the chat bubble (which prefers {@code contentParts}) shows the same
+     * sender attribution as the conversation list (which uses {@code content}).
+     *
+     * <p>Returns a shallow-copied list: the original parts are left untouched
+     * so prompt construction stays single-tagged. No-op outside groups or
+     * when the text part already starts with the tag (idempotent).
+     */
+    static List<MessageContentPart> withGroupTagInTextPart(ChannelMessage message,
+                                                           List<MessageContentPart> parts) {
+        String tag = buildGroupTag(message);
+        if (tag == null || parts == null || parts.isEmpty()) return parts;
+
+        List<MessageContentPart> copy = new java.util.ArrayList<>(parts);
+        for (int i = 0; i < copy.size(); i++) {
+            MessageContentPart part = copy.get(i);
+            if (part == null || !"text".equals(part.getType())) continue;
+            String text = part.getText();
+            if (text == null || text.isEmpty() || text.startsWith(tag)) return parts; // 已带标签则不重复处理
+            MessageContentPart tagged = new MessageContentPart();
+            org.springframework.beans.BeanUtils.copyProperties(part, tagged);
+            tagged.setText(tag + " " + text);
+            copy.set(i, tagged);
+            return copy;
+        }
+        return parts;
     }
 
     /**
@@ -1953,7 +2503,7 @@ public class ChannelMessageRouter {
         // Fallback to the legacy default dir when the resolver is absent
         // (e.g. direct-construction unit tests). Sanitize the id for the path
         // segment so it matches the write side.
-        Path legacy = Paths.get("data", "chat-uploads",
+        Path legacy = StorageLocations.resolve("chat-uploads",
                 ChatUploadLocationResolver.sanitizeSegment(conversationId), fileName);
         return Files.exists(legacy) ? legacy : null;
     }
@@ -1981,6 +2531,21 @@ public class ChannelMessageRouter {
     }
 
     /**
+     * String lookup on the channel's configJson — trims, treats blank as
+     * unset, and falls back to {@code defaultValue} so callers never have to
+     * null-check a policy key.
+     */
+    private String channelConfigString(ChannelEntity channelEntity, String key, String defaultValue) {
+        if (channelEntity == null) {
+            return defaultValue;
+        }
+        Object value = parseChannelConfig(channelEntity.getConfigJson()).get(key);
+        if (value == null) return defaultValue;
+        String text = value.toString().trim();
+        return text.isEmpty() ? defaultValue : text;
+    }
+
+    /**
      * Boolean lookup on the channel's configJson. Accepts Boolean or String
      * values, mirroring the adapter-side config parsing rules, so the router
      * and the adapters read the same key identically.
@@ -1990,6 +2555,17 @@ public class ChannelMessageRouter {
         if (value instanceof Boolean b) return b;
         if (value instanceof String s && !s.isBlank()) return Boolean.parseBoolean(s.trim());
         return defaultValue;
+    }
+
+    /**
+     * webhook 接入的渠道，事件由平台投递到任意实例，进程内登记表无法
+     * 保证跨节点「只处理一次」，因此认领强制走持久化存储。
+     * 没有显式 {@code connection_mode} 的渠道按各自默认（长连接）处理。
+     */
+    private boolean isWebhookChannel(ChannelEntity channelEntity) {
+        if (channelEntity == null) return false;
+        Object mode = parseChannelConfig(channelEntity.getConfigJson()).get("connection_mode");
+        return mode != null && "webhook".equalsIgnoreCase(mode.toString().trim());
     }
 
     /**

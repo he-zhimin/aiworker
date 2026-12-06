@@ -159,6 +159,10 @@ public class ApprovalGrantResolver {
         row.setAgentId(ctx.agentId());
         row.setUserId(ctx.userId());
         row.setToolName(ctx.toolName());
+        row.setUserMessageId(ctx.userMessageId());
+        row.setRunId(ctx.runId());
+        row.setTraceId(ctx.traceId());
+        row.setToolCallId(ctx.toolCallId());
         row.setMaxSeverity(evaluation == null || evaluation.maxSeverity() == null
                 ? null : evaluation.maxSeverity().name());
         row.setRuleIds(joinRuleIds(evaluation));

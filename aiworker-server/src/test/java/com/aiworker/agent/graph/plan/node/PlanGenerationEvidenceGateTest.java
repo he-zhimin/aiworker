@@ -50,6 +50,17 @@ class PlanGenerationEvidenceGateTest {
     }
 
     @Test
+    @DisplayName("overrides a memory-miss soft refusal that asks the user to search")
+    void overridesOnMemoryMissSoftRefusal() {
+        assertTrue(PlanGenerationNode.shouldOverrideDirectAnswer(
+                "这个业务校验规则适用于哪类主体",
+                "根据提供的记忆上下文，没有包含该校验规则的信息。建议：若你有代码库访问权限，可搜索关键词。"));
+        assertTrue(PlanGenerationNode.shouldOverrideDirectAnswer(
+                "某校验规则适用哪些主体",
+                "现有记忆没有相关信息，或提供相关代码文件路径/表名，我可协助分析。"));
+    }
+
+    @Test
     @DisplayName("does NOT override genuine knowledge questions")
     void keepsDirectAnswerForKnowledge() {
         assertFalse(PlanGenerationNode.shouldOverrideDirectAnswer(

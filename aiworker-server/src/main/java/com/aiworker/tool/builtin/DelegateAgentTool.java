@@ -15,7 +15,9 @@ import org.springframework.beans.factory.annotation.Value;
 import com.aiworker.agent.AgentService;
 import com.aiworker.agent.AgentService.ChatResult;
 import com.aiworker.agent.context.ChatOrigin;
+import com.aiworker.agent.context.ChatOriginHolder;
 import com.aiworker.agent.delegation.DelegatedUsageAccumulator;
+import com.aiworker.agent.delegation.DelegationBoundaryService;
 import com.aiworker.agent.delegation.SubagentRegistry;
 import com.aiworker.agent.model.AgentEntity;
 import com.aiworker.agent.repository.AgentMapper;
@@ -29,6 +31,7 @@ import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.stream.Collectors;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Built-in tool: Agent delegation (multi-agent collaboration).
@@ -154,6 +157,7 @@ public class DelegateAgentTool {
     private final AuditEventService auditEventService;
     private final AsyncTaskService asyncTaskService;
     private final DelegatedUsageAccumulator delegatedUsageAccumulator;
+    private final DelegationBoundaryService delegationBoundary;
 
     /** Max characters of the task description persisted in {@code request_json}.
      *  Anything longer is truncated — full task is still inside the running
@@ -185,19 +189,38 @@ public class DelegateAgentTool {
     private List<String> additionalDeniedTools;
 
     /**
+     * Trust posture shared with the shell/code tools. Package-private so
+     * tests can drive it without Spring wiring; defaults to a Local posture.
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    com.aiworker.sandbox.SandboxProperties sandboxProperties = new com.aiworker.sandbox.SandboxProperties();
+
+    /**
      * Effective deny list = defaults ∪ operator additions. Computed on each
      * delegation entry rather than cached because Spring applies
      * {@code @Value} after construction and we want operator overrides to
      * take effect on the next delegation, not on the next restart.
+     *
+     * <p>Under a sandbox-only posture the two execution tools are always
+     * denied to children: operator additions can only widen the deny set,
+     * never re-enable host-side execution.
      */
     Set<String> deniedToolsForChild() {
-        if (additionalDeniedTools == null || additionalDeniedTools.isEmpty()) {
+        boolean sandboxOnly = sandboxProperties != null && sandboxProperties.sandboxRequired();
+        boolean hasAdditions = additionalDeniedTools != null && !additionalDeniedTools.isEmpty();
+        if (!sandboxOnly && !hasAdditions) {
             return DEFAULT_CHILD_DENIED_TOOLS;
         }
         Set<String> merged = new HashSet<>(DEFAULT_CHILD_DENIED_TOOLS);
-        for (String name : additionalDeniedTools) {
-            if (name != null && !name.isBlank()) {
-                merged.add(name.trim());
+        if (sandboxOnly) {
+            merged.add("execute_shell_command");
+            merged.add("execute_code");
+        }
+        if (hasAdditions) {
+            for (String name : additionalDeniedTools) {
+                if (name != null && !name.isBlank()) {
+                    merged.add(name.trim());
+                }
             }
         }
         return Set.copyOf(merged);
@@ -228,8 +251,11 @@ public class DelegateAgentTool {
             // Hidden from the LLM by JsonSchemaGenerator.
             @Nullable ToolContext ctx) {
 
+        AgentEntity caller = resolveCallerAgent(ctx);
+        ChatOrigin origin = ChatOrigin.from(ctx);
+
         if (agentName == null || agentName.isBlank()) {
-            return "[错误] 请指定目标 Agent 名称。" + availableAgentsHint();
+            return "[错误] 请指定目标 Agent 名称。" + availableAgentsHint(caller);
         }
         if (task == null || task.isBlank()) {
             return "[错误] 请提供任务描述。";
@@ -242,7 +268,12 @@ public class DelegateAgentTool {
 
         AgentEntity target = findAgent(agentName);
         if (target == null) {
-            return "[错误] 未找到名为「" + agentName + "」的已启用 Agent。" + availableAgentsHint();
+            return "[错误] 未找到名为「" + agentName + "」的已启用 Agent。" + availableAgentsHint(caller);
+        }
+        DelegationBoundaryService.Decision boundary = delegationBoundary.evaluate(caller, target);
+        auditBoundary(origin, caller, target, boundary);
+        if (!boundary.allowed()) {
+            return "[错误] 委派被拦截：" + boundaryRejectionText(caller, target, boundary);
         }
 
         // Execute via the shared single-task core (registry, relay, broadcast,
@@ -400,6 +431,16 @@ public class DelegateAgentTool {
                     "委派层级已达上限（" + MAX_DELEGATION_DEPTH + " 层）");
         }
         ChatOrigin origin = parentOrigin != null ? parentOrigin : ChatOrigin.EMPTY;
+        // Boundary gate also covers plan-step delegation: the caller is the
+        // planning agent carried in the parent origin, so a plan cannot hand a
+        // step to an agent outside its team without an explicit authorization.
+        AgentEntity caller = origin.agentId() == null ? null : agentMapper.selectById(origin.agentId());
+        DelegationBoundaryService.Decision boundary = delegationBoundary.evaluate(caller, target);
+        auditBoundary(origin, caller, target, boundary);
+        if (!boundary.allowed()) {
+            return ChildResult.ofError(0, target.getName(),
+                    "委派被拦截：" + boundaryRejectionText(caller, target, boundary));
+        }
         ToolContext ctx = origin.toToolContext();
         // A graph-node-initiated delegation (e.g. a plan step) runs outside any
         // tool-execution / delegation context, so resolveParentConversationId()
@@ -480,6 +521,10 @@ public class DelegateAgentTool {
 
         boolean hasRoot = rootConvFinal != null && streamTracker.isRunning(rootConvFinal);
 
+        // Boundary: same-team / allowlist / policy. Resolved once per batch.
+        AgentEntity caller = resolveCallerAgent(ctx);
+        ChatOrigin origin = ChatOrigin.from(ctx);
+
         // 2. Main thread: validate agents, create child conversations, register relays
         record PreparedChild(int index, AgentEntity agent, String task, String childConvId,
                              Runnable stopRelay, String subagentId, boolean optional) {}
@@ -501,6 +546,13 @@ public class DelegateAgentTool {
             AgentEntity agent = findAgent(agentName);
             if (agent == null) {
                 errors.add("[任务 " + (i + 1) + "] 未找到 Agent「" + agentName + "」");
+                continue;
+            }
+
+            DelegationBoundaryService.Decision boundary = delegationBoundary.evaluate(caller, agent);
+            auditBoundary(origin, caller, agent, boundary);
+            if (!boundary.allowed()) {
+                errors.add("[任务 " + (i + 1) + "] 委派被拦截：" + boundaryRejectionText(caller, agent, boundary));
                 continue;
             }
 
@@ -811,6 +863,13 @@ public class DelegateAgentTool {
             return errorJson("Agent not found: " + agentName);
         }
 
+        AgentEntity caller = resolveCallerAgent(ctx);
+        DelegationBoundaryService.Decision boundary = delegationBoundary.evaluate(caller, target);
+        auditBoundary(ChatOrigin.from(ctx), caller, target, boundary);
+        if (!boundary.allowed()) {
+            return errorJson("Delegation blocked: " + boundaryRejectionText(caller, target, boundary));
+        }
+
         String parentConversationId = resolveParentConversationId();
         if (parentConversationId == null || parentConversationId.isBlank()) {
             return errorJson("delegateAsync requires a parent conversation context");
@@ -1104,9 +1163,13 @@ public class DelegateAgentTool {
             // RFC-063r §2.5 改动点 5: inherit parent origin, swap agentId
             // so child reads correct identity from ToolContext while keeping
             // channelId / channelTarget / workspace context intact.
-            ChatOrigin childOrigin = (parentOrigin != null ? parentOrigin : ChatOrigin.EMPTY)
+            var childMessage = conversationService.saveMessage(childConversationId, "user", task);
+            ChatOrigin inheritedOrigin = parentOrigin != null && parentOrigin.conversationId() != null
+                    ? parentOrigin : ChatOriginHolder.get();
+            ChatOrigin childOrigin = inheritedOrigin
                     .withAgent(target.getId())
-                    .withConversationId(childConversationId);
+                    .withConversationId(childConversationId)
+                    .withUserMessageId(childMessage != null ? childMessage.getId() : null);
             // chatWithUsage runs the same StateGraph as chat() (so the child
             // message is persisted identically) but also surfaces the child's
             // token usage from the graph's _usage_final event, so the parent can
@@ -1246,15 +1309,18 @@ public class DelegateAgentTool {
 
     // ==================== Helper methods ====================
 
-    @Tool(description = "List all available Agents (enabled), including name, type, and description.")
-    public String listAvailableAgents() {
+    @Tool(description = "List all Agents this agent is allowed to delegate to (enabled, same team or explicitly authorized), including name, type, and description.")
+    public String listAvailableAgents(@Nullable ToolContext ctx) {
         List<AgentEntity> agents = agentMapper.selectList(
                 new LambdaQueryWrapper<AgentEntity>()
                         .eq(AgentEntity::getEnabled, true)
                         .orderByAsc(AgentEntity::getName));
-        if (agents.isEmpty()) return "当前没有可用的 Agent。";
-        StringBuilder sb = new StringBuilder("可用 Agent 列表：\n\n");
-        for (AgentEntity agent : agents) {
+        List<AgentEntity> visible = delegationBoundary.filterVisible(resolveCallerAgent(ctx), agents);
+        if (visible.isEmpty()) {
+            return agents.isEmpty() ? "当前没有可用的 Agent。" : "当前没有可委派的 Agent（跨团队委派需授权）。";
+        }
+        StringBuilder sb = new StringBuilder("可委派的 Agent 列表：\n\n");
+        for (AgentEntity agent : visible) {
             sb.append("- **").append(agent.getName()).append("**");
             sb.append(" (").append(agent.getAgentType()).append(")");
             if (agent.getDescription() != null && !agent.getDescription().isBlank()) {
@@ -1269,6 +1335,67 @@ public class DelegateAgentTool {
         return agentMapper.selectOne(new LambdaQueryWrapper<AgentEntity>()
                 .eq(AgentEntity::getName, name.trim())
                 .eq(AgentEntity::getEnabled, true));
+    }
+
+    /** Caller agent of the current tool call, or null when the origin carries no id. */
+    private AgentEntity resolveCallerAgent(@Nullable ToolContext ctx) {
+        Long callerId = ChatOrigin.from(ctx).agentId();
+        if (callerId == null) {
+            return null;
+        }
+        try {
+            return agentMapper.selectById(callerId);
+        } catch (Exception e) {
+            log.warn("Failed to load caller agent {} for delegation boundary: {}", callerId, e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Record blocked / cross-team-authorized delegations. Same-team and
+     * unverified-caller decisions are not audited to keep the audit table quiet.
+     */
+    private void auditBoundary(ChatOrigin origin, AgentEntity caller, AgentEntity target,
+                               DelegationBoundaryService.Decision decision) {
+        if (decision == null
+                || decision.outcome() == DelegationBoundaryService.Outcome.SAME_TEAM
+                || decision.outcome() == DelegationBoundaryService.Outcome.UNVERIFIED_CALLER) {
+            return;
+        }
+        try {
+            Map<String, Object> detail = new LinkedHashMap<>();
+            detail.put("callerAgentId", caller == null ? null : caller.getId());
+            detail.put("caller", caller == null ? null : caller.getName());
+            detail.put("targetAgentId", target.getId());
+            detail.put("target", target.getName());
+            detail.put("outcome", decision.outcome().name());
+            detail.put("conversationId", origin == null ? null : origin.conversationId());
+            Long workspaceId = origin != null && origin.workspaceId() != null
+                    ? origin.workspaceId() : WorkspaceDefaults.id();
+            auditEventService.recordAs(
+                    "agent:" + (caller == null ? "unknown" : caller.getName()),
+                    workspaceId,
+                    decision.allowed() ? "delegation.cross_team_allowed" : "delegation.blocked",
+                    "agent", String.valueOf(target.getId()), target.getName(),
+                    objectMapper.writeValueAsString(detail));
+        } catch (Exception e) {
+            log.debug("Failed to record delegation boundary audit: {}", e.getMessage());
+        }
+    }
+
+    /** Model-facing explanation: who called whom, why it was blocked, how to authorize it. */
+    private String boundaryRejectionText(AgentEntity caller, AgentEntity target,
+                                         DelegationBoundaryService.Decision decision) {
+        String callerName = caller != null && caller.getName() != null ? caller.getName() : "调用方";
+        String suggestion = switch (decision.outcome()) {
+            case SELF_DENIED -> "请改为自行处理或委派给其他员工";
+            case WORKSPACE_DENIED -> "跨工作区委派一律禁止，请由目标工作区的员工自行发起";
+            default -> "请将两名员工加入同一团队，或登记跨团队白名单「" + callerName + "->"
+                    + target.getName() + "」（AIWORKER_DELEGATION_CROSS_TEAM_ALLOWLIST），"
+                    + "或由管理员将跨团队策略改为 allow";
+        };
+        return "员工「" + callerName + "」不能委派给员工「" + target.getName()
+                + "」（" + decision.reason() + "）；" + suggestion + "。如确需协作，请先向用户说明再由用户发起。";
     }
 
     /**
@@ -1350,7 +1477,7 @@ public class DelegateAgentTool {
         String childConvId = "child-" + UUID.randomUUID().toString().substring(0, 12);
         try {
             conversationService.createChildConversation(childConvId, target.getId(), "system",
-                    target.getWorkspaceId() != null ? target.getWorkspaceId() : 1L, parentConversationId);
+                    WorkspaceDefaults.orDefault(target.getWorkspaceId()), parentConversationId);
         } catch (Exception e) {
             log.warn("Failed to create child conversation: {}", e.getMessage());
         }
@@ -1484,9 +1611,16 @@ public class DelegateAgentTool {
         }
     }
 
-    private String availableAgentsHint() {
+    /**
+     * Hint appended to "agent not found" errors. Filtered through the same
+     * delegation boundary so the model is never advertised an agent it would
+     * be blocked from calling (cross-team targets stay hidden).
+     */
+    private String availableAgentsHint(AgentEntity caller) {
         List<AgentEntity> agents = agentMapper.selectList(new LambdaQueryWrapper<AgentEntity>()
-                .eq(AgentEntity::getEnabled, true).select(AgentEntity::getName));
+                .eq(AgentEntity::getEnabled, true)
+                .select(AgentEntity::getId, AgentEntity::getName, AgentEntity::getWorkspaceId));
+        agents = delegationBoundary.filterVisible(caller, agents);
         if (agents.isEmpty()) return "";
         return "\n可用 Agent: " + agents.stream().map(AgentEntity::getName).collect(Collectors.joining("、"));
     }

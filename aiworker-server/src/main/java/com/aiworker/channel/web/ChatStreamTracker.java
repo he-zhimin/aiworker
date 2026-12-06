@@ -23,6 +23,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 聊天流状态追踪器
@@ -124,11 +125,95 @@ public class ChatStreamTracker {
     @Value("${aiworker.stream.heartbeat.tool-sec:5}")
     private int heartbeatToolSec = 5;
 
+    /**
+     * Gates the per-subscriber broadcast queue. When {@code false} the
+     * tracker falls back to the legacy inline send under {@code state.lock}
+     * (one slow client blocks the conversation) — kept as a rollback switch.
+     */
+    @Value("${aiworker.stream.subscriber-queue.enabled:true}")
+    private boolean subscriberQueueEnabled = true;
+
+    /**
+     * Per-subscriber event backlog. Deep enough to absorb a burst of deltas
+     * while a client is momentarily slow, shallow enough that a wedged socket
+     * cannot pin tens of thousands of payloads.
+     */
+    @Value("${aiworker.stream.subscriber-queue.capacity:2048}")
+    private int subscriberQueueCapacity = 2048;
+
     @Autowired
     private ApplicationContext applicationContext;
 
+    @Autowired(required = false)
+    private io.micrometer.core.instrument.MeterRegistry meterRegistry;
+
+    /**
+     * Emitter → subscriber index, so controller completion paths can flush
+     * the queue before completing without threading the conversation id
+     * through every call site. Entries are removed alongside the subscriber.
+     */
+    private final ConcurrentHashMap<SseEmitter, StreamSubscriber> subscriberIndex = new ConcurrentHashMap<>();
+
     public ChatStreamTracker(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
+    }
+
+    /** Test-only switch for the per-subscriber queue. */
+    void setSubscriberQueueEnabled(boolean enabled) {
+        this.subscriberQueueEnabled = enabled;
+    }
+
+    /** Test-only capacity override (must be set before attach). */
+    void setSubscriberQueueCapacity(int capacity) {
+        this.subscriberQueueCapacity = capacity;
+    }
+
+    /**
+     * Deliver one event to a single attached subscriber, enqueued in order
+     * with that subscriber's broadcast stream. Returns {@code false} when the
+     * emitter is not attached — callers then fall back to a direct send.
+     */
+    public boolean sendToSubscriber(SseEmitter emitter, String eventName, String jsonData) {
+        StreamSubscriber sub = subscriberIndex.get(emitter);
+        if (sub == null) return false;
+        return sub.enqueue(eventName, jsonData, null);
+    }
+
+    /**
+     * Complete {@code emitter} once its queued events have been flushed.
+     * Falls back to {@link SseEmitter#complete()} when the emitter is not
+     * attached (pre-flight errors, non-SSE emitters). Returns {@code false}
+     * when the caller must complete the emitter itself.
+     */
+    public boolean completeAfterDrain(SseEmitter emitter) {
+        StreamSubscriber sub = subscriberIndex.get(emitter);
+        if (sub == null) return false;
+        sub.completeAfterDrain();
+        return true;
+    }
+
+    /**
+     * Poll until every subscriber of the conversation has drained its queue.
+     * Package-private: used by tests that assert on emitted events.
+     */
+    boolean awaitSubscriberIdle(String conversationId, long timeoutMs) throws InterruptedException {
+        RunState state = runs.get(conversationId);
+        if (state == null) return true;
+        long deadline = System.currentTimeMillis() + Math.max(0, timeoutMs);
+        while (System.currentTimeMillis() <= deadline) {
+            boolean idle = true;
+            synchronized (state.lock) {
+                for (StreamSubscriber sub : state.subscribers) {
+                    if (!sub.isIdle()) {
+                        idle = false;
+                        break;
+                    }
+                }
+            }
+            if (idle) return true;
+            Thread.sleep(2);
+        }
+        return false;
     }
 
     /** Test-only setters; production paths use Spring property binding. */
@@ -164,7 +249,7 @@ public class ChatStreamTracker {
 
     static final class RunState {
         final String conversationId;
-        final List<SseEmitter> subscribers = new ArrayList<>();
+        final List<StreamSubscriber> subscribers = new ArrayList<>();
         final List<SseEvent> buffer = new ArrayList<>();
         final Object lock = new Object();
         volatile boolean done;
@@ -255,6 +340,65 @@ public class ChatStreamTracker {
     private final ConcurrentHashMap<String, RunState> runs = new ConcurrentHashMap<>();
 
     /**
+     * Optional cross-node event persistence. Off unless
+     * {@code aiworker.stream.event-store.enabled=true}; when present, every
+     * replayable event is also written so a reconnect served by another node
+     * can recover the run from the DB.
+     */
+    private volatile ChatEventStore eventStore;
+
+    @Autowired(required = false)
+    public void setEventStore(ChatEventStore eventStore) {
+        this.eventStore = eventStore;
+    }
+
+    /** How long a store-only reconnect keeps polling for a run owned elsewhere. */
+    private static final long STORE_TAIL_TIMEOUT_MS = 30L * 60 * 1000;
+
+    /** Heartbeat cadence while tailing the store (no events in flight). */
+    private static final long STORE_TAIL_HEARTBEAT_MS = 5_000L;
+
+    /**
+     * Optional cross-node run lease. Off by default; when enabled, a
+     * conversation can only be run by the node that acquired the lease, and
+     * the run heartbeat renews it.
+     */
+    private volatile ChatRunLeaseService runLease;
+
+    @Autowired(required = false)
+    public void setRunLease(ChatRunLeaseService runLease) {
+        this.runLease = runLease;
+    }
+
+    /** Borrow the lease before starting a run; true when this node may proceed. */
+    public boolean acquireRunLease(String conversationId) {
+        ChatRunLeaseService lease = this.runLease;
+        return lease == null || lease.tryAcquire(conversationId);
+    }
+
+    /** Take over for approval replay (the parked run may live on another node). */
+    public void adoptRunLease(String conversationId) {
+        ChatRunLeaseService lease = this.runLease;
+        if (lease != null) {
+            lease.forceAcquire(conversationId);
+        }
+    }
+
+    private void releaseRunLease(String conversationId) {
+        ChatRunLeaseService lease = this.runLease;
+        if (lease != null) {
+            lease.release(conversationId);
+        }
+    }
+
+    private void renewRunLease(String conversationId) {
+        ChatRunLeaseService lease = this.runLease;
+        if (lease != null) {
+            lease.renew(conversationId);
+        }
+    }
+
+    /**
      * Conversations whose run was force-recycled by an admin. Maps to the
      * recycle timestamp so a scheduled cleanup can age entries out (TTL
      * matches {@link #DONE_RETENTION_MS} — long enough that any in-flight
@@ -272,6 +416,13 @@ public class ChatStreamTracker {
 
     /** 事件 relay：子会话事件转发到父会话（用于 Agent 委派进度可见性） */
     private final ConcurrentHashMap<String, List<java.util.function.BiConsumer<String, String>>> eventRelays = new ConcurrentHashMap<>();
+
+    /**
+     * 委派事件旁路消费者：把 delegation_* / subagent_stale 事件喂给当前 run 的
+     * {@link AgentStreamAccumulator}，让委派段也能落库（刷新后子 Agent 树不丢）。
+     * 与 eventRelays 不同，消费方只做内部记账，不会再次广播。
+     */
+    private final ConcurrentHashMap<String, List<java.util.function.BiConsumer<String, Map<String, Object>>>> delegationConsumers = new ConcurrentHashMap<>();
 
     /**
      * 注册事件 relay：将 sourceConversationId 的广播事件同时转发给 listener。
@@ -292,6 +443,58 @@ public class ChatStreamTracker {
             }
             log.debug("Event relay removed for conversation {}", sourceConversationId);
         };
+    }
+
+    /**
+     * 注册委派事件消费者（仅 delegation_* / subagent_stale）。
+     * 返回的 Runnable 用于提前取消；run 结束（done）/ 清理 / 强制回收时 tracker
+     * 也会自行清除，避免累积器被长期持有。
+     */
+    public Runnable addDelegationConsumer(String conversationId,
+                                          java.util.function.BiConsumer<String, Map<String, Object>> consumer) {
+        delegationConsumers.computeIfAbsent(conversationId,
+                        k -> new java.util.concurrent.CopyOnWriteArrayList<>())
+                .add(consumer);
+        return () -> {
+            List<java.util.function.BiConsumer<String, Map<String, Object>>> list =
+                    delegationConsumers.get(conversationId);
+            if (list != null) {
+                list.remove(consumer);
+                if (list.isEmpty()) delegationConsumers.remove(conversationId);
+            }
+        };
+    }
+
+    /** 是否属于需要旁路给持久化累加器的事件。 */
+    private static boolean isDelegationEvent(String eventName) {
+        return eventName != null
+                && (eventName.startsWith("delegation_") || "subagent_stale".equals(eventName));
+    }
+
+    private void notifyDelegationConsumers(String conversationId, String eventName, String jsonData) {
+        if (!isDelegationEvent(eventName)) return;
+        List<java.util.function.BiConsumer<String, Map<String, Object>>> consumers =
+                delegationConsumers.get(conversationId);
+        if (consumers == null || consumers.isEmpty()) return;
+        Map<String, Object> payload;
+        try {
+            payload = objectMapper.readValue(jsonData,
+                    new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
+        } catch (Exception e) {
+            log.debug("Delegation consumer payload parse failed for {}: {}", eventName, e.getMessage());
+            return;
+        }
+        for (var consumer : consumers) {
+            try {
+                consumer.accept(eventName, payload);
+            } catch (Exception e) {
+                log.debug("Delegation consumer error for {}: {}", eventName, e.getMessage());
+            }
+        }
+    }
+
+    private void clearDelegationConsumers(String conversationId) {
+        delegationConsumers.remove(conversationId);
     }
 
     /**
@@ -461,10 +664,11 @@ public class ChatStreamTracker {
         }
     }
 
-    /** 心跳调度线程池（守护线程） */
+    /** 心跳调度线程池（守护线程）。两个线程：一个慢会话的心跳计算不能拖住其他会话。 */
+    private static final AtomicInteger HEARTBEAT_THREAD_IDX = new AtomicInteger();
     private final ScheduledExecutorService heartbeatScheduler =
-            Executors.newSingleThreadScheduledExecutor(r -> {
-                Thread t = new Thread(r, "stream-heartbeat");
+            Executors.newScheduledThreadPool(2, r -> {
+                Thread t = new Thread(r, "stream-heartbeat-" + HEARTBEAT_THREAD_IDX.incrementAndGet());
                 t.setDaemon(true);
                 return t;
             });
@@ -660,21 +864,11 @@ public class ChatStreamTracker {
                 if (state.buffer.size() > MAX_BUFFER_SIZE) {
                     trimBuffer(state.buffer);
                 }
-                Iterator<SseEmitter> it = state.subscribers.iterator();
-                while (it.hasNext()) {
-                    SseEmitter emitter = it.next();
-                    try {
-                        emitter.send(SseEmitter.event().id(String.valueOf(id)).name(eventName).data(jsonData));
-                        if (isDone) {
-                            log.debug("Sent final 'done' event to subscriber for {}", conversationId);
-                        }
-                    } catch (IOException | IllegalStateException e) {
-                        log.debug("Removing dead subscriber for {} while sending {} event: {}",
-                                conversationId, eventName, e.getMessage());
-                        it.remove();
-                    }
-                }
+                fanOut(state, eventName, jsonData, id);
+                persist(id, conversationId, eventName, jsonData);
             }
+            // 本轮结束：委派消费者（持久化累加器）到此已完成落库，及时释放。
+            if (isDone) clearDelegationConsumers(conversationId);
             // done events do not flow through eventRelays; async_task_* should
             // also short-circuit since relays exist for delta-style streaming
             // events, not lifecycle markers.
@@ -687,17 +881,7 @@ public class ChatStreamTracker {
         if (isHeartbeat) {
             if (state == null) return;
             synchronized (state.lock) {
-                Iterator<SseEmitter> it = state.subscribers.iterator();
-                while (it.hasNext()) {
-                    SseEmitter emitter = it.next();
-                    try {
-                        emitter.send(SseEmitter.event().name(eventName).data(jsonData));
-                    } catch (IOException | IllegalStateException e) {
-                        log.debug("Removing dead subscriber for {} while sending heartbeat: {}",
-                                conversationId, e.getMessage());
-                        it.remove();
-                    }
-                }
+                fanOut(state, eventName, jsonData, null);
             }
             return;
         }
@@ -708,6 +892,7 @@ public class ChatStreamTracker {
         }
 
         synchronized (state.lock) {
+            Long eventId = null;
             if (!skipBuffer) {
                 long id = ++state.nextEventId;
                 SseEvent event = new SseEvent(id, eventName, jsonData);
@@ -715,22 +900,14 @@ public class ChatStreamTracker {
                 if (state.buffer.size() > MAX_BUFFER_SIZE) {
                     trimBuffer(state.buffer);
                 }
+                eventId = id;
+                persist(id, conversationId, eventName, jsonData);
             }
-            Iterator<SseEmitter> it = state.subscribers.iterator();
-            while (it.hasNext()) {
-                SseEmitter emitter = it.next();
-                try {
-                    if (skipBuffer) {
-                        emitter.send(SseEmitter.event().name(eventName).data(jsonData));
-                    } else {
-                        emitter.send(SseEmitter.event().id(String.valueOf(state.nextEventId)).name(eventName).data(jsonData));
-                    }
-                } catch (IOException | IllegalStateException e) {
-                    log.debug("Removing dead subscriber for {}: {}", conversationId, e.getMessage());
-                    it.remove();
-                }
-            }
+            fanOut(state, eventName, jsonData, eventId);
         }
+
+        // 委派事件旁路：喂给持久化累加器（不重新广播）。
+        notifyDelegationConsumers(conversationId, eventName, jsonData);
 
         // 事件 relay：转发给注册的监听器（用于子会话→父会话进度传递）
         List<java.util.function.BiConsumer<String, String>> relays = eventRelays.get(conversationId);
@@ -774,23 +951,57 @@ public class ChatStreamTracker {
     }
 
     /**
+     * Broadcast to every subscriber of {@code state}. Must be called while
+     * holding {@code state.lock}: enqueueing under the lock preserves the
+     * event id order each subscriber sees. The blocking work happens on each
+     * subscriber's own drain thread, never here.
+     */
+    private void fanOut(RunState state, String eventName, String jsonData, Long eventId) {
+        List<StreamSubscriber> subs = state.subscribers;
+        for (int i = 0; i < subs.size(); ) {
+            StreamSubscriber sub = subs.get(i);
+            if (sub.enqueue(eventName, jsonData, eventId)) {
+                i++;
+                continue;
+            }
+            // Remove by identity: a synchronous emitter.complete() in the
+            // eviction path may already have detached (and removed) it.
+            subs.remove(sub);
+            subscriberIndex.remove(sub.emitter(), sub);
+        }
+    }
+
+    private StreamSubscriber newSubscriber(String conversationId, SseEmitter emitter) {
+        StreamSubscriber sub = new StreamSubscriber(emitter, conversationId,
+                subscriberQueueCapacity, subscriberQueueEnabled, meterRegistry,
+                closed -> removeSubscriber(conversationId, closed));
+        subscriberIndex.put(emitter, sub);
+        return sub;
+    }
+
+    /** Remove a subscriber that closed on its own (dead socket, eviction, drained completion). */
+    private void removeSubscriber(String conversationId, StreamSubscriber sub) {
+        RunState state = runs.get(conversationId);
+        if (state != null) {
+            synchronized (state.lock) {
+                state.subscribers.remove(sub);
+            }
+        }
+        subscriberIndex.remove(sub.emitter(), sub);
+    }
+
+    /**
      * Deliver MCP progress snapshots on SSE reconnect. Progress events do not
      * participate in buffer replay, so the latest snapshot is read from
      * {@link McpProgressContext} and delivered separately on attach.
      */
-    private void sendProgressSnapshots(String conversationId, SseEmitter emitter) {
+    private void sendProgressSnapshots(String conversationId, StreamSubscriber sub) {
         try {
             McpProgressContext progressCtx = applicationContext.getBean(McpProgressContext.class);
             Map<String, String> snapshots = progressCtx.getSnapshots(conversationId);
             if (snapshots != null && !snapshots.isEmpty()) {
                 for (Map.Entry<String, String> entry : snapshots.entrySet()) {
-                    try {
-                        emitter.send(SseEmitter.event()
-                                .name("tool_call_progress")
-                                .data(entry.getValue()));
-                    } catch (IOException e) {
-                        log.debug("Failed to send progress snapshot for {}: {}", conversationId, e.getMessage());
-                    }
+                    sub.enqueue("tool_call_progress", entry.getValue(), null);
                 }
             }
         } catch (Exception e) {
@@ -983,6 +1194,13 @@ public class ChatStreamTracker {
             // `id <= lastEventId`. trimBuffer no longer merges delta events,
             // so a single id always corresponds to a single contiguous run of
             // text — there's no straddling-range edge case.
+            //
+            // Replay goes through the new subscriber's queue instead of
+            // blocking the request thread on a slow socket; the subscriber is
+            // registered after the replay is enqueued, so no live event can
+            // interleave (both run under state.lock, which the broadcast path
+            // also takes).
+            StreamSubscriber sub = newSubscriber(conversationId, emitter);
             int replayed = 0;
             int skipped = 0;
             for (SseEvent event : state.buffer) {
@@ -990,14 +1208,14 @@ public class ChatStreamTracker {
                     skipped++;
                     continue;
                 }
-                try {
-                    emitter.send(SseEmitter.event().id(String.valueOf(event.id())).name(event.name()).data(event.json()));
-                    replayed++;
-                } catch (IOException | IllegalStateException e) {
+                if (!sub.enqueueReplay(event.name(), event.json(), event.id())) {
                     log.warn("Failed to replay buffer to reconnecting client for {}: {}",
-                            conversationId, e.getMessage());
+                            conversationId, "subscriber closed");
+                    subscriberIndex.remove(emitter, sub);
+                    sub.close();
                     return false;
                 }
+                replayed++;
             }
             if (lastEventId > 0 && skipped > 0) {
                 log.info("[SSE] Reconnect dedup for {}: skipped {} already-seen events, replayed {} new",
@@ -1013,10 +1231,10 @@ public class ChatStreamTracker {
             //   - the frontend explicitly disconnects (component unmount / navigation)
             // Without this, async_task_completed fired after `done` would be silently
             // dropped, leaving the chat UI stuck on the "正在生成中" placeholder.
-            state.subscribers.add(emitter);
+            state.subscribers.add(sub);
 
             // Deliver MCP progress snapshots on reconnect (progress events skip buffer replay)
-            sendProgressSnapshots(conversationId, emitter);
+            sendProgressSnapshots(conversationId, sub);
 
             if (state.done) {
                 log.info("[SSE] Replayed {} buffered events; emitter stays subscribed for late async events: {}",
@@ -1031,6 +1249,103 @@ public class ChatStreamTracker {
         log.info("[SSE] Client reconnected for conversation={}, replaying {} buffered events",
                 conversationId, state.buffer.size());
         return true;
+    }
+
+    /**
+     * Recover a run from the persisted event store when it is not present on
+     * this node (multi-node deployment without sticky sessions, or a run whose
+     * in-memory state aged out). Replays {@code seq > lastEventId}.
+     *
+     * <p>Finished runs (a persisted {@code done} is seen) are replayed and the
+     * emitter completes after the queue drains. Runs still producing on another
+     * node are tailed: the table is polled once per second, new events are
+     * streamed in order, and the connection closes when the {@code done} row
+     * appears (or after {@link #STORE_TAIL_TIMEOUT_MS}).
+     *
+     * @return false when the store is disabled / empty or this node owns the
+     *         run (caller keeps its existing fallback)
+     */
+    public boolean attachFromStore(String conversationId, SseEmitter emitter, long lastEventId) {
+        ChatEventStore store = this.eventStore;
+        if (store == null || !store.isEnabled() || conversationId == null) {
+            return false;
+        }
+        if (runs.containsKey(conversationId)) {
+            return false;
+        }
+        List<ChatEventStore.StoredEvent> events = store.loadAfter(conversationId, lastEventId, 5000);
+        if (events.isEmpty()) {
+            return false;
+        }
+
+        StreamSubscriber sub = newSubscriber(conversationId, emitter);
+        long cursor = lastEventId;
+        boolean done = false;
+        for (ChatEventStore.StoredEvent event : events) {
+            if (!sub.enqueueReplay(event.name(), event.json(), event.seq())) {
+                subscriberIndex.remove(emitter, sub);
+                sub.close();
+                return false;
+            }
+            cursor = event.seq();
+            if ("done".equals(event.name())) {
+                done = true;
+            }
+        }
+        if (done) {
+            sub.completeAfterDrain();
+            log.info("[SSE] Recovered finished run {} from event store ({} events)", conversationId, events.size());
+            return true;
+        }
+
+        long startSeq = cursor;
+        Thread.ofVirtual().name("sse-store-tail-" + conversationId)
+                .start(() -> tailStore(store, conversationId, sub, startSeq));
+        log.info("[SSE] Run {} is not local; tailing event store from seq {}", conversationId, startSeq);
+        return true;
+    }
+
+    private void tailStore(ChatEventStore store, String conversationId, StreamSubscriber sub, long startSeq) {
+        long cursor = startSeq;
+        long deadline = System.currentTimeMillis() + STORE_TAIL_TIMEOUT_MS;
+        long lastPing = System.currentTimeMillis();
+        while (System.currentTimeMillis() < deadline) {
+            try {
+                Thread.sleep(1000L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            List<ChatEventStore.StoredEvent> batch = store.loadAfter(conversationId, cursor, 500);
+            if (batch.isEmpty()) {
+                if (System.currentTimeMillis() - lastPing >= STORE_TAIL_HEARTBEAT_MS) {
+                    if (!sub.enqueue("heartbeat", "{}", null)) return;
+                    lastPing = System.currentTimeMillis();
+                }
+                continue;
+            }
+            for (ChatEventStore.StoredEvent event : batch) {
+                if (!sub.enqueueReplay(event.name(), event.json(), event.seq())) {
+                    return;
+                }
+                cursor = event.seq();
+                if ("done".equals(event.name())) {
+                    sub.completeAfterDrain();
+                    log.info("[SSE] Store tail for {} reached done at seq {}", conversationId, cursor);
+                    return;
+                }
+            }
+            lastPing = System.currentTimeMillis();
+        }
+        log.info("[SSE] Store tail for {} timed out at seq {}", conversationId, cursor);
+        sub.completeAfterDrain();
+    }
+
+    /** Best-effort persistence; never blocks the broadcast path. */
+    private void persist(long seq, String conversationId, String eventName, String json) {
+        ChatEventStore store = this.eventStore;
+        if (store == null) return;
+        store.append(conversationId, seq, eventName, json);
     }
 
     /**
@@ -1081,6 +1396,7 @@ public class ChatStreamTracker {
         // "生成中"。之前立即 runs.remove() 是 SSE 中途断开导致 done 永远丢的根源。
         stopHeartbeat(conversationId);
         state.done = true;
+        releaseRunLease(conversationId);
         log.debug("Stream fully completed (no queue drain): {} (kept in map for {}ms reconnect window)",
                 conversationId, DONE_RETENTION_MS);
         return true;
@@ -1114,6 +1430,11 @@ public class ChatStreamTracker {
         // 让客户端可在窗口期内刷新页面通过 attach() 回放 done 事件。
         stopHeartbeat(conversationId);
         state.done = true;
+        if (consumed == null) {
+            // A queued follow-up keeps the conversation alive on this node —
+            // hold the lease for it instead of releasing and re-acquiring.
+            releaseRunLease(conversationId);
+        }
         log.debug("Stream fully completed: {} (hasQueuedSnapshot={}, kept in map for {}ms reconnect window)",
                 conversationId, consumed != null, DONE_RETENTION_MS);
         return new CompletionResult(true, consumed);
@@ -1133,13 +1454,23 @@ public class ChatStreamTracker {
     public void detach(String conversationId, SseEmitter emitter) {
         RunState state = runs.get(conversationId);
         if (state == null) {
+            subscriberIndex.remove(emitter);
             return;
         }
+        int remaining;
         synchronized (state.lock) {
-            state.subscribers.remove(emitter);
+            Iterator<StreamSubscriber> it = state.subscribers.iterator();
+            while (it.hasNext()) {
+                StreamSubscriber sub = it.next();
+                if (sub.emitter() == emitter) {
+                    it.remove();
+                    subscriberIndex.remove(emitter, sub);
+                    sub.close();
+                }
+            }
+            remaining = state.subscribers.size();
         }
-        log.debug("Emitter detached from stream: {} (remaining={})",
-                conversationId, state.subscribers.size());
+        log.debug("Emitter detached from stream: {} (remaining={})", conversationId, remaining);
     }
 
     // ===== Heartbeat =====
@@ -1184,11 +1515,16 @@ public class ChatStreamTracker {
                     stopHeartbeat(conversationId);
                     return;
                 }
+                if (!s.done) {
+                    // The lease lives on this heartbeat: a crashed node stops
+                    // renewing and another node can take over after the TTL.
+                    renewRunLease(conversationId);
+                }
                 String json;
                 try {
                     json = objectMapper.writeValueAsString(Map.of(
                             "conversationId", conversationId,
-                            "currentPhase", safe(s.currentPhase),
+                            "currentPhase", heartbeatPhase(s.done, s.stopRequested.get(), s.currentPhase),
                             "waitingReason", safe(s.waitingReason),
                             "runningToolName", safe(s.runningToolName),
                             "queueLength", s.messageQueue.size(),
@@ -1217,6 +1553,13 @@ public class ChatStreamTracker {
         if (state == null) return;
         if (state.firstTokenReceived) return;
         state.firstTokenReceived = true;
+        long elapsedMs = System.currentTimeMillis() - state.createdAt;
+        if (meterRegistry != null) {
+            // SLO: TTFT from run registration (post-admission) to first delta.
+            meterRegistry.timer("aiworker.chat.ttft").record(elapsedMs, TimeUnit.MILLISECONDS);
+        }
+        log.info("[SSE] first-token conversation={} elapsedMs={}",
+                conversationId, elapsedMs);
         rescheduleHeartbeat(conversationId);
     }
 
@@ -1505,6 +1848,18 @@ public class ChatStreamTracker {
     }
 
     /**
+     * Phase advertised in heartbeat payloads. Once a run is done the backend must
+     * not keep claiming "thinking": a reconnected client replays the finished
+     * buffer and would flip its loading bar back to 思考中 right after Stop.
+     * Deliberately does not mutate {@link RunState#currentPhase} — that field is
+     * also a liveness signal for SubagentHeartbeat.
+     */
+    static String heartbeatPhase(boolean done, boolean stopRequested, String currentPhase) {
+        if (!done) return safe(currentPhase);
+        return stopRequested ? "stopped" : "completed";
+    }
+
+    /**
      * Trim the replay buffer to {@link #MAX_BUFFER_SIZE} entries while
      * preserving SSE-id semantics required by reconnect dedup.
      *
@@ -1608,6 +1963,11 @@ public class ChatStreamTracker {
         this.idleTimeoutMinutes = minutes;
     }
 
+    /** Test hook — inject a meter registry without a Spring context. */
+    void setMeterRegistryForTesting(io.micrometer.core.instrument.MeterRegistry registry) {
+        this.meterRegistry = registry;
+    }
+
     /**
      * 定期清理过期的 RunState，防止内存泄漏。
      * - 已完成超过 {@link #DONE_RETENTION_MS} 的 → 移除
@@ -1668,7 +2028,16 @@ public class ChatStreamTracker {
                 if (d != null && !d.isDisposed()) {
                     d.dispose();
                 }
+                synchronized (state.lock) {
+                    for (StreamSubscriber sub : state.subscribers) {
+                        subscriberIndex.remove(sub.emitter(), sub);
+                        sub.close();
+                    }
+                    state.subscribers.clear();
+                }
                 iterator.remove();
+                clearDelegationConsumers(entry.getKey());
+                releaseRunLease(entry.getKey());
                 evicted++;
                 log.warn("[SSE] Evicted stale RunState for conversation={}: {}",
                         entry.getKey(), reason);
@@ -1866,12 +2235,16 @@ public class ChatStreamTracker {
             log.warn("forceRecycle: heartbeat stop failed for {}: {}", conversationId, e.getMessage());
         }
         synchronized (state.lock) {
-            for (SseEmitter em : state.subscribers) {
-                try { em.complete(); } catch (Exception ignored) {}
+            for (StreamSubscriber sub : state.subscribers) {
+                subscriberIndex.remove(sub.emitter(), sub);
+                try { sub.emitter().complete(); } catch (Exception ignored) {}
+                sub.close();
             }
             state.subscribers.clear();
         }
         runs.remove(conversationId);
+        clearDelegationConsumers(conversationId);
+        releaseRunLease(conversationId);
         log.info("forceRecycle: run {} torn down", conversationId);
         return true;
     }

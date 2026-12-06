@@ -188,13 +188,15 @@ function toggle() {
 // v2 R3: when showAllStates is true, keep UNCONFIGURED/REMOVED visible (dimmed +
 // status chip + Fix button) so the user can act in-place. Default behavior
 // (showAllStates=false) preserves the original filter for non-popup contexts.
-function isHidden(p: ProviderInfo): boolean {
+function isHidden(p: ProviderInfo | null | undefined): boolean {
+  if (!p) return true
   if (props.showAllStates) return false
   if (!p.liveness) return !p.available
   return p.liveness === 'UNCONFIGURED' || p.liveness === 'REMOVED'
 }
 
-function isSelectable(p: ProviderInfo): boolean {
+function isSelectable(p: ProviderInfo | null | undefined): boolean {
+  if (!p) return false
   if (!p.liveness) return p.available === true
   return p.liveness === 'LIVE' || p.liveness === 'COOLDOWN'
 }
@@ -204,8 +206,9 @@ const groups = computed<ModelGroup[]>(() => {
   const local: ModelGroup[] = []
 
   for (const provider of props.providers) {
-    if (isHidden(provider)) continue
+    if (!provider || !provider.id || isHidden(provider)) continue
     const allModels = [...(provider.models || []), ...(provider.extraModels || [])]
+      .filter(m => m && m.id)
     // When showAllStates is on we still want UNCONFIGURED rows to appear even
     // if they have no models — synthesize one placeholder so the header chip +
     // Fix button render. Otherwise (legacy call site) skip empty groups.
@@ -288,7 +291,8 @@ function onItemClick(provider: ProviderInfo, value: string) {
   }
 }
 
-function emitNavigateFix(provider: ProviderInfo) {
+function emitNavigateFix(provider?: ProviderInfo | null) {
+  if (!provider?.id) return
   open.value = false
   emit('navigate-fix', provider)
 }
@@ -372,7 +376,7 @@ watch(open, async (isOpen) => {
   border: 1px solid var(--mc-border);
   border-radius: 14px;
   padding: 6px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 8px 32px var(--model-selector-model-dropdown-shadow);
   max-height: 420px;
   display: flex;
   flex-direction: column;
@@ -454,8 +458,8 @@ watch(open, async (isOpen) => {
 }
 
 .model-group-header__badge--local {
-  background: var(--mc-success-bg, rgba(52, 199, 89, 0.12));
-  color: var(--mc-success, #34c759);
+  background: var(--mc-success-bg);
+  color: var(--mc-success);
 }
 
 /* RFC-073 liveness dot — sits next to the provider name */
@@ -468,11 +472,11 @@ watch(open, async (isOpen) => {
   cursor: help;
 }
 .model-group-header__dot--unprobed {
-  background: var(--mc-text-quaternary, #c0c4cc);
+  background: var(--mc-text-quaternary);
   animation: model-dot-pulse 1.6s ease-in-out infinite;
 }
 .model-group-header__dot--cooldown {
-  background: #f59e0b;
+  background: var(--model-selector-model-group-header-dot-cooldown-bg);
 }
 @keyframes model-dot-pulse {
   0%, 100% { opacity: 0.4; }
@@ -494,20 +498,20 @@ watch(open, async (isOpen) => {
   white-space: nowrap;
 }
 .model-group-header__chip--warn {
-  background: rgba(245, 158, 11, 0.15);
-  color: #b45309;
+  background: var(--model-selector-model-group-header-chip-warn-bg);
+  color: var(--model-selector-model-group-header-chip-warn-text);
 }
 .model-group-header__chip--err {
-  background: rgba(239, 68, 68, 0.15);
-  color: #b91c1c;
+  background: var(--model-selector-model-group-header-chip-err-bg);
+  color: var(--model-selector-model-group-header-chip-err-text);
 }
 .model-group-header__chip--info {
-  background: rgba(59, 130, 246, 0.15);
-  color: #1d4ed8;
+  background: var(--model-selector-model-group-header-chip-info-bg);
+  color: var(--model-selector-model-group-header-chip-info-text);
 }
-.dark .model-group-header__chip--warn { color: #fbbf24; }
-.dark .model-group-header__chip--err  { color: #fca5a5; }
-.dark .model-group-header__chip--info { color: #93c5fd; }
+.dark .model-group-header__chip--warn { color: var(--model-selector-dark-model-group-header-chip-warn-text); }
+.dark .model-group-header__chip--err  { color: var(--model-selector-dark-model-group-header-chip-err-text); }
+.dark .model-group-header__chip--info { color: var(--model-selector-dark-model-group-header-chip-info-text); }
 
 .model-group-header__fix {
   flex: 0 0 auto;
@@ -524,7 +528,7 @@ watch(open, async (isOpen) => {
 }
 .model-group-header__fix:hover {
   background: var(--mc-primary);
-  color: #fff;
+  color: var(--model-selector-model-group-header-fix-hover-text);
   border-color: var(--mc-primary);
 }
 
@@ -611,7 +615,7 @@ watch(open, async (isOpen) => {
 /* ---- Dark mode ---- */
 
 .dark .model-dropdown {
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 8px 32px var(--model-selector-dark-model-dropdown-shadow);
 }
 
 /* ---- Mobile ---- */

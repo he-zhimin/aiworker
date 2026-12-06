@@ -36,6 +36,13 @@ public class WikiPageTypeDef {
      */
     private String layer;
 
+    /**
+     * Optional OKF concept type override (e.g. {@code Playbook},
+     * {@code Business Rule}). When blank, {@code OkfTypeMapper} falls back to
+     * the pageType-based default mapping.
+     */
+    private String okfType;
+
     /** Field name → schema. Insertion order preserved for prompt rendering. */
     private Map<String, WikiFieldSchema> schema = new LinkedHashMap<>();
 

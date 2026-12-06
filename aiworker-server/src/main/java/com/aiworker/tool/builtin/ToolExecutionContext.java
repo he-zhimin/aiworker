@@ -24,6 +24,8 @@ public final class ToolExecutionContext {
     private static final ThreadLocal<String> USERNAME = new ThreadLocal<>();
     /** 工作区活动目录（为空不限制） */
     private static final ThreadLocal<String> WORKSPACE_BASE_PATH = new ThreadLocal<>();
+    private static final ThreadLocal<String> TRACE_ID = new ThreadLocal<>();
+    private static final ThreadLocal<String> TOOL_CALL_ID = new ThreadLocal<>();
 
     private ToolExecutionContext() {}
 
@@ -37,6 +39,21 @@ public final class ToolExecutionContext {
         CONVERSATION_ID.set(conversationId);
         USERNAME.set(username);
         WORKSPACE_BASE_PATH.set(workspaceBasePath);
+        TRACE_ID.remove();
+        TOOL_CALL_ID.remove();
+    }
+
+    public static void setProvenance(String traceId, String toolCallId) {
+        TRACE_ID.set(traceId);
+        TOOL_CALL_ID.set(toolCallId);
+    }
+
+    public static String traceId() {
+        return TRACE_ID.get();
+    }
+
+    public static String toolCallId() {
+        return TOOL_CALL_ID.get();
     }
 
     public static String conversationId() {
@@ -56,6 +73,8 @@ public final class ToolExecutionContext {
         CONVERSATION_ID.remove();
         USERNAME.remove();
         WORKSPACE_BASE_PATH.remove();
+        TRACE_ID.remove();
+        TOOL_CALL_ID.remove();
     }
 
     // ===== RFC-063r §2.5: ToolContext-aware accessors =====

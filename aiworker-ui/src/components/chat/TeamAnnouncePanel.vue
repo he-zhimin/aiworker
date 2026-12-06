@@ -55,7 +55,7 @@ const displayText = computed(() => {
 .team-announce {
   margin: 8px 0;
   border-radius: 8px;
-  border: 1px dashed var(--mc-border, rgba(0, 0, 0, 0.12));
+  border: 1px dashed var(--mc-border);
   background: transparent;
   overflow: hidden;
 }
@@ -94,7 +94,7 @@ const displayText = computed(() => {
 .team-announce__body {
   margin: 0 12px 8px;
   padding: 6px 0 6px 10px;
-  border-left: 2px solid var(--mc-border, rgba(0, 0, 0, 0.12));
+  border-left: 2px solid var(--mc-border);
   font-size: 12px;
   line-height: 1.7;
   color: var(--mc-text-secondary);

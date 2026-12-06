@@ -7,6 +7,7 @@ import com.aiworker.llm.model.ModelProtocol;
 import com.aiworker.llm.model.ModelProviderEntity;
 import com.aiworker.llm.repository.ModelProviderMapper;
 import com.aiworker.llm.service.ModelProviderService;
+import com.aiworker.security.crypto.SecretCipher;
 
 import java.util.HashMap;
 import java.util.List;
@@ -40,12 +41,18 @@ class ProviderInitProbeTest {
     private ModelProviderMapper mapper;
     private ModelProviderService providerService;
     private AvailableProviderPool pool;
+    private SecretCipher secretCipher;
 
     @BeforeEach
     void setUp() {
         mapper = mock(ModelProviderMapper.class);
         providerService = mock(ModelProviderService.class);
         pool = new AvailableProviderPool();
+        secretCipher = new SecretCipher("", "unit-test-secret-key");
+    }
+
+    private ProviderInitProbe newProbe(List<ProviderProbeStrategy> strategies) {
+        return new ProviderInitProbe(mapper, providerService, pool, strategies, secretCipher);
     }
 
     @Test
@@ -56,7 +63,7 @@ class ProviderInitProbeTest {
         ModelProviderEntity dashscope = provider("dashscope", ModelProtocol.DASHSCOPE_NATIVE);
         configure(List.of(openai, anthropic, dashscope), id -> true);
 
-        ProviderInitProbe probe = new ProviderInitProbe(mapper, providerService, pool, List.of(
+        ProviderInitProbe probe = newProbe(List.of(
                 stub(ModelProtocol.OPENAI_COMPATIBLE, p -> ProbeResult.ok(10)),
                 stub(ModelProtocol.ANTHROPIC_MESSAGES, p -> ProbeResult.ok(20)),
                 stub(ModelProtocol.DASHSCOPE_NATIVE, p -> ProbeResult.ok(30))));
@@ -72,7 +79,7 @@ class ProviderInitProbeTest {
     void failurePathRemovesWithReason() {
         configure(List.of(provider("openai", ModelProtocol.OPENAI_COMPATIBLE)), id -> true);
 
-        ProviderInitProbe probe = new ProviderInitProbe(mapper, providerService, pool, List.of(
+        ProviderInitProbe probe = newProbe(List.of(
                 stub(ModelProtocol.OPENAI_COMPATIBLE, p -> ProbeResult.fail(50, "401 Unauthorized"))));
         probe.probeAllConfigured();
 
@@ -91,7 +98,7 @@ class ProviderInitProbeTest {
                 provider("openai", ModelProtocol.OPENAI_COMPATIBLE),
                 provider("anthropic", ModelProtocol.ANTHROPIC_MESSAGES)), id -> true);
 
-        ProviderInitProbe probe = new ProviderInitProbe(mapper, providerService, pool, List.of(
+        ProviderInitProbe probe = newProbe(List.of(
                 stub(ModelProtocol.OPENAI_COMPATIBLE, p -> ProbeResult.ok(10)),
                 stub(ModelProtocol.ANTHROPIC_MESSAGES, p -> ProbeResult.fail(15, "auth"))));
         probe.probeAllConfigured();
@@ -107,7 +114,7 @@ class ProviderInitProbeTest {
     void strategyThrowsHandledAsFailure() {
         configure(List.of(provider("openai", ModelProtocol.OPENAI_COMPATIBLE)), id -> true);
 
-        ProviderInitProbe probe = new ProviderInitProbe(mapper, providerService, pool, List.of(
+        ProviderInitProbe probe = newProbe(List.of(
                 stub(ModelProtocol.OPENAI_COMPATIBLE, p -> {
                     throw new RuntimeException("network down");
                 })));
@@ -124,7 +131,7 @@ class ProviderInitProbeTest {
         configure(List.of(provider("gemini", ModelProtocol.GEMINI_NATIVE)), id -> true);
 
         // Empty strategy list — no GEMINI_NATIVE handler.
-        ProviderInitProbe probe = new ProviderInitProbe(mapper, providerService, pool, List.of());
+        ProviderInitProbe probe = newProbe(List.of());
         probe.probeAllConfigured();
 
         assertTrue(pool.contains("gemini"),
@@ -136,7 +143,7 @@ class ProviderInitProbeTest {
     void emptyConfigurationIsNoOp() {
         configure(List.of(), id -> false);
 
-        ProviderInitProbe probe = new ProviderInitProbe(mapper, providerService, pool, List.of(
+        ProviderInitProbe probe = newProbe(List.of(
                 stub(ModelProtocol.OPENAI_COMPATIBLE, p -> ProbeResult.ok(0))));
         probe.probeAllConfigured();
 
@@ -154,7 +161,7 @@ class ProviderInitProbeTest {
         when(providerService.isProviderConfigured("anthropic")).thenReturn(false);
 
         AtomicInteger anthropicCalls = new AtomicInteger();
-        ProviderInitProbe probe = new ProviderInitProbe(mapper, providerService, pool, List.of(
+        ProviderInitProbe probe = newProbe(List.of(
                 stub(ModelProtocol.OPENAI_COMPATIBLE, p -> ProbeResult.ok(0)),
                 stub(ModelProtocol.ANTHROPIC_MESSAGES, p -> {
                     anthropicCalls.incrementAndGet();
@@ -173,7 +180,7 @@ class ProviderInitProbeTest {
     void probeOneUnknownProvider() {
         when(mapper.selectById(anyString())).thenReturn(null);
 
-        ProviderInitProbe probe = new ProviderInitProbe(mapper, providerService, pool, List.of());
+        ProviderInitProbe probe = newProbe(List.of());
         ProbeResult r = probe.probeOne("ghost");
 
         assertFalse(r.success());
@@ -186,7 +193,7 @@ class ProviderInitProbeTest {
         when(mapper.selectById("openai")).thenReturn(provider("openai", ModelProtocol.OPENAI_COMPATIBLE));
         when(providerService.isProviderConfigured("openai")).thenReturn(false);
 
-        ProviderInitProbe probe = new ProviderInitProbe(mapper, providerService, pool, List.of());
+        ProviderInitProbe probe = newProbe(List.of());
         ProbeResult r = probe.probeOne("openai");
 
         assertFalse(r.success());
@@ -205,7 +212,7 @@ class ProviderInitProbeTest {
         pool.remove("openai", AvailableProviderPool.RemovalSource.AUTH_ERROR, "401");
         assertFalse(pool.contains("openai"));
 
-        ProviderInitProbe probe = new ProviderInitProbe(mapper, providerService, pool, List.of(
+        ProviderInitProbe probe = newProbe(List.of(
                 stub(ModelProtocol.OPENAI_COMPATIBLE, p -> ProbeResult.ok(5))));
         ProbeResult r = probe.probeOne("openai");
 
@@ -218,10 +225,28 @@ class ProviderInitProbeTest {
     @DisplayName("Duplicate strategy for same protocol fails-fast at construction")
     void duplicateStrategyRejected() {
         IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
-                new ProviderInitProbe(mapper, providerService, pool, List.of(
+                newProbe(List.of(
                         stub(ModelProtocol.OPENAI_COMPATIBLE, p -> ProbeResult.ok(0)),
                         stub(ModelProtocol.OPENAI_COMPATIBLE, p -> ProbeResult.ok(0)))));
         assertTrue(ex.getMessage().contains("OPENAI_COMPATIBLE"));
+    }
+
+    @Test
+    @DisplayName("Encrypted api_key is decrypted before the probe strategy sees it")
+    void encryptedKeyDecryptedForProbe() {
+        ModelProviderEntity openai = provider("openai", ModelProtocol.OPENAI_COMPATIBLE);
+        openai.setApiKey(secretCipher.encrypt("sk-real-key"));
+        configure(List.of(openai), id -> true);
+
+        var seen = new java.util.concurrent.atomic.AtomicReference<String>();
+        ProviderInitProbe probe = newProbe(List.of(
+                stub(ModelProtocol.OPENAI_COMPATIBLE, p -> {
+                    seen.set(p.getApiKey());
+                    return ProbeResult.ok(0);
+                })));
+        probe.probeAllConfigured();
+
+        assertEquals("sk-real-key", seen.get());
     }
 
     // ============================================================

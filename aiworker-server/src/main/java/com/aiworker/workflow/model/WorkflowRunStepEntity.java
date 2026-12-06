@@ -65,4 +65,19 @@ public class WorkflowRunStepEntity {
 
     @TableField(value = "completed_at", updateStrategy = FieldStrategy.ALWAYS)
     private LocalDateTime completedAt;
+
+    @TableField(value = "attempt_no", updateStrategy = FieldStrategy.ALWAYS)
+    private Integer attemptNo;
+
+    @TableField(value = "rework_no", updateStrategy = FieldStrategy.ALWAYS)
+    private Integer reworkNo;
+
+    @TableField(value = "node_kind", updateStrategy = FieldStrategy.ALWAYS)
+    private String nodeKind;
+
+    @TableField(value = "generation", updateStrategy = FieldStrategy.ALWAYS)
+    private Long generation;
+
+    @TableField(value = "routes_json", updateStrategy = FieldStrategy.ALWAYS)
+    private String routesJson;
 }

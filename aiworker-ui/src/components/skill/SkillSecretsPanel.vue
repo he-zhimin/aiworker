@@ -19,10 +19,10 @@
           <td class="secrets-table__preview">{{ row.preview }}</td>
           <td class="secrets-table__updated">{{ formatTime(row.updatedAt) }}</td>
           <td class="secrets-table__actions">
-            <button class="secrets-row-btn" @click="openEdit(row.key)">
+            <button class="mc-btn mc-btn--ghost secrets-row-btn" @click="openEdit(row.key)">
               {{ t('skills.detail.secretEdit') }}
             </button>
-            <button class="secrets-row-btn secrets-row-btn--danger" @click="removeSecret(row.key)">
+            <button class="mc-btn mc-btn--ghost secrets-row-btn secrets-row-btn--danger" @click="removeSecret(row.key)">
               {{ t('skills.detail.secretDelete') }}
             </button>
           </td>
@@ -33,7 +33,7 @@
     <p v-else class="detail-empty">{{ t('skills.detail.secretsEmpty') }}</p>
 
     <div class="secrets-footer">
-      <button class="secret-btn secret-btn-primary" @click="openAdd">
+      <button class="mc-btn mc-btn--primary" @click="openAdd">
         {{ t('skills.detail.secretAdd') }}
       </button>
     </div>
@@ -50,7 +50,7 @@
                 ? t('skills.detail.secretAddTitle')
                 : t('skills.detail.secretEditTitle') }}
             </h2>
-            <button class="secret-modal-close" @click="closeDialog">
+            <button class="secret-modal-close" @click="closeDialog" :title="t('common.cancel')" :aria-label="t('common.cancel')">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
               </svg>
@@ -82,11 +82,11 @@
             </div>
           </div>
           <div class="secret-modal-footer">
-            <button class="secret-btn secret-btn-secondary" @click="closeDialog">
+            <button class="mc-btn mc-btn--ghost" @click="closeDialog">
               {{ t('common.cancel') }}
             </button>
             <button
-              class="secret-btn secret-btn-primary"
+              class="mc-btn mc-btn--primary"
               :disabled="!canSave || saving"
               @click="save"
             >
@@ -237,9 +237,9 @@ function formatTime(s?: string): string {
   width: 100%;
   border-collapse: collapse;
   font-size: 13px;
-  background: var(--mc-bg);
+  background: var(--mc-card-bg);
   border: 1px solid var(--mc-border-light);
-  border-radius: 10px;
+  border-radius: var(--mc-radius-lg);
   overflow: hidden;
 }
 .secrets-table th,
@@ -259,7 +259,7 @@ function formatTime(s?: string): string {
 .secrets-table__key { width: 36%; }
 .secrets-table__preview {
   width: 26%;
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mc-font-mono);
   color: var(--mc-text-primary);
 }
 .secrets-table__updated {
@@ -273,35 +273,24 @@ function formatTime(s?: string): string {
   text-align: right;
 }
 .secrets-table code {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mc-font-mono);
   background: var(--mc-bg-sunken);
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: var(--mc-radius-sm);
   font-size: 12px;
   color: var(--mc-text-primary);
 }
 
-/* Per-row action buttons (compact, secondary) */
+/* Per-row action buttons (compact, ghost) */
 .secrets-row-btn {
-  background: var(--mc-bg-elevated);
-  border: 1px solid var(--mc-border);
-  color: var(--mc-text-primary);
-  padding: 4px 10px;
-  border-radius: 6px;
-  cursor: pointer;
+  min-height: 26px;
+  padding: 0 8px;
   font-size: 12px;
   margin-left: 6px;
-  transition: background 120ms, border-color 120ms;
 }
-.secrets-row-btn:hover { background: var(--mc-bg-sunken); }
-.secrets-row-btn--danger {
-  color: var(--el-color-danger);
-  border-color: var(--el-color-danger-light-5);
-}
-.secrets-row-btn--danger:hover {
-  background: var(--el-color-danger-light-9);
-  border-color: var(--el-color-danger);
-}
+.secrets-row-btn--danger { color: var(--mc-danger); }
+.secrets-row-btn--danger:hover:not(:disabled) { background: var(--mc-danger-bg); color: var(--mc-danger); }
+.secrets-row-btn:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 
 .secrets-footer {
   display: flex;
@@ -314,20 +303,20 @@ function formatTime(s?: string): string {
    but namespaced (.secret-*) so we don't compete with global styles. */
 .secret-modal-overlay {
   position: fixed; inset: 0;
-  background: rgba(0,0,0,0.45);
+  background: var(--skill-secrets-panel-secret-modal-overlay-bg);
   display: flex; align-items: center; justify-content: center;
   z-index: 2000;
   padding: 20px;
 }
 .secret-modal {
-  background: var(--mc-bg-elevated);
+  background: var(--mc-card-bg);
   border: 1px solid var(--mc-border);
-  border-radius: 16px;
+  border-radius: var(--mc-radius-xl);
   width: 100%;
   max-width: 480px;
   max-height: 85vh;
   display: flex; flex-direction: column;
-  box-shadow: 0 20px 60px rgba(0,0,0,0.18);
+  box-shadow: var(--mc-shadow-strong);
 }
 .secret-modal-header {
   display: flex; align-items: center; justify-content: space-between;
@@ -339,16 +328,17 @@ function formatTime(s?: string): string {
   color: var(--mc-text-primary); margin: 0;
 }
 .secret-modal-close {
-  width: 32px; height: 32px;
+  width: var(--mc-icon-button-size); height: var(--mc-icon-button-size);
   border: none; background: none; cursor: pointer;
   color: var(--mc-text-tertiary);
   display: flex; align-items: center; justify-content: center;
-  border-radius: 6px;
+  border-radius: var(--mc-radius-sm);
 }
 .secret-modal-close:hover {
   background: var(--mc-bg-sunken);
   color: var(--mc-text-primary);
 }
+.secret-modal-close:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 .secret-modal-body {
   padding: 18px 22px;
   display: flex; flex-direction: column; gap: 14px;
@@ -375,57 +365,32 @@ function formatTime(s?: string): string {
   color: var(--mc-text-primary);
 }
 .secret-form-input {
-  padding: 9px 12px;
+  min-height: var(--mc-control-height);
+  padding: 0 12px;
   border: 1px solid var(--mc-border);
-  border-radius: 8px;
+  border-radius: var(--mc-radius-sm);
   font-size: 14px;
   color: var(--mc-text-primary);
-  background: var(--mc-bg-sunken);
+  background: var(--mc-card-bg);
   outline: none;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition: border-color 0.15s;
   font-family: inherit;
 }
 .secret-form-input:focus {
   border-color: var(--mc-primary);
-  box-shadow: 0 0 0 2px rgba(217,119,87,0.15);
+}
+.secret-form-input:focus-visible {
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 1px;
 }
 .secret-form-input:disabled {
   opacity: 0.6;
   cursor: not-allowed;
-  background: var(--mc-bg);
+  background: var(--mc-bg-sunken);
 }
 .secret-form-hint {
   margin: 0;
   font-size: 12px;
   color: var(--mc-text-tertiary);
 }
-
-/* Buttons */
-.secret-btn {
-  display: inline-flex; align-items: center; justify-content: center;
-  gap: 6px;
-  padding: 8px 16px;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
-  border: 1px solid transparent;
-  font-family: inherit;
-}
-.secret-btn-primary {
-  background: var(--mc-primary);
-  color: white;
-}
-.secret-btn-primary:hover { background: var(--mc-primary-hover); }
-.secret-btn-primary:disabled {
-  background: var(--mc-border);
-  cursor: not-allowed;
-}
-.secret-btn-secondary {
-  background: var(--mc-bg-elevated);
-  color: var(--mc-text-primary);
-  border-color: var(--mc-border);
-}
-.secret-btn-secondary:hover { background: var(--mc-bg-sunken); }
 </style>

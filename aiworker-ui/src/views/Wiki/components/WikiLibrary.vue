@@ -1,18 +1,19 @@
 <template>
   <div class="wiki-library">
-    <div class="mc-page-header">
-      <div>
-        <div class="mc-page-kicker">{{ t('wiki.kicker') }}</div>
-        <h1 class="mc-page-title">{{ t('nav.wiki') }}</h1>
-        <p class="mc-page-desc">{{ t('wiki.desc') }}</p>
-      </div>
-      <button v-if="canCreateKB" class="btn-primary page-cta" @click="$emit('create')">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-        </svg>
-        {{ t('wiki.createKB') }}
-      </button>
-    </div>
+    <McPageHeader
+      :kicker="t('wiki.kicker')"
+      :title="t('nav.wiki')"
+      :description="t('wiki.desc')"
+    >
+      <template #actions>
+        <button v-if="canCreateKB" class="mc-btn mc-btn--primary" @click="$emit('create')">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+          {{ t('wiki.createKB') }}
+        </button>
+      </template>
+    </McPageHeader>
 
     <div class="library-toolbar mc-surface-card">
       <div class="library-count">
@@ -38,25 +39,18 @@
       </div>
     </div>
 
-    <div v-if="loading" class="library-message">{{ t('common.loading') }}</div>
+    <McStateView v-if="loading" state="loading" :title="t('common.loading')" />
 
-    <div v-else-if="kbs.length === 0" class="library-empty mc-surface-card">
-      <div class="library-empty-icon">
-        <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2">
-          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
-        </svg>
-      </div>
-      <h3 class="library-empty-title">{{ t('wiki.library.empty') }}</h3>
-      <p class="library-empty-hint">{{ t('wiki.library.emptyHint') }}</p>
-      <button v-if="canCreateKB" class="btn-primary" @click="$emit('create')">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        {{ t('wiki.createKB') }}
-      </button>
-    </div>
+    <McStateView v-else-if="kbs.length === 0" state="empty" :title="t('wiki.library.empty')" :description="t('wiki.library.emptyHint')">
+      <template #action>
+        <button v-if="canCreateKB" class="mc-btn mc-btn--primary" @click="$emit('create')">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          {{ t('wiki.createKB') }}
+        </button>
+      </template>
+    </McStateView>
 
-    <div v-else-if="filtered.length === 0" class="library-message">
-      {{ t('wiki.library.noMatch') }}
-    </div>
+    <McStateView v-else-if="filtered.length === 0" state="empty" :title="t('wiki.library.noMatch')" />
 
     <template v-else>
       <div class="kb-grid">
@@ -90,6 +84,8 @@ import { useI18n } from 'vue-i18n'
 import type { WikiKB } from '@/stores/useWikiStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import McPagination from '@/components/common/McPagination.vue'
+import McPageHeader from '@/components/common/McPageHeader.vue'
+import McStateView from '@/components/common/McStateView.vue'
 import WikiKBCard from './WikiKBCard.vue'
 
 interface KBStats {
@@ -161,9 +157,6 @@ const pageItems = computed(() => {
 <style scoped>
 .wiki-library { display: flex; flex-direction: column; }
 
-.btn-primary { display: inline-flex; align-items: center; gap: 6px; padding: 10px 18px; background: linear-gradient(135deg, var(--mc-primary), var(--mc-primary-hover)); color: white; border: none; border-radius: 14px; font-size: 14px; font-weight: 600; cursor: pointer; box-shadow: var(--mc-shadow-soft); transition: opacity 0.15s; }
-.btn-primary:hover { opacity: 0.9; }
-
 .library-toolbar {
   display: flex;
   align-items: center;
@@ -222,26 +215,6 @@ const pageItems = computed(() => {
   transition: border-color 0.15s;
 }
 .library-sort-select:focus { border-color: var(--mc-primary); }
-
-.library-message {
-  text-align: center;
-  padding: 48px 16px;
-  color: var(--mc-text-tertiary);
-  font-size: 14px;
-}
-
-.library-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 60px 20px;
-  gap: 14px;
-}
-.library-empty-icon { color: var(--mc-text-tertiary); opacity: 0.6; }
-.library-empty-title { font-size: 18px; font-weight: 700; color: var(--mc-text-primary); margin: 0; }
-.library-empty-hint { font-size: 13px; color: var(--mc-text-tertiary); margin: 0 0 8px; max-width: 380px; line-height: 1.5; }
 
 .kb-grid {
   display: grid;

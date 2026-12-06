@@ -19,6 +19,7 @@ import com.aiworker.workspace.core.annotation.RequireWorkspaceRole;
 
 import java.util.List;
 import java.util.Map;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Agent 能力绑定接口
@@ -171,7 +172,7 @@ public class AgentBindingController {
         if (agent == null) {
             throw new aiworkerException("Agent not found");
         }
-        long requestedWs = headerWorkspaceId != null ? headerWorkspaceId : 1L;
+        long requestedWs = WorkspaceDefaults.orDefault(headerWorkspaceId);
         if (agent.getWorkspaceId() != null && !agent.getWorkspaceId().equals(requestedWs)) {
             throw new aiworkerException("err.common.wrong_workspace", 403, "资源不属于当前工作区");
         }

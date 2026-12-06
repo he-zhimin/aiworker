@@ -5,21 +5,23 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
-import com.aiworker.exception.aiworkerException;
 import com.aiworker.llm.model.ModelConfigEntity;
 import com.aiworker.llm.repository.ModelConfigMapper;
 
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * Regression tests for ModelConfigService.getDefaultModel() provider-availability filtering.
@@ -27,6 +29,10 @@ import static org.mockito.Mockito.*;
  * Scenario: system has a default chat model but its provider is unconfigured (e.g. DashScope
  * marked as default but no API key). The method must skip it and return the first chat model
  * whose provider IS configured instead of blindly returning the unconfigured default.
+ *
+ * <p>When nothing is usable the method returns {@code null} — callers
+ * (ProviderRouter / AgentGraphBuilder) surface a user-facing "configure a
+ * model" error themselves.
  */
 @ExtendWith(MockitoExtension.class)
 class ModelConfigServiceDefaultModelTest {
@@ -104,8 +110,8 @@ class ModelConfigServiceDefaultModelTest {
     // ── Scenario 3: no configured provider at all ──────────────────────────────
 
     @Test
-    @DisplayName("all enabled chat model providers unconfigured: throws with clear message")
-    void allProvidersUnconfigured_throws() {
+    @DisplayName("all enabled chat model providers unconfigured: returns null")
+    void allProvidersUnconfigured_returnsNull() {
         ModelConfigEntity dashscopeDefault = chatModel("dashscope", "qwen-plus", true);
         ModelConfigEntity zhipuModel = chatModel("zhipu", "glm-4", false);
 
@@ -114,23 +120,21 @@ class ModelConfigServiceDefaultModelTest {
         when(modelConfigMapper.selectList(any(LambdaQueryWrapper.class)))
                 .thenReturn(List.of(dashscopeDefault, zhipuModel));
 
-        aiworkerException ex = assertThrows(aiworkerException.class, () -> service.getDefaultModel());
-        assertEquals("err.llm.no_configured_provider", ex.getMsgKey());
+        assertNull(service.getDefaultModel());
     }
 
     // ── Scenario 4: no enabled model at all ───────────────────────────────────
 
     @Test
-    @DisplayName("no enabled chat model at all: throws no_available_model")
-    void noEnabledModel_throws() {
+    @DisplayName("no enabled chat model at all: returns null")
+    void noEnabledModel_returnsNull() {
         when(modelConfigMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
         when(modelConfigMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
 
-        aiworkerException ex = assertThrows(aiworkerException.class, () -> service.getDefaultModel());
-        assertEquals("err.llm.no_available_model", ex.getMsgKey());
+        assertNull(service.getDefaultModel());
     }
 
-    // ── Scenario 5: modelProviderService unavailable (bootstrap) ──────────────
+    // ── Scenario 5: provider service unavailable (bootstrap) ──────────────────
 
     @Test
     @DisplayName("modelProviderService null (bootstrap): default model returned without filtering")

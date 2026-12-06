@@ -21,6 +21,7 @@ import com.aiworker.goal.service.GoalService;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Built-in tools that let an agent create and manipulate its own
@@ -84,7 +85,7 @@ public class GoalManagementTool {
         GoalCreateRequest req = new GoalCreateRequest();
         req.setConversationId(origin.conversationId());
         req.setAgentId(origin.agentId());
-        req.setWorkspaceId(origin.workspaceId() != null ? origin.workspaceId() : 1L);
+        req.setWorkspaceId(WorkspaceDefaults.orDefault(origin.workspaceId()));
         req.setTitle(title.trim());
         req.setDescription(description != null ? description : title.trim());
         req.setExitCriteria(exitCriteria);

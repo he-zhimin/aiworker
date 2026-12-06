@@ -45,7 +45,7 @@
         </svg>
       </button>
     </div>
-    <button type="button" class="kv-add" @click="addRow">
+    <button type="button" class="mc-btn mc-btn--ghost kv-add" @click="addRow">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
         <line x1="12" y1="5" x2="12" y2="19" />
         <line x1="5" y1="12" x2="19" y2="12" />
@@ -191,12 +191,12 @@ function removeRow(idx: number) {
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  border-radius: 4px;
+  border-radius: var(--mc-radius-sm);
   pointer-events: none;
   white-space: nowrap;
 }
 .kv-credential-badge--required {
-  background: rgba(217, 119, 87, 0.12);
+  background: var(--mcp-kv-editor-kv-credential-badge-required-bg);
   color: var(--mc-primary);
 }
 .kv-credential-badge--optional {
@@ -205,26 +205,31 @@ function removeRow(idx: number) {
 }
 
 .kv-input--placeholder {
-  background: rgba(252, 211, 77, 0.08);
-  border-color: rgba(252, 211, 77, 0.35);
+  background: var(--mcp-kv-editor-kv-input-placeholder-bg);
+  border-color: var(--mcp-kv-editor-kv-input-placeholder-border);
   color: var(--mc-text-secondary);
 }
 
 .kv-input {
-  padding: 7px 10px;
+  min-height: var(--mc-control-height);
+  padding: 0 10px;
   border: 1px solid var(--mc-border);
-  border-radius: 8px;
-  font-family: 'SF Mono', 'Fira Code', monospace;
+  border-radius: var(--mc-radius-sm);
+  font-family: var(--mc-font-mono);
   font-size: 12.5px;
   color: var(--mc-text-primary);
-  background: var(--mc-bg-sunken);
+  background: var(--mc-card-bg);
   outline: none;
   min-width: 0;
   width: 100%;
+  box-sizing: border-box;
 }
 .kv-input:focus {
   border-color: var(--mc-primary);
-  box-shadow: 0 0 0 2px var(--mc-primary-bg);
+}
+.kv-input:focus-visible {
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 1px;
 }
 .kv-input::placeholder {
   color: var(--mc-text-tertiary);
@@ -233,33 +238,27 @@ function removeRow(idx: number) {
 .kv-input--key::placeholder { text-transform: uppercase; }
 
 .kv-remove {
-  width: 28px;
-  height: 28px;
+  width: var(--mc-icon-button-size);
+  height: var(--mc-icon-button-size);
   border: none;
   background: transparent;
   color: var(--mc-text-tertiary);
   cursor: pointer;
-  border-radius: 7px;
+  border-radius: var(--mc-radius-sm);
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 .kv-remove:hover { background: var(--mc-bg-sunken); color: var(--mc-text-primary); }
+.kv-remove:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 
 .kv-add {
   align-self: flex-start;
   margin-top: 2px;
-  padding: 5px 8px;
-  background: transparent;
-  border: none;
+  min-height: 28px;
+  padding: 0 8px;
   color: var(--mc-primary);
-  cursor: pointer;
   font-size: 12px;
-  font-weight: 500;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border-radius: 6px;
 }
-.kv-add:hover { background: var(--mc-primary-bg); }
+.kv-add:hover:not(:disabled) { background: var(--mc-primary-bg); color: var(--mc-primary); }
 </style>

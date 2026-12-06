@@ -11,10 +11,11 @@
     <!-- 同类型日志总大小上限 -->
     <property name="TOTAL_SIZE_CAP" value="1GB"/>
     <!-- 日志格式 -->
+    <!-- traceId 由 TraceIdFilter 写入 MDC；无请求上下文（启动、定时任务）时显示 "-"。 -->
     <property name="LOG_PATTERN"
-              value="%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"/>
+              value="%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} [trace=%X{traceId:-}] - %msg%n"/>
     <property name="CONSOLE_PATTERN"
-              value="%d{HH:mm:ss.SSS} %highlight(%-5level) %cyan(%logger{36}) - %msg%n"/>
+              value="%d{HH:mm:ss.SSS} %highlight(%-5level) %cyan(%logger{36}) [trace=%X{traceId:-}] - %msg%n"/>
 
     <!-- ======================== Console 输出 ======================== -->
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">

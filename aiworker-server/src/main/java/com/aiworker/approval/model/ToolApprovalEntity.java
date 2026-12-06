@@ -46,6 +46,11 @@ public class ToolApprovalEntity {
      */
     private String chatOrigin;
 
+    private Long userMessageId;
+    private String runId;
+    private String traceId;
+    private String toolCallId;
+
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;
 

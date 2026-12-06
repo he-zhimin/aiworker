@@ -72,6 +72,14 @@ public class AgentEntity {
     /** 所属工作区 ID（默认 1 = default） */
     private Long workspaceId;
 
+    /**
+     * 所属业务域（aiworker_business_domain.id）。null 表示独立员工。
+     * 代码类工具（git_ops / build_check）据此解析默认项目档案，
+     * 不再依赖全局唯一的仓库/工具链配置。
+     */
+    @TableField(value = "business_domain_id", updateStrategy = FieldStrategy.ALWAYS)
+    private Long businessDomainId;
+
     /** Creator user ID — backfilled on create; lets members delete their own Agents without admin role */
     private Long creatorUserId;
 

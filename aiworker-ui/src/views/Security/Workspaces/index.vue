@@ -1,22 +1,24 @@
 <template>
   <div class="settings-section">
-    <div class="section-header">
-      <div>
-        <h2 class="section-title">{{ t('security.workspaces.title') }}</h2>
-        <p class="section-desc">{{ t('security.workspaces.desc') }}</p>
+    <div class="mc-page-header">
+      <div class="mc-page-header__main">
+        <h2 class="mc-page-title">{{ t('security.workspaces.title') }}</h2>
+        <p class="mc-page-desc">{{ t('security.workspaces.desc') }}</p>
       </div>
-      <button class="btn-primary" @click="openCreateDialog">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-        </svg>
-        {{ t('security.workspaces.newWorkspace') }}
-      </button>
+      <div class="mc-page-header__actions">
+        <button class="mc-btn mc-btn--primary" @click="openCreateDialog">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+          {{ t('security.workspaces.newWorkspace') }}
+        </button>
+      </div>
     </div>
 
     <!-- Workspaces Table -->
     <div class="rules-table-wrapper">
-      <div v-if="loading" class="empty-state">{{ t('security.workspaces.loading') }}</div>
-      <div v-else-if="workspaces.length === 0" class="empty-state">{{ t('security.workspaces.noWorkspaces') }}</div>
+      <McStateView v-if="loading" state="loading" :title="t('security.workspaces.loading')" />
+      <McStateView v-else-if="workspaces.length === 0" state="empty" :title="t('security.workspaces.noWorkspaces')" />
       <table v-else class="rules-table">
         <thead>
           <tr>
@@ -49,7 +51,7 @@
                   </svg>
                 </button>
                 <button
-                  v-if="ws.slug !== 'default'"
+                  v-if="ws.slug !== 'default' && (ws.isGlobalAdmin || ws.effectiveRole === 'owner')"
                   class="action-btn danger"
                   @click="confirmDelete(ws)"
                   :title="t('security.workspaces.actions.delete')"
@@ -73,7 +75,7 @@
         <div class="modal">
           <div class="modal-header">
             <h3>{{ editingWs ? t('security.workspaces.editDialog.title') : t('security.workspaces.createDialog.title') }}</h3>
-            <button class="modal-close" @click="showDialog = false">&times;</button>
+            <button class="modal-close" :aria-label="t('common.close')" :title="t('common.close')" @click="showDialog = false">&times;</button>
           </div>
           <div class="modal-body">
             <div class="form-grid" style="grid-template-columns: 1fr;">
@@ -103,8 +105,8 @@
             </div>
           </div>
           <div class="modal-footer">
-            <button class="btn-secondary" @click="showDialog = false">{{ t('security.workspaces.actions.cancel') }}</button>
-            <button class="btn-primary" @click="saveWorkspace" :disabled="!form.name || !form.slug">
+            <button class="mc-btn mc-btn--secondary" @click="showDialog = false">{{ t('security.workspaces.actions.cancel') }}</button>
+            <button class="mc-btn mc-btn--primary" @click="saveWorkspace" :disabled="!form.name || !form.slug">
               {{ editingWs ? t('security.workspaces.actions.save') : t('security.workspaces.actions.create') }}
             </button>
           </div>
@@ -118,7 +120,7 @@
         <div class="modal">
           <div class="modal-header">
             <h3>{{ t('security.workspaces.deleteDialog.title') }}</h3>
-            <button class="modal-close" @click="showDeleteConfirm = false">&times;</button>
+            <button class="modal-close" :aria-label="t('common.close')" :title="t('common.close')" @click="showDeleteConfirm = false">&times;</button>
           </div>
           <div class="modal-body">
             <p class="delete-warning">
@@ -126,8 +128,8 @@
             </p>
           </div>
           <div class="modal-footer">
-            <button class="btn-secondary" @click="showDeleteConfirm = false">{{ t('security.workspaces.actions.cancel') }}</button>
-            <button class="btn-primary btn-danger-fill" @click="deleteWorkspace">{{ t('security.workspaces.actions.delete') }}</button>
+            <button class="mc-btn mc-btn--secondary" @click="showDeleteConfirm = false">{{ t('security.workspaces.actions.cancel') }}</button>
+            <button class="mc-btn mc-btn--danger" @click="deleteWorkspace">{{ t('security.workspaces.actions.delete') }}</button>
           </div>
         </div>
       </div>
@@ -139,6 +141,7 @@
 import { ref, onMounted, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { mcToast } from '@/composables/useMcToast'
+import McStateView from '@/components/common/McStateView.vue'
 import { workspaceTeamApi } from '@/api/index'
 import { useWorkspaceStore, type Workspace } from '@/stores/useWorkspaceStore'
 
@@ -242,7 +245,9 @@ async function deleteWorkspace() {
     await fetchWorkspaces()
     wsStore.fetchWorkspaces()
   } catch (e: any) {
-    mcToast.error(t('security.workspaces.messages.deleteFailed'))
+    // Surface the backend reason (e.g. default workspace) instead of a
+    // generic "delete failed" that hides why.
+    mcToast.error(e?.message || t('security.workspaces.messages.deleteFailed'))
   }
 }
 
@@ -258,7 +263,7 @@ function formatDate(dateStr?: string) {
 
 <style scoped>
 .current-ws {
-  background: rgba(217, 119, 87, 0.06);
+  background: var(--workspaces-current-ws-bg);
 }
 
 .ws-name-cell {
@@ -272,8 +277,8 @@ function formatDate(dateStr?: string) {
 .ws-badge {
   font-size: 11px;
   padding: 2px 8px;
-  background: var(--mc-primary, #3370ff);
-  color: #fff;
+  background: var(--mc-primary);
+  color: var(--workspaces-ws-badge-text);
   border-radius: 10px;
   font-weight: 500;
 }
@@ -297,7 +302,7 @@ function formatDate(dateStr?: string) {
   font-size: 13px;
 }
 
-.required { color: var(--mc-danger, #ef4444); }
+.required { color: var(--mc-danger); }
 
 .form-hint {
   font-size: 12px;
@@ -311,14 +316,7 @@ function formatDate(dateStr?: string) {
   line-height: 1.6;
 }
 
-.btn-primary {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.btn-danger-fill {
-  background: var(--mc-danger, #ef4444) !important;
-}
-.btn-danger-fill:hover { opacity: 0.9; }
+/* Narrow viewports: scroll the table inside its container. */
+.rules-table-wrapper { overflow-x: auto; }
+.rules-table { min-width: 760px; }
 </style>

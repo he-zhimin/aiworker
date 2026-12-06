@@ -12,6 +12,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import com.aiworker.agent.context.ChatOrigin;
 import com.aiworker.approval.model.ToolApprovalEntity;
 import com.aiworker.approval.repository.ToolApprovalMapper;
 import com.aiworker.workspace.conversation.ConversationService;
@@ -99,6 +100,27 @@ class ApprovalWorkflowServiceRecoveryTest {
         // Did not silently expire the live row.
         verify(approvalMapper, never()).updateById(any(ToolApprovalEntity.class));
         verifyNoInteractions(conversationService);
+    }
+
+    @Test
+    @DisplayName("Recovered approval preserves original triggering message and run provenance")
+    void recoversProvenance() {
+        LocalDateTime created = LocalDateTime.now().minusMinutes(5);
+        ToolApprovalEntity row = newPendingRow("pid-trace", "conv-trace", created,
+                created.plusMinutes(30));
+        row.setUserMessageId(123456789012345678L);
+        row.setRunId("run-original");
+        row.setTraceId("trace-original");
+        row.setToolCallId("call-original");
+        initWorkflow(List.of(row));
+
+        workflow.recoverFromDb();
+
+        PendingApproval recovered = approvalService.getPending("pid-trace").orElseThrow();
+        assertThat(recovered.getUserMessageId()).isEqualTo(123456789012345678L);
+        assertThat(recovered.getRunId()).isEqualTo("run-original");
+        assertThat(recovered.getTraceId()).isEqualTo("trace-original");
+        assertThat(recovered.getToolCallId()).isEqualTo("call-original");
     }
 
     @Test
@@ -224,6 +246,25 @@ class ApprovalWorkflowServiceRecoveryTest {
         // pendingMap entry has been removed; a second consume is idempotent already_resolved.
         ResolveOutcome second = workflow.resolveAndConsume("pid-resolve-1", "alice");
         assertThat(second.isAlreadyResolved()).isTrue();
+    }
+
+    @Test
+    @DisplayName("Approval replay reapplies consumed provenance to a legacy origin snapshot")
+    void replayReappliesConsumedProvenance() {
+        ToolApprovalEntity row = newPendingRow("pid-replay", "conv-replay",
+                LocalDateTime.now().minusMinutes(2), LocalDateTime.now().plusMinutes(28));
+        row.setUserMessageId(123456789012345678L);
+        row.setRunId("run-original");
+        initWorkflow(List.of(row));
+
+        workflow.recoverFromDb();
+        PendingApproval consumed = approvalService.getPending("pid-replay").orElseThrow();
+        consumed.setChatOrigin("{}");
+        ChatOrigin restored = consumed.restoreProvenance(
+                workflow.restoreChatOrigin(consumed.getChatOrigin()));
+
+        assertThat(restored.userMessageId()).isEqualTo(123456789012345678L);
+        assertThat(restored.runId()).isEqualTo("run-original");
     }
 
     private ToolApprovalEntity newPendingRow(String pendingId, String conversationId,

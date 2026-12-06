@@ -470,8 +470,8 @@ function onDispatchTargetInput(channelType: string, raw: string) {
   flex-direction: column;
   gap: 12px;
   padding: 10px 12px;
-  background: var(--mc-bg-elevated, #ffffff);
-  border: 1px solid var(--mc-border-light, rgba(0, 0, 0, 0.08));
+  background: var(--mc-bg-elevated);
+  border: 1px solid var(--mc-border-light);
   border-radius: 8px;
   color: var(--mc-text-primary, inherit);
   overflow-y: auto;
@@ -482,7 +482,7 @@ function onDispatchTargetInput(channelType: string, raw: string) {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  border-bottom: 1px solid var(--mc-border-light, rgba(0, 0, 0, 0.06));
+  border-bottom: 1px solid var(--mc-border-light);
   padding-bottom: 8px;
 }
 .panel-title {
@@ -500,18 +500,18 @@ function onDispatchTargetInput(channelType: string, raw: string) {
   align-items: center;
   justify-content: center;
   border-radius: 5px;
-  border: 1px solid var(--mc-border-light, rgba(0, 0, 0, 0.08));
+  border: 1px solid var(--mc-border-light);
   background: transparent;
   color: var(--mc-text-secondary, inherit);
   cursor: pointer;
 }
 .panel-btn:hover {
-  background: var(--mc-bg-muted, rgba(0, 0, 0, 0.04));
+  background: var(--mc-bg-muted);
   color: var(--mc-text-primary, inherit);
 }
 .panel-btn.danger:hover {
-  color: var(--mc-danger, #c0392b);
-  border-color: var(--mc-danger-border, rgba(231, 76, 60, 0.4));
+  color: var(--mc-danger);
+  border-color: var(--mc-danger-border);
 }
 .panel-section {
   display: flex;
@@ -525,7 +525,7 @@ function onDispatchTargetInput(channelType: string, raw: string) {
   font-size: 10.5px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--mc-text-tertiary, #888);
+  color: var(--mc-text-tertiary);
   font-weight: 600;
   padding: 0;
   margin-bottom: 2px;
@@ -547,7 +547,7 @@ function onDispatchTargetInput(channelType: string, raw: string) {
 .field-label {
   font-size: 10.5px;
   letter-spacing: 0.04em;
-  color: var(--mc-text-tertiary, #888);
+  color: var(--mc-text-tertiary);
 }
 :lang(en) .field-label {
   text-transform: uppercase;
@@ -555,7 +555,7 @@ function onDispatchTargetInput(channelType: string, raw: string) {
 .mc-input,
 .mc-textarea {
   padding: 6px 8px;
-  border: 1px solid var(--mc-border, rgba(0, 0, 0, 0.12));
+  border: 1px solid var(--mc-border);
   border-radius: 5px;
   background: var(--mc-bg, transparent);
   color: inherit;
@@ -567,7 +567,7 @@ function onDispatchTargetInput(channelType: string, raw: string) {
 }
 .mc-input:focus,
 .mc-textarea:focus {
-  border-color: var(--mc-primary, #4084ff);
+  border-color: var(--mc-primary);
 }
 .mc-textarea {
   font-family: 'JetBrains Mono', Consolas, monospace;
@@ -588,7 +588,7 @@ function onDispatchTargetInput(channelType: string, raw: string) {
   gap: 8px;
   min-height: 30px;
   padding: 6px 8px;
-  border: 1px solid var(--mc-border, rgba(0, 0, 0, 0.12));
+  border: 1px solid var(--mc-border);
   border-radius: 6px;
   background: var(--mc-bg, transparent);
   cursor: pointer;
@@ -605,34 +605,34 @@ function onDispatchTargetInput(channelType: string, raw: string) {
 }
 .channel-type {
   font-size: 10.5px;
-  color: var(--mc-text-tertiary, #888);
+  color: var(--mc-text-tertiary);
 }
 .agent-toggle {
   width: 24px;
   height: 28px;
-  border: 1px solid var(--mc-border, rgba(0, 0, 0, 0.12));
+  border: 1px solid var(--mc-border);
   border-radius: 5px;
   background: transparent;
-  color: var(--mc-text-tertiary, #888);
+  color: var(--mc-text-tertiary);
   cursor: pointer;
   font-size: 14px;
 }
 .agent-toggle:hover {
-  background: var(--mc-bg-muted, rgba(0, 0, 0, 0.04));
+  background: var(--mc-bg-muted);
   color: var(--mc-text-primary, inherit);
 }
 .panel-hint {
   font-size: 11.5px;
-  color: var(--mc-text-tertiary, #888);
+  color: var(--mc-text-tertiary);
   font-style: italic;
   margin: 0;
 }
 .panel-hint.danger {
-  color: var(--mc-danger, #c0392b);
+  color: var(--mc-danger);
 }
 .raw-section summary {
   font-size: 11px;
-  color: var(--mc-text-tertiary, #888);
+  color: var(--mc-text-tertiary);
   cursor: pointer;
   padding: 4px 0;
 }
@@ -640,7 +640,7 @@ function onDispatchTargetInput(channelType: string, raw: string) {
   margin: 4px 0 0;
   font-family: 'JetBrains Mono', Consolas, monospace;
   font-size: 10.5px;
-  background: var(--mc-bg-sunken, rgba(0, 0, 0, 0.04));
+  background: var(--mc-bg-sunken);
   border-radius: 4px;
   padding: 8px;
   white-space: pre-wrap;

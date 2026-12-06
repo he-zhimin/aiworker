@@ -6,6 +6,10 @@ import com.aiworker.agent.model.AgentEntity;
 import com.aiworker.agent.repository.AgentMapper;
 import com.aiworker.channel.model.ChannelEntity;
 import com.aiworker.channel.repository.ChannelMapper;
+import com.aiworker.sop.model.SopEntity;
+import com.aiworker.sop.repository.SopMapper;
+import com.aiworker.team.model.AgentTeamEntity;
+import com.aiworker.team.repository.AgentTeamMapper;
 import com.aiworker.workflow.compiler.WorkflowAclPort;
 
 /**
@@ -21,10 +25,15 @@ public class DefaultWorkflowAclPort implements WorkflowAclPort {
 
     private final AgentMapper agentMapper;
     private final ChannelMapper channelMapper;
+    private final AgentTeamMapper teamMapper;
+    private final SopMapper sopMapper;
 
-    public DefaultWorkflowAclPort(AgentMapper agentMapper, ChannelMapper channelMapper) {
+    public DefaultWorkflowAclPort(AgentMapper agentMapper, ChannelMapper channelMapper,
+                                  AgentTeamMapper teamMapper, SopMapper sopMapper) {
         this.agentMapper = agentMapper;
         this.channelMapper = channelMapper;
+        this.teamMapper = teamMapper;
+        this.sopMapper = sopMapper;
     }
 
     @Override
@@ -61,6 +70,23 @@ public class DefaultWorkflowAclPort implements WorkflowAclPort {
                 .eq(ChannelEntity::getWorkspaceId, workspaceId)
                 .eq(ChannelEntity::getChannelType, channelName.trim())
                 .eq(ChannelEntity::getEnabled, true));
+        return count != null && count > 0;
+    }
+
+    @Override
+    public boolean teamInWorkspace(long workspaceId, long teamId) {
+        AgentTeamEntity team = teamMapper.selectById(teamId);
+        return team != null && team.getWorkspaceId() != null && team.getWorkspaceId() == workspaceId
+                && "active".equals(team.getStatus());
+    }
+
+    @Override
+    public boolean sopInWorkspace(long workspaceId, String sopCode) {
+        if (sopCode == null || sopCode.isBlank()) return false;
+        Long count = sopMapper.selectCount(new LambdaQueryWrapper<SopEntity>()
+                .eq(SopEntity::getWorkspaceId, workspaceId)
+                .eq(SopEntity::getName, sopCode.trim())
+                .eq(SopEntity::getStatus, "published"));
         return count != null && count > 0;
     }
 

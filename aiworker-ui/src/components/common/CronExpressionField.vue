@@ -8,7 +8,7 @@
         :placeholder="withSeconds ? t('cronField.placeholderSeconds') : t('cronField.placeholder')"
         @input="onRawInput"
       />
-      <button type="button" class="cron-edit-btn" @click="openDialog">
+      <button type="button" class="mc-btn mc-btn--secondary cron-edit-btn" @click="openDialog">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
              stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" />
@@ -135,10 +135,10 @@
           </div>
 
           <footer class="cron-dialog-footer">
-            <button type="button" class="cron-btn-ghost" @click="dialogOpen = false">
+            <button type="button" class="mc-btn mc-btn--ghost" @click="dialogOpen = false">
               {{ t('cronField.cancel') }}
             </button>
-            <button type="button" class="cron-btn-primary" @click="confirm">
+            <button type="button" class="mc-btn mc-btn--primary" @click="confirm">
               {{ t('cronField.confirm') }}
             </button>
           </footer>
@@ -435,9 +435,10 @@ function describe(expr: string): string {
 .cron-input {
   flex: 1 1 auto;
   min-width: 0;
-  padding: 8px 12px;
+  min-height: var(--mc-control-height);
+  padding: 0 12px;
   border: 1px solid var(--mc-border);
-  border-radius: 8px;
+  border-radius: var(--mc-radius-sm);
   background: var(--mc-bg-sunken);
   color: var(--mc-text-primary);
   font-size: 14px;
@@ -445,30 +446,17 @@ function describe(expr: string): string {
 }
 .cron-input:focus {
   border-color: var(--mc-primary);
-  box-shadow: 0 0 0 2px rgba(217, 119, 87, 0.1);
+}
+.cron-input:focus-visible {
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 2px;
 }
 .cron-input.mono,
 .mono {
-  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-family: var(--mc-font-mono);
 }
 .cron-edit-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
   flex-shrink: 0;
-  padding: 8px 12px;
-  border: 1px solid var(--mc-border);
-  border-radius: 8px;
-  background: var(--mc-bg-elevated);
-  color: var(--mc-text-secondary);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-.cron-edit-btn:hover {
-  border-color: var(--mc-primary);
-  color: var(--mc-primary);
 }
 .cron-desc {
   font-size: 12px;
@@ -485,8 +473,7 @@ function describe(expr: string): string {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: rgba(17, 12, 8, 0.46);
-  backdrop-filter: blur(6px);
+  background: var(--cron-expression-field-cron-dialog-overlay-bg);
 }
 .cron-dialog {
   width: min(560px, calc(100vw - 40px));
@@ -495,10 +482,14 @@ function describe(expr: string): string {
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--mc-border);
-  border-radius: 14px;
-  background: var(--mc-bg-elevated);
+  border-radius: var(--mc-radius-xl);
+  background: var(--mc-card-bg);
   color: var(--mc-text-primary);
-  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.3);
+  box-shadow: var(--mc-shadow-strong);
+}
+.cron-dialog button:focus-visible {
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 2px;
 }
 .cron-dialog-header {
   display: flex;
@@ -515,10 +506,10 @@ function describe(expr: string): string {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: var(--mc-icon-button-size);
+  height: var(--mc-icon-button-size);
   border: none;
-  border-radius: 7px;
+  border-radius: var(--mc-radius-sm);
   background: none;
   color: var(--mc-text-tertiary);
   cursor: pointer;
@@ -555,7 +546,7 @@ function describe(expr: string): string {
 .cron-preset-chip {
   padding: 4px 10px;
   border: 1px solid var(--mc-border);
-  border-radius: 999px;
+  border-radius: var(--mc-radius-full);
   background: var(--mc-bg-sunken);
   color: var(--mc-text-secondary);
   font-size: 12px;
@@ -589,7 +580,7 @@ function describe(expr: string): string {
   display: block;
   width: 100%;
   padding: 3px 4px;
-  border-radius: 5px;
+  border-radius: var(--mc-radius-sm);
   background: var(--mc-bg-sunken);
   color: var(--mc-text-secondary);
   font-size: 11px;
@@ -603,7 +594,7 @@ function describe(expr: string): string {
 }
 .cron-tab.active .cron-tab-val {
   background: var(--mc-primary);
-  color: #fff;
+  color: var(--cron-expression-field-cron-tab-active-text);
 }
 .cron-tab.active {
   border-bottom-color: var(--mc-primary);
@@ -625,11 +616,11 @@ function describe(expr: string): string {
   gap: 4px;
   padding: 5px 12px;
   border: 1px solid var(--mc-border);
-  border-radius: 8px;
+  border-radius: var(--mc-radius-sm);
   font-size: 13px;
   color: var(--mc-text-secondary);
   cursor: pointer;
-  transition: all 0.12s;
+  transition: border-color 0.12s, background 0.12s;
 }
 .cron-type-opt:hover {
   border-color: var(--mc-primary);
@@ -663,9 +654,10 @@ function describe(expr: string): string {
 }
 .cron-num {
   width: 68px;
-  padding: 6px 8px;
+  min-height: var(--mc-control-height);
+  padding: 0 8px;
   border: 1px solid var(--mc-border);
-  border-radius: 7px;
+  border-radius: var(--mc-radius-sm);
   background: var(--mc-bg-sunken);
   color: var(--mc-text-primary);
   font-size: 13px;
@@ -673,6 +665,10 @@ function describe(expr: string): string {
 }
 .cron-num:focus {
   border-color: var(--mc-primary);
+}
+.cron-num:focus-visible {
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 2px;
 }
 .cron-specific {
   display: flex;
@@ -688,7 +684,7 @@ function describe(expr: string): string {
   min-width: 30px;
   padding: 4px 6px;
   border: 1px solid var(--mc-border);
-  border-radius: 6px;
+  border-radius: var(--mc-radius-sm);
   background: var(--mc-bg-sunken);
   color: var(--mc-text-secondary);
   font-size: 12px;
@@ -701,7 +697,7 @@ function describe(expr: string): string {
 .cron-val-chip.active {
   border-color: var(--mc-primary);
   background: var(--mc-primary);
-  color: #fff;
+  color: var(--cron-expression-field-cron-val-chip-active-text);
 }
 
 .cron-preview {
@@ -710,7 +706,7 @@ function describe(expr: string): string {
   gap: 4px;
   padding: 10px 12px;
   border: 1px solid var(--mc-border-light);
-  border-radius: 10px;
+  border-radius: var(--mc-radius-lg);
   background: var(--mc-bg-sunken);
 }
 .cron-preview-expr {
@@ -730,29 +726,5 @@ function describe(expr: string): string {
   gap: 10px;
   padding: 12px 18px;
   border-top: 1px solid var(--mc-border-light);
-}
-.cron-btn-ghost,
-.cron-btn-primary {
-  padding: 8px 18px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.cron-btn-ghost {
-  border: 1px solid var(--mc-border);
-  background: var(--mc-bg-elevated);
-  color: var(--mc-text-secondary);
-}
-.cron-btn-ghost:hover {
-  background: var(--mc-bg-sunken);
-}
-.cron-btn-primary {
-  border: 1px solid var(--mc-primary);
-  background: var(--mc-primary);
-  color: #fff;
-}
-.cron-btn-primary:hover {
-  background: var(--mc-primary-hover);
 }
 </style>

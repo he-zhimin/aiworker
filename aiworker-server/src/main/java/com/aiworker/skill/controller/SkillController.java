@@ -10,6 +10,7 @@ import com.aiworker.common.result.R;
 import com.aiworker.agent.AgentService;
 import com.aiworker.agent.binding.model.AgentSkillBinding;
 import com.aiworker.workspace.core.annotation.RequireWorkspaceRole;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 import com.aiworker.agent.binding.repository.AgentSkillBindingMapper;
 import com.aiworker.agent.binding.service.AgentBindingService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -531,10 +532,8 @@ public class SkillController {
         if (skill == null || Boolean.TRUE.equals(skill.getBuiltin())) {
             return;
         }
-        long requested = headerWorkspaceId != null
-                ? headerWorkspaceId : SkillService.DEFAULT_WORKSPACE_ID;
-        long owner = skill.getWorkspaceId() != null
-                ? skill.getWorkspaceId() : SkillService.DEFAULT_WORKSPACE_ID;
+        long requested = WorkspaceDefaults.orDefault(headerWorkspaceId);
+        long owner = WorkspaceDefaults.orDefault(skill.getWorkspaceId());
         if (owner != requested) {
             throw new com.aiworker.exception.aiworkerException("err.common.wrong_workspace", 403,
                     "Skill " + skill.getId() + " does not belong to the current workspace");
@@ -636,8 +635,7 @@ public class SkillController {
             @RequestBody SkillEntity skill) {
         // Always stamp the owning workspace from the request context — never
         // trust a workspaceId in the request body.
-        skill.setWorkspaceId(workspaceId != null
-                ? workspaceId : SkillService.DEFAULT_WORKSPACE_ID);
+        skill.setWorkspaceId(WorkspaceDefaults.orDefault(workspaceId));
         return R.ok(skillService.createSkill(skill));
     }
 

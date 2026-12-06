@@ -86,11 +86,23 @@
             </exclusions>
         </dependency>
 
+        <!-- ===== MCP SDK (server transports) ===== -->
+        <!--
+            Pinned directly because spring-ai-alibaba-graph-core drags an older
+            mcp-core (0.14.0) in first, while Spring AI 1.1.8 is built against
+            SDK 0.18.3. The MCP server (Streamable HTTP + stdio) needs the
+            0.18.3 server APIs, so declare it at depth 1 to win the mediation.
+        -->
+        <dependency>
+            <groupId>io.modelcontextprotocol.sdk</groupId>
+            <artifactId>mcp</artifactId>
+            <version>0.18.3</version>
+        </dependency>
+
         <!-- ===== H2 embedded database (development) ===== -->
         <dependency>
             <groupId>com.h2database</groupId>
             <artifactId>h2</artifactId>
-            <scope>runtime</scope>
         </dependency>
 
         <!-- ===== MySQL driver (production) ===== -->
@@ -441,6 +453,15 @@
             <groupId>io.pebbletemplates</groupId>
             <artifactId>pebble</artifactId>
         </dependency>
+
+        <dependency>
+            <groupId>com.github.docker-java</groupId>
+            <artifactId>docker-java-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.github.docker-java</groupId>
+            <artifactId>docker-java-transport-httpclient5</artifactId>
+        </dependency>
     </dependencies>
 
     <build>
@@ -500,6 +521,49 @@
                     </execution>
                 </executions>
             </plugin>
+            <!-- Coverage gate for CI (Task 0.1). Report lands in
+                 target/site/jacoco; the floor only goes up once a measured
+                 baseline is confirmed on a full `mvn verify`. -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>check</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>${jacoco.line.coverage.minimum}</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
@@ -508,8 +572,31 @@
                          agent loading raises ByteBuddyAgent.AttachmentTypeEvaluator errors
                          depending on the JVM's startup hardening, making tests pass on one
                          machine and fail on another. byte-buddy-agent rides in transitively
-                         via mockito-core. -->
-                    <argLine>-javaagent:${net.bytebuddy:byte-buddy-agent:jar}</argLine>
+                         via mockito-core.
+                         ${jacocoArgLine} is injected by jacoco prepare-agent above. -->
+                    <argLine>${jacocoArgLine} -javaagent:${net.bytebuddy:byte-buddy-agent:jar}</argLine>
+                    <!-- Hermetic tests: the main application.yml points at the
+                         on-disk dev DB (jdbc:h2:file:./data/aiworker), whose
+                         Flyway history drifts as migrations are edited. Running
+                         against it makes validate-on-migrate fail for every
+                         context and writes test data into a developer's real
+                         database. Pin the suite to an in-memory DB instead.
+                         Tests that need their own URL still override it via
+                         @TestPropertySource, which outranks system properties. -->
+                    <systemPropertyVariables>
+                        <spring.datasource.url>jdbc:h2:mem:aiworker-test;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE;DB_CLOSE_DELAY=-1</spring.datasource.url>
+                        <spring.datasource.username>sa</spring.datasource.username>
+                        <spring.datasource.password/>
+                        <!-- Test-only secrets: production has no compiled defaults. -->
+                        <aiworker.jwt.secret>test-only-jwt-secret-key-with-at-least-32-bytes</aiworker.jwt.secret>
+                        <aiworker.datasource.encrypt-key>test-only-datasource-encryption-key-16b</aiworker.datasource.encrypt-key>
+                        <!-- The suite caches ~50 Spring contexts; with the production
+                             30s scheduler grace period each context close stalls JVM
+                             shutdown by 30s, so the surefire fork took 25+ minutes to
+                             exit and got killed. Tests run their scheduled tasks
+                             explicitly, so no grace period is needed here. -->
+                        <aiworker.scheduling.await-termination-seconds>0</aiworker.scheduling.await-termination-seconds>
+                    </systemPropertyVariables>
                 </configuration>
             </plugin>
         </plugins>

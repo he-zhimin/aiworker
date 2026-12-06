@@ -83,7 +83,7 @@ public class TelegramChannelAdapter extends AbstractChannelAdapter {
             throw new IllegalStateException("Telegram channel requires bot_token in configJson");
         }
 
-        this.apiBaseUrl = "https://api.telegram.org/bot" + botToken;
+        this.apiBaseUrl = com.aiworker.channel.config.ChannelApiUrls.telegram() + "/bot" + botToken;
 
         HttpClient.Builder clientBuilder = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10));

@@ -12,6 +12,7 @@ import com.aiworker.content.model.ContentItemEntity;
 import com.aiworker.content.service.ContentItemService;
 
 import java.util.List;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Built-in tool: the content calendar / dedup ledger for the content studio.
@@ -121,7 +122,7 @@ public class ContentItemTool {
 
     private static Long workspaceFromContext(@Nullable ToolContext ctx) {
         ChatOrigin origin = ChatOrigin.from(ctx);
-        return origin != null && origin.workspaceId() != null ? origin.workspaceId() : 1L;
+        return WorkspaceDefaults.orDefault(origin != null ? origin.workspaceId() : null);
     }
 
     private static boolean isBlank(String s) {

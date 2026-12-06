@@ -104,11 +104,11 @@ async function copy(text?: string) {
   height: 8px;
   border-radius: 50%;
   flex-shrink: 0;
-  background: var(--mc-text-quaternary, #c0bfbc);
+  background: var(--mc-text-quaternary);
 }
-.exec-detail__dot.is-completed { background: var(--mc-success, #67c23a); }
-.exec-detail__dot.is-error { background: var(--mc-danger, #f56c6c); }
-.exec-detail__dot.is-running { background: var(--mc-primary, #3370ff); }
+.exec-detail__dot.is-completed { background: var(--mc-success); }
+.exec-detail__dot.is-error { background: var(--mc-danger); }
+.exec-detail__dot.is-running { background: var(--mc-primary); }
 
 .exec-detail__title {
   font-weight: 600;
@@ -126,19 +126,19 @@ async function copy(text?: string) {
   border-radius: 9px;
   font-weight: 500;
   color: var(--mc-text-tertiary);
-  background: var(--mc-bg-muted, #f1ece8);
+  background: var(--mc-bg-muted);
 }
 .exec-detail__badge.is-completed {
-  color: var(--mc-success, #4f9a3f);
-  background: rgba(103, 194, 58, 0.12);
+  color: var(--mc-success);
+  background: var(--execution-detail-dialog-exec-detail-badge-is-completed-bg);
 }
 .exec-detail__badge.is-error {
-  color: var(--mc-danger, #d9533f);
-  background: rgba(245, 108, 108, 0.12);
+  color: var(--mc-danger);
+  background: var(--execution-detail-dialog-exec-detail-badge-is-error-bg);
 }
 .exec-detail__badge.is-running {
-  color: var(--mc-primary, #3370ff);
-  background: var(--mc-primary-bg, rgba(51, 112, 255, 0.08));
+  color: var(--mc-primary);
+  background: var(--mc-primary-bg);
 }
 
 .exec-detail__close {
@@ -158,7 +158,7 @@ async function copy(text?: string) {
   transition: background 0.15s, color 0.15s;
 }
 .exec-detail__close:hover {
-  background: var(--mc-bg-muted, #f1ece8);
+  background: var(--mc-bg-muted);
   color: var(--mc-text-primary);
 }
 
@@ -197,7 +197,7 @@ async function copy(text?: string) {
   transition: background 0.15s, color 0.15s;
 }
 .exec-detail__copy:hover {
-  background: var(--mc-bg-muted, #f1ece8);
+  background: var(--mc-bg-muted);
   color: var(--mc-primary);
 }
 .exec-detail__empty {
@@ -205,7 +205,7 @@ async function copy(text?: string) {
   font-size: 13px;
   color: var(--mc-text-tertiary);
   text-align: center;
-  background: rgba(255, 255, 255, 0.3);
+  background: var(--execution-detail-dialog-exec-detail-empty-bg);
   border: 1px dashed var(--mc-border-light);
   border-radius: 10px;
 }
@@ -215,37 +215,37 @@ async function copy(text?: string) {
      out of this component's scoped style reach. -->
 <style>
 .exec-detail-overlay {
-  background: rgba(28, 20, 16, 0.28) !important;
+  background: var(--execution-detail-dialog-exec-detail-overlay-bg) !important;
   backdrop-filter: blur(3px);
   -webkit-backdrop-filter: blur(3px);
 }
 .exec-detail-dialog.el-dialog {
-  background: rgba(255, 255, 255, 0.62);
+  background: var(--execution-detail-dialog-exec-detail-dialog-el-dialog-bg);
   backdrop-filter: blur(24px) saturate(180%);
   -webkit-backdrop-filter: blur(24px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.55);
+  border: 1px solid var(--execution-detail-dialog-exec-detail-dialog-el-dialog-border);
   border-radius: 18px;
-  box-shadow: 0 16px 56px rgba(28, 20, 16, 0.22);
+  box-shadow: 0 16px 56px var(--execution-detail-dialog-exec-detail-dialog-el-dialog-shadow);
   overflow: hidden;
 }
 .exec-detail-dialog .el-dialog__header {
   margin: 0;
   padding: 16px 18px 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.4);
+  border-bottom: 1px solid var(--execution-detail-dialog-exec-detail-dialog-el-dialog-header-border);
 }
 .exec-detail-dialog .el-dialog__body {
   padding: 14px 18px 20px;
 }
 
 html.dark .exec-detail-overlay {
-  background: rgba(0, 0, 0, 0.42) !important;
+  background: var(--execution-detail-dialog-exec-detail-overlay-bg) !important;
 }
 html.dark .exec-detail-dialog.el-dialog {
-  background: rgba(34, 27, 23, 0.6);
-  border-color: rgba(255, 255, 255, 0.08);
-  box-shadow: 0 16px 56px rgba(0, 0, 0, 0.55);
+  background: var(--execution-detail-dialog-exec-detail-dialog-el-dialog-bg);
+  border-color: var(--execution-detail-dialog-exec-detail-dialog-el-dialog-border);
+  box-shadow: 0 16px 56px var(--execution-detail-dialog-exec-detail-dialog-el-dialog-shadow);
 }
 html.dark .exec-detail-dialog .el-dialog__header {
-  border-bottom-color: rgba(255, 255, 255, 0.08);
+  border-bottom-color: var(--execution-detail-dialog-exec-detail-dialog-el-dialog-header-border);
 }
 </style>

@@ -109,12 +109,12 @@ onBeforeUnmount(() => {
   z-index: 1500;
   display: flex;
   justify-content: flex-end;
-  background: rgba(20, 14, 10, 0.42);
+  background: var(--goals-panel-pd-backdrop-bg);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
 }
 html.dark .pd-backdrop {
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--goals-panel-pd-backdrop-bg);
 }
 .pd-slide-enter-active,
 .pd-slide-leave-active {
@@ -142,7 +142,7 @@ html.dark .pd-backdrop {
   overflow-y: auto;
   padding: 28px 28px 32px;
   border-radius: 24px 0 0 24px;
-  box-shadow: -28px 0 80px -24px rgba(0, 0, 0, 0.35);
+  box-shadow: -28px 0 80px -24px var(--goals-panel-pd-panel-shadow);
 }
 .pd-close {
   position: absolute;

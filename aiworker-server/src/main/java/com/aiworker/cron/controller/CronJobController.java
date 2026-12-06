@@ -10,6 +10,7 @@ import com.aiworker.cron.service.CronJobService;
 import com.aiworker.dashboard.model.ActiveCronRunVO;
 import com.aiworker.dashboard.service.CronJobRunService;
 import com.aiworker.workspace.core.annotation.RequireWorkspaceRole;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 import java.util.List;
 
@@ -34,7 +35,6 @@ public class CronJobController {
      * skips its membership check entirely for global {@code admin} users —
      * relying on the interceptor alone leaks cron jobs across workspaces.
      */
-    private static final long DEFAULT_WORKSPACE_ID = 1L;
 
     @Operation(summary = "获取定时任务列表")
     @GetMapping
@@ -110,6 +110,6 @@ public class CronJobController {
     }
 
     private static long resolve(Long headerWorkspaceId) {
-        return headerWorkspaceId != null ? headerWorkspaceId : DEFAULT_WORKSPACE_ID;
+        return WorkspaceDefaults.orDefault(headerWorkspaceId);
     }
 }

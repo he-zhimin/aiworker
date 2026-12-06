@@ -11,6 +11,7 @@ import com.aiworker.acp.event.AcpEndpointChangedEvent;
 import com.aiworker.acp.model.AcpEndpointEntity;
 import com.aiworker.acp.repository.AcpEndpointMapper;
 import com.aiworker.exception.aiworkerException;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 import java.time.LocalDateTime;
 import java.util.Collections;
@@ -91,7 +92,7 @@ public class AcpEndpointService {
         if (input.getStdioBufferLimitBytes() == null || input.getStdioBufferLimitBytes() <= 0) {
             input.setStdioBufferLimitBytes(50L * 1024L * 1024L);
         }
-        if (input.getWorkspaceId() == null) input.setWorkspaceId(1L);
+        if (input.getWorkspaceId() == null) input.setWorkspaceId(WorkspaceDefaults.id());
         mapper.insert(input);
         log.info("Created ACP endpoint: {}", input.getName());
         publish(input, AcpEndpointChangedEvent.Type.CREATED);

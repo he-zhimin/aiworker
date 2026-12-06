@@ -16,8 +16,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *   <li>This {@link #baseDir} fallback — the out-of-the-box default used when
  *       neither the agent nor its workspace configures a base path.</li>
  * </ol>
- * The default keeps the legacy {@code data/chat-uploads} location so existing
- * single-workspace deployments see no behavioural change.
+ * The default keeps the legacy {@code data/chat-uploads} location; this is an
+ * independent setting ({@code aiworker.chat.upload.base-dir}) and deliberately
+ * does not follow {@code aiworker.storage.root}.
  *
  * @author aiworker Team
  */

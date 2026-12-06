@@ -78,7 +78,7 @@ class TriggerEventIngestServiceTest {
         stubInvoker.respond("greeter", "ok");
 
         List<TriggerEventIngestService.IngestResult> results = ingest.ingest(envelope(
-                ws, "evt-1", "u-1", "webhook"));
+                ws, "clean-evt-1", "u-1", "webhook"));
         assertEquals(1, results.size());
         assertTrue(results.get(0).fired());
         assertEquals(t.getId(), results.get(0).triggerId());
@@ -109,6 +109,126 @@ class TriggerEventIngestServiceTest {
     }
 
     @Test
+    @DisplayName("Payload fallback dedup stays inside one workspace and trigger.")
+    void payloadFallbackIsScopedToWorkspaceAndTrigger() {
+        long ws1 = 92500L;
+        long ws2 = 92600L;
+        createTrigger(ws1, "fallback", 9250L, "webhook", 60, 60);
+        createTrigger(ws1, "fallback-twin", 9251L, "webhook", 60, 60);
+        createTrigger(ws2, "fallback", 9260L, "webhook", 60, 60);
+        stubInvoker.reset();
+        stubGraphLoader.reset();
+        String graph = "{\"steps\":[{\"name\":\"a\",\"agentName\":\"greeter\","
+                + "\"mode\":{\"type\":\"sequential\"},\"promptTemplate\":\"go\"}]}";
+        stubGraphLoader.bind(9250L, 1L, graph);
+        stubGraphLoader.bind(9251L, 1L, graph);
+        stubGraphLoader.bind(9260L, 1L, graph);
+
+        var first = ingest.ingest(envelope(ws1, null, "u", "webhook"));
+        var duplicate = ingest.ingest(envelope(ws1, null, "u", "webhook"));
+        var otherWorkspace = ingest.ingest(envelope(ws2, null, "u", "webhook"));
+
+        assertEquals(2, first.size());
+        assertTrue(first.stream().allMatch(TriggerEventIngestService.IngestResult::fired),
+                "two triggers in the same workspace must both fire on one id-less payload");
+        assertEquals(2, duplicate.size());
+        assertTrue(duplicate.stream().allMatch(
+                        r -> r.droppedReason() == TriggerEventIngestService.Reason.DUPLICATE),
+                "each trigger dedups the repeated payload inside its own scope");
+        assertTrue(otherWorkspace.get(0).fired(),
+                "an id-less payload in another workspace must not be blocked");
+    }
+
+    @Test
+    @DisplayName("A skipped dispatch releases its claim so the same event can retry.")
+    void skippedDispatchReleasesClaimAndAllowsRetry() {
+        long ws = 96000L;
+        createTrigger(ws, "retry", 9600L, "webhook", 60, 60);
+        stubGraphLoader.reset();
+        stubGraphLoader.bindMissing(9600L);
+
+        var first = ingest.ingest(envelope(ws, "evt-retry", "u", "webhook"));
+        assertFalse(first.get(0).fired());
+        assertEquals(TriggerEventIngestService.Reason.DISPATCH_SKIPPED, first.get(0).droppedReason());
+
+        bindGraph(9600L);
+        var second = ingest.ingest(envelope(ws, "evt-retry", "u", "webhook"));
+        assertTrue(second.get(0).fired());
+        List<WorkflowRunEntity> runs = runMapper.selectList(new LambdaQueryWrapper<WorkflowRunEntity>()
+                .eq(WorkflowRunEntity::getWorkflowId, 9600L));
+        assertEquals(1, runs.size());
+    }
+
+    @Test
+    @DisplayName("A failed dispatch releases its claim so the same event can retry.")
+    void failedDispatchReleasesClaimAndAllowsRetry() {
+        long ws = 98000L;
+        TriggerEntity trigger = createTrigger(ws, "render-retry", 9800L, "webhook", 60, 60);
+        bindGraph(9800L);
+        stubInvoker.respond("greeter", "ok");
+        trigger.setPayloadTemplate("not-json");
+        triggerMapper.updateById(trigger);
+
+        var first = ingest.ingest(envelope(ws, "evt-failed-retry", "u", "webhook"));
+        assertFalse(first.get(0).fired());
+        assertEquals(TriggerEventIngestService.Reason.DISPATCH_ERROR,
+                first.get(0).droppedReason());
+
+        trigger.setPayloadTemplate(null);
+        triggerMapper.updateById(trigger);
+        var second = ingest.ingest(envelope(ws, "evt-failed-retry", "u", "webhook"));
+        assertTrue(second.get(0).fired());
+        assertEquals(1, runMapper.selectList(new LambdaQueryWrapper<WorkflowRunEntity>()
+                .eq(WorkflowRunEntity::getWorkflowId, 9800L)).size());
+    }
+
+    @Test
+    @DisplayName("A global eventId cannot be reused by another workspace or trigger.")
+    void eventIdCannotBeReusedAcrossWorkspaceOrTrigger() {
+        long firstWs = 97000L;
+        long secondWs = 97001L;
+        createTrigger(firstWs, "owner", 9700L, "webhook", 60, 60);
+        createTrigger(secondWs, "other", 9701L, "webhook", 60, 60);
+        bindGraph(9700L);
+        stubInvoker.respond("greeter", "ok");
+
+        var first = ingest.ingest(envelope(firstWs, "global-evt-1", "u", "webhook"));
+        var reused = ingest.ingest(envelope(secondWs, "global-evt-1", "u", "webhook"));
+
+        assertTrue(first.get(0).fired());
+        assertEquals(TriggerEventIngestService.Reason.DISPATCH_ERROR,
+                reused.get(0).droppedReason());
+        List<TriggerEntity> secondTriggers = triggerMapper.selectList(
+                new LambdaQueryWrapper<TriggerEntity>()
+                        .eq(TriggerEntity::getWorkspaceId, secondWs));
+        assertEquals(1, secondTriggers.size());
+        String error = secondTriggers.get(0).getLastError();
+        assertTrue(error.contains("eventId=global-evt-1"));
+        assertTrue(error.contains("requestedWorkspaceId=97001"));
+        assertTrue(error.contains("existingWorkspaceId=97000"));
+        assertTrue(runMapper.selectList(new LambdaQueryWrapper<WorkflowRunEntity>()
+                .eq(WorkflowRunEntity::getWorkflowId, 9701L)).isEmpty());
+    }
+
+    @Test
+    @DisplayName("Long event IDs that share a prefix are not aliased.")
+    void longEventIdsSharingPrefixRemainDistinct() {
+        long ws = 99000L;
+        createTrigger(ws, "long-id", 9900L, "webhook", 60, 60);
+        bindGraph(9900L);
+        stubInvoker.respond("greeter", "ok");
+        String prefix = "x".repeat(120);
+
+        var first = ingest.ingest(envelope(ws, prefix + "A", "u", "webhook"));
+        var second = ingest.ingest(envelope(ws, prefix + "B", "u", "webhook"));
+
+        assertTrue(first.get(0).fired());
+        assertTrue(second.get(0).fired());
+        assertEquals(2, runMapper.selectList(new LambdaQueryWrapper<WorkflowRunEntity>()
+                .eq(WorkflowRunEntity::getWorkflowId, 9900L)).size());
+    }
+
+    @Test
     @DisplayName("Sliding rate limit drops events past the per-minute cap.")
     void rateLimitedEventsAreDropped() {
         long ws = 93000L;
@@ -116,9 +236,9 @@ class TriggerEventIngestServiceTest {
         bindGraph(9300L);
         stubInvoker.respond("greeter", "ok");
 
-        var r1 = ingest.ingest(envelope(ws, "evt-1", "u", "webhook"));
-        var r2 = ingest.ingest(envelope(ws, "evt-2", "u", "webhook"));
-        var r3 = ingest.ingest(envelope(ws, "evt-3", "u", "webhook"));
+        var r1 = ingest.ingest(envelope(ws, "burst-evt-1", "u", "webhook"));
+        var r2 = ingest.ingest(envelope(ws, "burst-evt-2", "u", "webhook"));
+        var r3 = ingest.ingest(envelope(ws, "burst-evt-3", "u", "webhook"));
 
         assertTrue(r1.get(0).fired());
         assertTrue(r2.get(0).fired());
@@ -134,7 +254,7 @@ class TriggerEventIngestServiceTest {
         bindGraph(9400L);
         botFilter.flagAsBot("bot-account");
 
-        var results = ingest.ingest(envelope(ws, "evt-1", "bot-account", "webhook"));
+        var results = ingest.ingest(envelope(ws, "echo-evt-1", "bot-account", "webhook"));
         assertEquals(1, results.size());
         assertFalse(results.get(0).fired());
         assertEquals(TriggerEventIngestService.Reason.BOT_SELF, results.get(0).droppedReason());

@@ -303,7 +303,7 @@ function buildOption() {
         return [
           `<div style="max-width:220px;word-break:break-all;white-space:normal">`,
           `<strong style="display:block;margin-bottom:2px">${page.title}</strong>`,
-          `<small style="color:#999;display:block;margin-bottom:4px">${typeLabel}</small>`,
+          `<small style="color:var(--mc-text-tertiary);display:block;margin-bottom:4px">${typeLabel}</small>`,
           `<span style="font-size:11px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">${summary}${ellipsis}</span>`,
           `</div>`,
         ].join('')
@@ -429,14 +429,14 @@ watch(graphMode, (mode) => {
 /* Native fullscreen: fill the entire screen with proper background */
 .graph-view:fullscreen,
 .graph-view:-webkit-full-screen {
-  background: var(--mc-bg-base, #fff);
+  background: var(--mc-bg-base);
   width: 100vw;
   height: 100vh;
 }
 
 .dark .graph-view:fullscreen,
 .dark .graph-view:-webkit-full-screen {
-  background: var(--mc-bg-base, #1a1a1a);
+  background: var(--mc-bg-base);
 }
 
 .graph-canvas-wrap {

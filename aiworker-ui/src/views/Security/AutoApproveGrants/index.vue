@@ -1,21 +1,21 @@
 <template>
   <div class="settings-section">
     <!--
-      Header layout follows the McpServers / ToolGuard style: section-header
-      container with btn-secondary / btn-primary native buttons on the right.
+      Header layout follows the shared non-shell page convention: mc-page-header
+      with mc-btn--primary / mc-btn--secondary native buttons on the right.
       Icons come from @element-plus/icons-vue per the user's directive, even
       though the rest of the page uses native CSS buttons — el-icon renders
       inline cleanly inside a regular button.
 
       The three actions deliberately sit at different visual weights:
-        - btn-primary "新增策略"  → the daily action, dominant.
-        - btn-secondary "刷新"   → utility, equal-but-second.
+        - mc-btn--primary "新增策略"  → the daily action, dominant.
+        - mc-btn--secondary "刷新"    → utility, equal-but-second.
         - 危险路径 "创建全工具白名单" 折到 "更多 ⋯" 下拉，红色文字 — 不会再
           以与日常操作并排同等地位的姿态出现。
     -->
-    <div class="section-header">
-      <div class="section-header__title">
-        <h2 class="section-title">{{ t('approval.grant.title') }}</h2>
+    <div class="mc-page-header">
+      <div class="mc-page-header__main grant-header-main">
+        <h2 class="mc-page-title">{{ t('approval.grant.title') }}</h2>
         <!-- Inline summary pill — same "danger-tinted info" tokens as the
              sidebar chip so the two surfaces feel like one design language.
              No el-tag here: keeps the page entirely native + token-driven.
@@ -26,19 +26,19 @@
         <span v-if="activeCount > 0" class="summary-pill">
           {{ t('approval.grant.chipLabel', { count: activeCount }) }}
         </span>
-        <p class="section-desc">{{ t('approval.grant.desc') }}</p>
+        <p class="mc-page-desc">{{ t('approval.grant.desc') }}</p>
       </div>
-      <div class="section-header__actions">
-        <button class="btn-secondary" @click="loadGrants" :disabled="loading">
+      <div class="mc-page-header__actions">
+        <button class="mc-btn mc-btn--secondary" @click="loadGrants" :disabled="loading">
           <el-icon :size="14" :class="{ spin: loading }"><Refresh /></el-icon>
           {{ t('common.refresh') }}
         </button>
-        <button class="btn-primary" @click="openCreateDialog(false)">
+        <button class="mc-btn mc-btn--primary" @click="openCreateDialog(false)">
           <el-icon :size="14"><Plus /></el-icon>
           {{ t('approval.grant.createBtn') }}
         </button>
         <el-dropdown trigger="click" placement="bottom-end" @command="onMoreCommand">
-          <button class="btn-secondary btn-more" :title="t('common.more')">
+          <button class="mc-btn mc-btn--secondary btn-more" :title="t('common.more')">
             <el-icon :size="16"><MoreFilled /></el-icon>
           </button>
           <template #dropdown>
@@ -141,8 +141,8 @@
           </tr>
         </tbody>
       </table>
-      <div v-if="loading" class="empty-state">{{ t('common.loading') }}</div>
-      <div v-else-if="!rows.length" class="empty-state">{{ t('approval.grant.empty') }}</div>
+      <McStateView v-if="loading" state="loading" :title="t('common.loading')" />
+      <McStateView v-else-if="!rows.length" state="empty" :title="t('approval.grant.empty')" />
     </div>
 
     <div v-if="total > 0" class="grants-pagination-row">
@@ -174,7 +174,7 @@
                   ? t('approval.grant.createWorkspaceBtn')
                   : t('approval.grant.createBtn') }}
             </h3>
-            <button class="modal-close" @click="dialogOpen = false">&times;</button>
+            <button class="modal-close" :aria-label="t('common.close')" :title="t('common.close')" @click="dialogOpen = false">&times;</button>
           </div>
           <div class="modal-body">
             <div v-if="dialogWorkspaceWide" class="danger-banner">
@@ -294,7 +294,7 @@
                 <input
                   v-model.trim="form.note"
                   class="form-input"
-                  :placeholder="dialogWorkspaceWide ? '请说明为什么需要全工具白名单' : ''"
+                  :placeholder="dialogWorkspaceWide ? t('approval.grant.form.noteWorkspaceWide') : ''"
                 />
               </div>
               <div v-if="requiresPassword" class="form-group form-group--full">
@@ -315,11 +315,11 @@
             </div>
           </div>
           <div class="modal-footer">
-            <button class="btn-secondary" @click="dialogOpen = false">
+            <button class="mc-btn mc-btn--secondary" @click="dialogOpen = false">
               {{ t('common.cancel') }}
             </button>
             <button
-              class="btn-primary"
+              class="mc-btn mc-btn--primary"
               :disabled="creating"
               @click="submitCreate"
             >
@@ -334,6 +334,7 @@
 </template>
 
 <script setup lang="ts">
+import { STORAGE_KEYS } from '@/utils/storageKeys'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { ref, computed, onMounted, reactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -351,6 +352,7 @@ import { approvalApi } from '@/api'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import { useAgentStore } from '@/stores/useAgentStore'
 import McPagination from '@/components/common/McPagination.vue'
+import McStateView from '@/components/common/McStateView.vue'
 import { mcConfirm } from '@/components/common/useConfirm'
 import type {
   ApprovalGrant,
@@ -441,7 +443,7 @@ function prefillScopeId() {
       form.scopeId = String(workspaceStore.currentWorkspaceId ?? '')
       break
     case 'USER':
-      form.scopeId = localStorage.getItem('userId') || ''
+      form.scopeId = localStorage.getItem(STORAGE_KEYS.userId) || ''
       break
     default:
       form.scopeId = ''
@@ -638,14 +640,14 @@ function applyCreateQuery() {
 /* Title row: title + small summary tag on one line, description below. The
    tag sits next to the title so the daily-glance question — "is auto-approve
    active in this workspace right now?" — gets answered without scrolling. */
-.section-header__title {
+.grant-header-main {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px 12px;
 }
-.section-header__title .section-title { margin: 0; }
-.section-header__title .section-desc {
+.grant-header-main .mc-page-title { margin: 0; }
+.grant-header-main .mc-page-desc {
   flex-basis: 100%;
   margin: 4px 0 0;
 }
@@ -656,9 +658,9 @@ function applyCreateQuery() {
   align-items: center;
   padding: 2px 10px;
   border-radius: 999px;
-  background: var(--mc-danger-bg, rgba(192, 57, 43, 0.12));
-  color: var(--mc-danger, #C0392B);
-  border: 1px solid var(--mc-danger-border, rgba(192, 57, 43, 0.4));
+  background: var(--mc-danger-bg);
+  color: var(--mc-danger);
+  border: 1px solid var(--mc-danger-border);
   font-size: 12px;
   font-weight: 600;
   line-height: 1.5;
@@ -668,17 +670,10 @@ function applyCreateQuery() {
    + native .btn-primary / .btn-secondary). Visual hierarchy intentionally
    primary > secondary > "more …" so the daily action dominates and the
    workspace-wide rule lives one click deeper. */
-.section-header__actions {
-  display: flex;
-  gap: 8px;
-  align-items: center;
+.mc-page-header__actions {
   flex-shrink: 0; /* keep buttons from being squeezed by the title block */
 }
-.section-header__actions .btn-primary,
-.section-header__actions .btn-secondary {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.mc-page-header__actions .mc-btn {
   white-space: nowrap; /* prevent labels from wrapping into vertical text */
 }
 .btn-more {
@@ -697,11 +692,11 @@ function applyCreateQuery() {
    workspace-wide path always feels like a dangerous action even when collapsed
    into the overflow menu. */
 :global(.el-dropdown-menu__item.danger-item) {
-  color: var(--mc-danger, #b91c1c);
+  color: var(--mc-danger);
 }
 :global(.el-dropdown-menu__item.danger-item:hover) {
-  background: #fef2f2;
-  color: #991b1b;
+  background: var(--auto-approve-grants-el-dropdown-menu-item-danger-item-hover-bg);
+  color: var(--auto-approve-grants-el-dropdown-menu-item-danger-item-hover-text);
 }
 
 /* Scope badge — same family as .severity-badge in shared.css, 4 token-driven
@@ -714,16 +709,16 @@ function applyCreateQuery() {
   font-weight: 600;
   line-height: 1.5;
 }
-.scope-conversation { background: rgba(59, 130, 246, 0.12); color: #3b82f6; }
-.scope-agent        { background: rgba(245, 158, 11, 0.12); color: #f59e0b; }
-.scope-user         { background: rgba(16, 185, 129, 0.12); color: #10b981; }
-.scope-workspace    { background: var(--mc-danger-bg, rgba(192, 57, 43, 0.12));
-                      color: var(--mc-danger, #C0392B); }
+.scope-conversation { background: var(--auto-approve-grants-scope-conversation-bg); color: var(--auto-approve-grants-scope-conversation-text); }
+.scope-agent        { background: var(--auto-approve-grants-scope-agent-bg); color: var(--auto-approve-grants-scope-agent-text); }
+.scope-user         { background: var(--auto-approve-grants-scope-user-bg); color: var(--auto-approve-grants-scope-user-text); }
+.scope-workspace    { background: var(--mc-danger-bg);
+                      color: var(--mc-danger); }
 .scope-id {
   margin-top: 2px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px;
-  color: var(--mc-text-tertiary, #94a3b8);
+  color: var(--mc-text-tertiary);
   max-width: 180px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -733,7 +728,7 @@ function applyCreateQuery() {
 .mono {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
-  background: var(--mc-surface-tertiary, var(--mc-bg-muted, rgba(0, 0, 0, 0.04)));
+  background: var(--mc-surface-tertiary, var(--mc-bg-muted));
   padding: 1px 6px;
   border-radius: 3px;
 }
@@ -748,7 +743,7 @@ function applyCreateQuery() {
 }
 
 .muted {
-  color: var(--mc-text-tertiary, #94a3b8);
+  color: var(--mc-text-tertiary);
   font-size: 12px;
 }
 
@@ -795,8 +790,8 @@ function applyCreateQuery() {
 .rules-table td.col-actions {
   position: sticky;
   right: 0;
-  background: var(--mc-surface-primary, #fff);
-  box-shadow: -6px 0 8px -8px rgba(0, 0, 0, 0.08);
+  background: var(--mc-surface-primary);
+  box-shadow: -6px 0 8px -8px var(--auto-approve-grants-rules-table-col-actions-shadow);
   z-index: 2;
 }
 .rules-table th.col-actions {
@@ -812,8 +807,8 @@ function applyCreateQuery() {
   opacity: 0.55;
 }
 :global(html.dark .rules-table td.col-actions) {
-  background: var(--mc-bg-muted, #1a130e);
-  box-shadow: -6px 0 10px -8px rgba(0, 0, 0, 0.4);
+  background: var(--mc-bg-muted);
+  box-shadow: -6px 0 10px -8px var(--auto-approve-grants-rules-table-col-actions-shadow);
 }
 
 /* Pagination row — right-aligned beneath the table. McPagination provides
@@ -828,7 +823,7 @@ function applyCreateQuery() {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.45);
+  background: var(--auto-approve-grants-modal-overlay-bg);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -836,13 +831,13 @@ function applyCreateQuery() {
   padding: 24px;
 }
 .modal {
-  background: var(--mc-surface-primary, #fff);
+  background: var(--mc-surface-primary);
   border-radius: 12px;
   width: min(640px, 100%);
   max-height: 88vh;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 16px 48px var(--auto-approve-grants-modal-shadow);
   overflow: hidden;
 }
 .modal-header {
@@ -850,19 +845,19 @@ function applyCreateQuery() {
   align-items: center;
   justify-content: space-between;
   padding: 16px 20px;
-  border-bottom: 1px solid var(--mc-border-light, #e5e7eb);
+  border-bottom: 1px solid var(--mc-border-light);
 }
 .modal-header h3 {
   margin: 0;
   font-size: 16px;
   font-weight: 600;
-  color: var(--mc-text-primary, #0f172a);
+  color: var(--mc-text-primary);
   display: inline-flex;
   align-items: center;
   gap: 8px;
 }
 .modal-header__icon {
-  color: var(--mc-danger, #b91c1c);
+  color: var(--mc-danger);
 }
 .modal-close {
   background: none;
@@ -870,16 +865,16 @@ function applyCreateQuery() {
   font-size: 22px;
   line-height: 1;
   cursor: pointer;
-  color: var(--mc-text-tertiary, #94a3b8);
+  color: var(--mc-text-tertiary);
 }
-.modal-close:hover { color: var(--mc-text-primary, #0f172a); }
+.modal-close:hover { color: var(--mc-text-primary); }
 .modal-body {
   padding: 20px;
   overflow-y: auto;
 }
 .modal-footer {
   padding: 12px 20px;
-  border-top: 1px solid var(--mc-border-light, #e5e7eb);
+  border-top: 1px solid var(--mc-border-light);
   display: flex;
   justify-content: flex-end;
   gap: 8px;
@@ -893,10 +888,10 @@ function applyCreateQuery() {
   gap: 10px;
   padding: 12px 14px;
   margin-bottom: 16px;
-  background: #fef2f2;
-  border: 1px solid #fecaca;
+  background: var(--auto-approve-grants-danger-banner-bg);
+  border: 1px solid var(--auto-approve-grants-danger-banner-border);
   border-radius: 8px;
-  color: #991b1b;
+  color: var(--auto-approve-grants-danger-banner-text);
   font-size: 13px;
   line-height: 1.5;
 }
@@ -907,10 +902,10 @@ function applyCreateQuery() {
 .info-banner {
   padding: 10px 14px;
   margin-bottom: 16px;
-  background: var(--mc-surface-tertiary, #f1f5f9);
-  border: 1px solid var(--mc-border-light, #e5e7eb);
+  background: var(--mc-surface-tertiary);
+  border: 1px solid var(--mc-border-light);
   border-radius: 8px;
-  color: var(--mc-text-secondary, #475569);
+  color: var(--mc-text-secondary);
   font-size: 12.5px;
   line-height: 1.55;
 }
@@ -920,7 +915,7 @@ function applyCreateQuery() {
   margin: 2px 0 0;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--mc-text-tertiary, #94a3b8);
+  color: var(--mc-text-tertiary);
 }
 
 /* Form grid layout — two columns on wide modal, one column when narrow.
@@ -939,18 +934,18 @@ function applyCreateQuery() {
 .form-group label {
   font-size: 13px;
   font-weight: 500;
-  color: var(--mc-text-secondary, #475569);
+  color: var(--mc-text-secondary);
 }
 .form-group label .required {
-  color: var(--mc-danger, #b91c1c);
+  color: var(--mc-danger);
   margin-left: 2px;
 }
 .form-input {
   padding: 8px 10px;
-  border: 1px solid var(--mc-border-light, #e5e7eb);
+  border: 1px solid var(--mc-border-light);
   border-radius: 6px;
-  background: var(--mc-surface-primary, #fff);
-  color: var(--mc-text-primary, #0f172a);
+  background: var(--mc-surface-primary);
+  color: var(--mc-text-primary);
   font-size: 13px;
   width: 100%;
   box-sizing: border-box;
@@ -958,10 +953,10 @@ function applyCreateQuery() {
 }
 .form-input:focus {
   outline: none;
-  border-color: var(--mc-primary, #d97757);
+  border-color: var(--mc-primary);
 }
 .form-input:disabled {
-  background: var(--mc-surface-tertiary, #f1f5f9);
+  background: var(--mc-surface-tertiary);
   cursor: not-allowed;
 }
 .form-input.mono {
@@ -978,7 +973,7 @@ function applyCreateQuery() {
 .password-wrap__icon {
   position: absolute;
   left: 10px;
-  color: var(--mc-text-tertiary, #94a3b8);
+  color: var(--mc-text-tertiary);
   pointer-events: none;
 }
 .form-input--with-icon { padding-left: 32px; }

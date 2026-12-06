@@ -29,7 +29,7 @@ import java.util.Map;
 public class DiscordVerifier implements ChannelVerifier {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
-    private static final String API_URL = "https://discord.com/api/v10/users/@me";
+    private static final String API_URL = com.aiworker.channel.config.ChannelApiUrls.discord() + "/api/v10/users/@me";
 
     private final ObjectMapper objectMapper;
 

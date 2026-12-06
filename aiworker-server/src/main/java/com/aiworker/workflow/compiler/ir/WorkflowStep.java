@@ -1,5 +1,7 @@
 package com.aiworker.workflow.compiler.ir;
 
+import com.aiworker.workflow.artifact.ArtifactContract;
+
 /**
  * Single step in a workflow's linear step array. {@code mode} holds the
  * type-specific configuration; common fields like timeout / retry policy /
@@ -14,8 +16,31 @@ public record WorkflowStep(
         Integer timeoutSecs,
         ErrorMode errorMode,
         String outputVar,
-        String outputContentType
+        String outputContentType,
+        String rejectTo,
+        Integer maxAttempts,
+        Integer maxReworks,
+        ArtifactContract artifactContract,
+        NodeKind nodeKind,
+        ReworkPolicy reworkPolicy
 ) {
+
+    public WorkflowStep(String name, String agentName, Long agentId, String promptTemplate,
+                        StepMode mode, Integer timeoutSecs, ErrorMode errorMode,
+                        String outputVar, String outputContentType) {
+        this(name, agentName, agentId, promptTemplate, mode, timeoutSecs, errorMode,
+                outputVar, outputContentType, null, null, null, null);
+    }
+
+    public WorkflowStep(String name, String agentName, Long agentId, String promptTemplate,
+                        StepMode mode, Integer timeoutSecs, ErrorMode errorMode,
+                        String outputVar, String outputContentType, String rejectTo,
+                        Integer maxAttempts, Integer maxReworks,
+                        ArtifactContract artifactContract) {
+        this(name, agentName, agentId, promptTemplate, mode, timeoutSecs, errorMode,
+                outputVar, outputContentType, rejectTo, maxAttempts, maxReworks,
+                artifactContract, null, null);
+    }
 
     /** Resolved content type, defaulting to {@code text} when unspecified. */
     public String effectiveOutputContentType() {

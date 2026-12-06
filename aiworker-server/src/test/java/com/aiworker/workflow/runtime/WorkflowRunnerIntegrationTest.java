@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Boots the full Spring context against H2, overrides {@link AgentInvoker}
@@ -48,6 +49,19 @@ class WorkflowRunnerIntegrationTest {
     @Autowired private WorkflowRunMapper runMapper;
     @Autowired private WorkflowRunStepMapper stepMapper;
     @Autowired private StubAgentInvoker stubInvoker;
+
+    @Test
+    @DisplayName("Disabled DAG runtime rejects v2 before creating a run or using the linear executor.")
+    void disabledDagRuntimeFailsClosed() {
+        WorkflowGraph graph = parser.parse("""
+                {"schemaVersion":"2.0","steps":[{"name":"a","mode":{"type":"script","command":"echo a"}},
+                 {"name":"b","mode":{"type":"script","command":"echo b"}}],
+                 "edges":[{"from":"a","to":"b","kind":"success"}]}
+                """);
+        IllegalStateException error = assertThrows(IllegalStateException.class,
+                () -> runner.run(graph, new WorkflowRunRequest(42L, 1L, 99L, "manual", Map.of())));
+        assertEquals("DAG runtime is disabled for schemaVersion 2.0", error.getMessage());
+    }
 
     @Test
     @DisplayName("Three-step linear pipeline completes; outputs thread forward; payloads readable.")

@@ -9,7 +9,7 @@
       </div>
       <h2 class="trigger-empty-title">{{ t('triggers.empty') }}</h2>
       <p class="trigger-empty-desc">{{ t('triggers.emptyDesc') }}</p>
-      <button class="btn-primary" @click="openCreate">{{ t('triggers.newTrigger') }}</button>
+      <button class="mc-btn mc-btn--primary" @click="openCreate">{{ t('triggers.newTrigger') }}</button>
     </div>
 
     <div v-else class="trigger-list">
@@ -77,7 +77,7 @@
         <section class="trigger-modal" role="dialog" aria-modal="true">
           <header class="trigger-modal-header">
             <strong>{{ editing?.id ? t('triggers.formTitleEdit') : t('triggers.formTitleNew') }}</strong>
-            <button class="btn-ghost" @click="closeForm">{{ t('triggers.actions.close') }}</button>
+            <button class="mc-btn mc-btn--ghost" @click="closeForm">{{ t('triggers.actions.close') }}</button>
           </header>
 
           <div class="trigger-modal-body">
@@ -161,9 +161,9 @@
           </div>
 
           <footer class="trigger-modal-footer">
-            <button class="btn-ghost" @click="closeForm">{{ t('triggers.actions.cancel') }}</button>
+            <button class="mc-btn mc-btn--ghost" @click="closeForm">{{ t('triggers.actions.cancel') }}</button>
             <button
-              class="btn-primary"
+              class="mc-btn mc-btn--primary"
               :disabled="busy || patternHasErrors"
               :title="patternHasErrors ? Object.values(patternErrors).join('; ') : ''"
               @click="save"
@@ -457,11 +457,11 @@ defineExpose({ openCreate })
   border-radius: 50%;
 }
 .trigger-status-dot.is-on {
-  background: #22c55e;
-  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.16);
+  background: var(--triggers-panel-trigger-status-dot-is-on-bg);
+  box-shadow: 0 0 0 3px var(--triggers-panel-trigger-status-dot-is-on-shadow);
 }
 .trigger-status-dot.is-off {
-  background: var(--mc-text-tertiary, #b0a89e);
+  background: var(--mc-text-tertiary);
 }
 .trigger-main {
   flex: 1 1 auto;
@@ -486,8 +486,8 @@ defineExpose({ openCreate })
 .trigger-error-chip {
   flex: 0 0 auto;
   font-size: 11px;
-  color: var(--mc-danger, #c0392b);
-  background: var(--mc-danger-bg, rgba(192, 57, 43, 0.1));
+  color: var(--mc-danger);
+  background: var(--mc-danger-bg);
   padding: 1px 8px;
   border-radius: 999px;
   cursor: help;
@@ -507,7 +507,7 @@ defineExpose({ openCreate })
   font-size: 11px;
   font-weight: 500;
   border-radius: 999px;
-  background: var(--mc-bg-muted, rgba(0, 0, 0, 0.06));
+  background: var(--mc-bg-muted);
   color: var(--mc-text-secondary, inherit);
   text-transform: lowercase;
   letter-spacing: 0.02em;
@@ -515,7 +515,7 @@ defineExpose({ openCreate })
 :lang(zh-CN) .trigger-type-pill { text-transform: none; }
 .trigger-rule-arrow {
   flex: 0 0 auto;
-  color: var(--mc-text-tertiary, #b0a89e);
+  color: var(--mc-text-tertiary);
   font-size: 13px;
 }
 .trigger-target {
@@ -534,7 +534,7 @@ defineExpose({ openCreate })
   align-items: baseline;
   gap: 2px 7px;
   font-size: 11.5px;
-  color: var(--mc-text-tertiary, #9a938b);
+  color: var(--mc-text-tertiary);
 }
 .trigger-meta-summary {
   font-family: 'JetBrains Mono', Consolas, monospace;
@@ -558,12 +558,12 @@ defineExpose({ openCreate })
   padding: 0;
   border: none;
   border-radius: 999px;
-  background: var(--mc-bg-sunken, rgba(0, 0, 0, 0.16));
+  background: var(--mc-bg-sunken);
   cursor: pointer;
   transition: background 0.18s ease;
 }
 .trigger-toggle.is-on {
-  background: #22c55e;
+  background: var(--triggers-panel-trigger-toggle-is-on-bg);
 }
 .trigger-toggle-knob {
   position: absolute;
@@ -572,8 +572,8 @@ defineExpose({ openCreate })
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  background: var(--triggers-panel-trigger-toggle-knob-bg);
+  box-shadow: 0 1px 3px var(--triggers-panel-trigger-toggle-knob-shadow);
   transition: transform 0.18s ease;
 }
 .trigger-toggle.is-on .trigger-toggle-knob {
@@ -586,7 +586,7 @@ defineExpose({ openCreate })
   width: 30px;
   height: 30px;
   padding: 0;
-  border: 1px solid var(--mc-border, rgba(0, 0, 0, 0.12));
+  border: 1px solid var(--mc-border);
   border-radius: 8px;
   background: var(--mc-bg-elevated, transparent);
   color: var(--mc-text-secondary, inherit);
@@ -598,13 +598,17 @@ defineExpose({ openCreate })
   height: 15px;
 }
 .row-btn:hover {
-  background: var(--mc-bg-sunken, rgba(0, 0, 0, 0.05));
+  background: var(--mc-bg-sunken);
   color: var(--mc-text-primary, inherit);
 }
+.row-btn:focus-visible {
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 2px;
+}
 .row-btn.danger:hover {
-  background: var(--mc-danger-bg, rgba(192, 57, 43, 0.1));
-  border-color: var(--mc-danger, #c0392b);
-  color: var(--mc-danger, #c0392b);
+  background: var(--mc-danger-bg);
+  border-color: var(--mc-danger);
+  color: var(--mc-danger);
 }
 /* Empty state — a brand-new page should invite, not show a blank table */
 .trigger-empty {
@@ -622,8 +626,8 @@ defineExpose({ openCreate })
   width: 52px;
   height: 52px;
   border-radius: 14px;
-  background: var(--mc-bg-muted, rgba(0, 0, 0, 0.06));
-  color: var(--mc-text-tertiary, #9a938b);
+  background: var(--mc-bg-muted);
+  color: var(--mc-text-tertiary);
 }
 .trigger-empty-icon svg {
   width: 26px;
@@ -648,7 +652,7 @@ defineExpose({ openCreate })
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: rgba(17, 12, 8, 0.42);
+  background: var(--triggers-panel-trigger-modal-overlay-bg);
   backdrop-filter: blur(6px);
 }
 .trigger-modal {
@@ -657,14 +661,14 @@ defineExpose({ openCreate })
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--mc-border, rgba(0, 0, 0, 0.12));
+  border: 1px solid var(--mc-border);
   border-radius: 12px;
-  background: var(--mc-bg-elevated, #fff);
+  background: var(--mc-bg-elevated);
   color: var(--mc-text-primary, inherit);
-  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--mc-shadow-medium);
 }
 :global(html.dark) .trigger-modal {
-  background: #1f1713;
+  background: var(--triggers-panel-trigger-modal-bg);
 }
 .trigger-modal-header {
   display: flex;
@@ -672,7 +676,7 @@ defineExpose({ openCreate })
   align-items: center;
   gap: 16px;
   padding: 16px 20px;
-  border-bottom: 1px solid var(--mc-border, rgba(0, 0, 0, 0.08));
+  border-bottom: 1px solid var(--mc-border);
   flex: 0 0 auto;
 }
 .trigger-modal-body {
@@ -698,7 +702,7 @@ defineExpose({ openCreate })
 .form-grid select,
 .form-grid textarea {
   padding: 6px 8px;
-  border: 1px solid var(--mc-border, rgba(0, 0, 0, 0.12));
+  border: 1px solid var(--mc-border);
   border-radius: 6px;
   background: transparent;
   color: inherit;
@@ -729,11 +733,13 @@ defineExpose({ openCreate })
   color: var(--mc-text-secondary, inherit);
 }
 .checkbox-field {
-  flex-direction: row !important;
   align-items: center;
   justify-content: flex-start;
   min-height: 38px;
   padding-top: 20px;
+}
+.form-grid label.checkbox-field {
+  flex-direction: row;
 }
 .checkbox-field input[type='checkbox'] {
   width: 16px;
@@ -747,33 +753,8 @@ defineExpose({ openCreate })
   display: flex;
   gap: 8px;
   justify-content: flex-end;
-  border-top: 1px solid var(--mc-border, rgba(0, 0, 0, 0.08));
-  background: var(--mc-bg-elevated, #fff);
-}
-.btn-primary,
-.btn-ghost,
-.btn-danger {
-  padding: 6px 12px;
-  border-radius: 6px;
-  font-size: 13px;
-  cursor: pointer;
-  border: 1px solid var(--mc-border, rgba(0, 0, 0, 0.12));
-  background: transparent;
-  color: inherit;
-}
-.btn-primary {
-  background: var(--mc-primary, #4084ff);
-  border-color: var(--mc-primary, #4084ff);
-  color: white;
-}
-.btn-danger {
-  background: rgba(231, 76, 60, 0.12);
-  border-color: rgba(231, 76, 60, 0.6);
-  color: #c0392b;
-}
-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+  border-top: 1px solid var(--mc-border);
+  background: var(--mc-bg-elevated);
 }
 
 /* Mobile / tablet: let the rule line wrap instead of truncating and collapse

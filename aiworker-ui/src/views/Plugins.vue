@@ -3,18 +3,20 @@
     <div class="mc-page-frame">
       <div class="mc-page-inner plugins-page">
         <div class="mc-page-header">
-          <div>
+          <div class="mc-page-header__main">
             <div class="mc-page-kicker">Extension</div>
             <h1 class="mc-page-title">{{ t('plugins.title') }}</h1>
             <p class="mc-page-desc">{{ t('plugins.desc') }}</p>
           </div>
-          <button class="btn-secondary" @click="refresh">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="23 4 23 10 17 10"/>
-              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
-            </svg>
-            {{ t('plugins.refresh') }}
-          </button>
+          <div class="mc-page-header__actions">
+            <button class="mc-btn mc-btn--secondary" @click="refresh">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <polyline points="23 4 23 10 17 10"/>
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+              </svg>
+              {{ t('plugins.refresh') }}
+            </button>
+          </div>
         </div>
 
         <!-- Loading -->
@@ -90,7 +92,7 @@
 
             <!-- Plugin actions -->
             <div class="plugin-actions" v-if="plugin.configSchema && Object.keys(plugin.configSchema).length > 0">
-              <button type="button" class="btn-secondary btn-configure" @click="openConfigDialog(plugin)">
+              <button type="button" class="mc-btn mc-btn--secondary btn-configure" @click="openConfigDialog(plugin)">
                 {{ t('plugins.configure') }}
               </button>
             </div>
@@ -119,10 +121,16 @@
 
         <!-- Config modal -->
         <div v-if="configDialogPlugin" class="modal-overlay" @click.self="closeConfigDialog">
-          <div class="modal" role="dialog" aria-modal="true">
+          <div class="modal" role="dialog" aria-modal="true" :aria-label="t('plugins.configTitle')">
             <div class="modal-header">
               <h2>{{ t('plugins.configTitle') }} — {{ configDialogPlugin.displayName || configDialogPlugin.name }}</h2>
-              <button type="button" class="modal-close" @click="closeConfigDialog" aria-label="close">&times;</button>
+              <button
+                type="button"
+                class="modal-close"
+                @click="closeConfigDialog"
+                :aria-label="t('common.close')"
+                :title="t('common.close')"
+              >&times;</button>
             </div>
             <div class="modal-body">
               <div v-for="(field, key) in configDialogPlugin.configSchema" :key="key" class="config-field">
@@ -150,8 +158,8 @@
               </div>
             </div>
             <div class="modal-footer">
-              <button type="button" class="btn-secondary" @click="closeConfigDialog">{{ t('plugins.configCancel') }}</button>
-              <button type="button" class="btn-primary" @click="saveConfigDialog">{{ t('plugins.configSave') }}</button>
+              <button type="button" class="mc-btn mc-btn--secondary" @click="closeConfigDialog">{{ t('plugins.configCancel') }}</button>
+              <button type="button" class="mc-btn mc-btn--primary" @click="saveConfigDialog">{{ t('plugins.configSave') }}</button>
             </div>
           </div>
         </div>
@@ -296,21 +304,29 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.plugins-page { gap: 18px; }
+.plugins-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
 
 .plugins-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   gap: 16px;
-  margin-top: 8px;
 }
 
 .plugin-card {
-  padding: 20px;
-  border-radius: 12px;
+  padding: 18px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+/* Static card — hover only sharpens the border, never lifts */
+.plugin-card:hover {
+  border-color: var(--mc-border-strong);
+  box-shadow: var(--mc-shadow-soft);
 }
 
 .plugin-header {
@@ -322,12 +338,13 @@ onUnmounted(() => {
 .plugin-icon-wrap {
   width: 40px;
   height: 40px;
-  border-radius: 10px;
+  border: 1px solid var(--mc-border-light);
+  border-radius: var(--mc-radius-md);
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--mc-accent-bg, #f0f0ff);
-  color: var(--mc-accent, #6366f1);
+  background: var(--mc-bg-muted);
+  color: var(--mc-text-secondary);
   flex-shrink: 0;
 }
 
@@ -338,7 +355,7 @@ onUnmounted(() => {
 
 .plugin-name {
   font-weight: 600;
-  font-size: 15px;
+  font-size: var(--mc-text-base);
   color: var(--mc-text-primary);
   white-space: nowrap;
   overflow: hidden;
@@ -346,15 +363,15 @@ onUnmounted(() => {
 }
 
 .plugin-version {
-  font-size: 12px;
+  font-size: var(--mc-text-xs);
   color: var(--mc-text-tertiary);
-  margin-top: 1px;
+  margin-top: 2px;
 }
 
 .plugin-desc {
-  font-size: 13px;
+  font-size: var(--mc-text-sm);
   color: var(--mc-text-secondary);
-  line-height: 1.5;
+  line-height: var(--mc-leading-normal);
   margin: 0;
 }
 
@@ -368,7 +385,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--mc-text-sm);
 }
 
 .detail-label {
@@ -381,34 +398,35 @@ onUnmounted(() => {
 }
 
 .type-badge {
-  font-size: 11px;
+  font-size: var(--mc-text-xs);
   padding: 2px 8px;
-  border-radius: 4px;
-  font-weight: 500;
+  border-radius: var(--mc-radius-full);
+  font-weight: 600;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
 }
-.type-tool { background: #dbeafe; color: #1d4ed8; }
-.type-provider { background: #fef3c7; color: #92400e; }
-.type-channel { background: #d1fae5; color: #065f46; }
-.type-memory { background: #ede9fe; color: #5b21b6; }
+.type-tool { background: var(--mc-primary-bg); color: var(--mc-primary); }
+.type-provider { background: var(--mc-warning-bg); color: var(--mc-warning); }
+.type-channel { background: var(--mc-success-bg); color: var(--mc-success); }
+.type-memory { background: var(--mc-bg-muted); color: var(--mc-text-secondary); }
 
 .status-badge {
-  font-size: 11px;
+  font-size: var(--mc-text-xs);
   padding: 2px 8px;
-  border-radius: 4px;
-  font-weight: 500;
+  border-radius: var(--mc-radius-full);
+  font-weight: 600;
 }
-.status-enabled { background: #d1fae5; color: #065f46; }
-.status-disabled { background: #f3f4f6; color: #6b7280; }
-.status-error { background: #fee2e2; color: #991b1b; }
-.status-loaded { background: #dbeafe; color: #1d4ed8; }
+.status-enabled { background: var(--mc-success-bg); color: var(--mc-success); }
+.status-disabled { background: var(--mc-bg-muted); color: var(--mc-text-tertiary); }
+.status-error { background: var(--mc-danger-bg); color: var(--mc-danger); }
+.status-loaded { background: var(--mc-primary-bg); color: var(--mc-primary); }
 
 .plugin-capabilities {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding-top: 4px;
-  border-top: 1px solid var(--mc-border);
+  padding-top: 8px;
+  border-top: 1px solid var(--mc-border-light);
 }
 
 .capability-section {
@@ -416,7 +434,7 @@ onUnmounted(() => {
   align-items: center;
   flex-wrap: wrap;
   gap: 4px;
-  font-size: 12px;
+  font-size: var(--mc-text-xs);
 }
 
 .capability-label {
@@ -425,12 +443,12 @@ onUnmounted(() => {
 }
 
 .capability-tag {
-  background: var(--mc-surface-hover, #f5f5f5);
+  background: var(--mc-bg-muted);
   color: var(--mc-text-secondary);
   padding: 1px 6px;
-  border-radius: 3px;
-  font-family: var(--mc-font-mono, monospace);
-  font-size: 11px;
+  border-radius: var(--mc-radius-sm);
+  font-family: var(--mc-font-mono);
+  font-size: var(--mc-text-xs);
 }
 
 .plugin-error {
@@ -438,11 +456,11 @@ onUnmounted(() => {
   align-items: flex-start;
   gap: 6px;
   padding: 8px 10px;
-  background: #fef2f2;
-  border-radius: 6px;
-  font-size: 12px;
-  color: #991b1b;
-  line-height: 1.4;
+  background: var(--mc-danger-bg);
+  border-radius: var(--mc-radius-sm);
+  font-size: var(--mc-text-sm);
+  color: var(--mc-danger);
+  line-height: var(--mc-leading-normal);
 }
 .plugin-error svg { flex-shrink: 0; margin-top: 1px; }
 
@@ -451,13 +469,15 @@ onUnmounted(() => {
   justify-content: flex-end;
 }
 
-.btn-configure { padding: 6px 12px; font-size: 12px; }
+.btn-configure { min-height: 30px; padding: 0 12px; font-size: var(--mc-text-sm); }
 
 /* Config modal */
-.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
+.modal-overlay { position: fixed; inset: 0; background: var(--plugins-modal-overlay-bg); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
 .modal {
-  background: var(--mc-surface, #fff);
-  border-radius: 12px;
+  background: var(--mc-card-bg);
+  border: 1px solid var(--mc-border);
+  border-radius: var(--mc-radius-xl);
+  box-shadow: var(--mc-shadow-strong);
   width: 480px;
   max-width: 100%;
   max-height: 80vh;
@@ -469,60 +489,76 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   padding: 16px 20px;
   border-bottom: 1px solid var(--mc-border);
 }
-.modal-header h2 { font-size: 16px; margin: 0; color: var(--mc-text-primary); }
+.modal-header h2 { font-size: var(--mc-text-base); margin: 0; color: var(--mc-text-primary); }
 .modal-close {
-  background: none; border: none; cursor: pointer; font-size: 20px; line-height: 1;
-  color: var(--mc-text-tertiary); padding: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--mc-icon-button-size);
+  height: var(--mc-icon-button-size);
+  border: 0;
+  border-radius: var(--mc-radius-sm);
+  background: transparent;
+  cursor: pointer;
+  font-size: var(--mc-text-lg);
+  line-height: 1;
+  color: var(--mc-text-tertiary);
+  flex-shrink: 0;
 }
-.modal-close:hover { color: var(--mc-text-primary); }
+.modal-close:hover { background: var(--mc-bg-muted); color: var(--mc-text-primary); }
+.modal-close:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 .modal-body { padding: 16px 20px; overflow-y: auto; }
 .modal-footer {
   display: flex;
   justify-content: flex-end;
-  gap: 10px;
+  gap: 8px;
   padding: 14px 20px;
   border-top: 1px solid var(--mc-border);
 }
 
 .config-field { margin: 14px 0; }
 .config-field:first-child { margin-top: 0; }
-.config-field label { display: block; font-weight: 600; margin-bottom: 4px; color: var(--mc-text-primary); font-size: 13px; }
-.config-field-desc { font-size: 12px; color: var(--mc-text-tertiary); margin: 2px 0 6px; }
+.config-field label { display: block; font-weight: 600; margin-bottom: 4px; color: var(--mc-text-primary); font-size: var(--mc-text-sm); }
+.config-field-desc { font-size: var(--mc-text-xs); color: var(--mc-text-tertiary); margin: 2px 0 6px; }
 .config-field .form-input {
   width: 100%;
-  border: 1px solid var(--mc-border, #e5e7eb);
-  border-radius: 8px;
-  padding: 8px 10px;
-  font-size: 13px;
+  min-height: var(--mc-control-height);
+  border: 1px solid var(--mc-border);
+  border-radius: var(--mc-radius-sm);
+  padding: 0 12px;
+  font-family: inherit;
+  font-size: var(--mc-text-sm);
   box-sizing: border-box;
-  background: var(--mc-surface, #fff);
+  background: var(--mc-card-bg);
   color: var(--mc-text-primary);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
-.required-mark { font-size: 12px; color: var(--mc-accent, #6366f1); font-weight: 400; margin-left: 6px; }
-
-.btn-primary {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 500;
-  background: var(--mc-accent, #6366f1); color: #fff; border: none; cursor: pointer; transition: 0.15s;
+.config-field .form-input:focus-visible,
+.config-field .form-input:focus {
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 2px;
+  border-color: var(--mc-primary);
 }
-.btn-primary:hover { opacity: 0.9; }
+.required-mark { font-size: var(--mc-text-xs); color: var(--mc-danger); font-weight: 400; margin-left: 6px; }
 
 /* Toggle switch (reuse pattern from Tools.vue) */
 .toggle-switch { position: relative; display: inline-block; width: 36px; height: 20px; flex-shrink: 0; }
 .toggle-switch input { opacity: 0; width: 0; height: 0; }
 .toggle-slider {
   position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0;
-  background: var(--mc-border, #d1d5db); border-radius: 20px; transition: 0.2s;
+  background: var(--mc-border-strong); border-radius: var(--mc-radius-full); transition: background 0.2s;
 }
 .toggle-slider:before {
   position: absolute; content: ""; height: 16px; width: 16px; left: 2px; bottom: 2px;
-  background: white; border-radius: 50%; transition: 0.2s;
+  background: var(--mc-card-bg); border-radius: var(--mc-radius-full); transition: transform 0.2s;
 }
-.toggle-switch input:checked + .toggle-slider { background: var(--mc-accent, #6366f1); }
+.toggle-switch input:checked + .toggle-slider { background: var(--mc-primary); }
 .toggle-switch input:checked + .toggle-slider:before { transform: translateX(16px); }
+.toggle-switch input:focus-visible + .toggle-slider { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 .toggle-switch.disabled { opacity: 0.5; pointer-events: none; }
 
 /* Loading state */
@@ -532,14 +568,14 @@ onUnmounted(() => {
   align-items: center;
   padding: 48px 24px;
   text-align: center;
-  border-radius: 12px;
   color: var(--mc-text-tertiary);
 }
+.loading-state:hover { box-shadow: var(--mc-shadow-soft); }
 .loading-spinner {
   width: 28px; height: 28px;
-  border: 3px solid var(--mc-border, #e5e7eb);
-  border-top-color: var(--mc-accent, #6366f1);
-  border-radius: 50%;
+  border: 3px solid var(--mc-border);
+  border-top-color: var(--mc-primary);
+  border-radius: var(--mc-radius-full);
   animation: spin 0.7s linear infinite;
   margin-bottom: 12px;
 }
@@ -552,30 +588,13 @@ onUnmounted(() => {
   align-items: center;
   padding: 48px 24px;
   text-align: center;
-  border-radius: 12px;
 }
+.empty-state:hover { box-shadow: var(--mc-shadow-soft); }
 .empty-icon { color: var(--mc-text-tertiary); margin-bottom: 12px; }
-.empty-title { font-weight: 600; color: var(--mc-text-primary); margin: 0 0 4px; }
-.empty-hint { font-size: 13px; color: var(--mc-text-tertiary); margin: 0; }
+.empty-title { font-weight: 600; font-size: var(--mc-text-base); color: var(--mc-text-primary); margin: 0 0 4px; }
+.empty-hint { font-size: var(--mc-text-sm); color: var(--mc-text-tertiary); margin: 0; }
 
-/* btn-secondary reuse */
-.btn-secondary {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 500;
-  background: var(--mc-surface-hover, #f5f5f5); color: var(--mc-text-primary);
-  border: 1px solid var(--mc-border, #e5e7eb); cursor: pointer; transition: 0.15s;
+@media (max-width: 480px) {
+  .plugins-grid { grid-template-columns: 1fr; }
 }
-.btn-secondary:hover { background: var(--mc-surface-active, #ebebeb); }
-
-/* Dark mode overrides */
-:root.dark .type-tool { background: #1e3a5f; color: #93c5fd; }
-:root.dark .type-provider { background: #451a03; color: #fcd34d; }
-:root.dark .type-channel { background: #064e3b; color: #6ee7b7; }
-:root.dark .type-memory { background: #2e1065; color: #c4b5fd; }
-:root.dark .status-enabled { background: #064e3b; color: #6ee7b7; }
-:root.dark .status-disabled { background: #374151; color: #9ca3af; }
-:root.dark .status-error { background: #450a0a; color: #fca5a5; }
-:root.dark .status-loaded { background: #1e3a5f; color: #93c5fd; }
-:root.dark .plugin-error { background: #450a0a; color: #fca5a5; }
-:root.dark .plugin-icon-wrap { background: #2e1065; }
 </style>

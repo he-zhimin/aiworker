@@ -1,15 +1,15 @@
 <template>
   <div class="settings-section">
-    <div class="section-header">
-      <div>
-        <h2 class="section-title">{{ t('security.toolGuard.title') }}</h2>
-        <p class="section-desc">{{ t('security.toolGuard.desc') }}</p>
+    <div class="mc-page-header">
+      <div class="mc-page-header__main">
+        <h2 class="mc-page-title">{{ t('security.toolGuard.title') }}</h2>
+        <p class="mc-page-desc">{{ t('security.toolGuard.desc') }}</p>
       </div>
       <div class="header-actions">
-        <button class="btn-secondary" @click="exportRules">
+        <button class="mc-btn mc-btn--secondary" @click="exportRules">
           {{ t('security.toolGuard.exportBtn') }}
         </button>
-        <button class="btn-secondary" @click="triggerImport">
+        <button class="mc-btn mc-btn--secondary" @click="triggerImport">
           {{ t('security.toolGuard.importBtn') }}
         </button>
         <input
@@ -19,14 +19,14 @@
           style="display:none"
           @change="onImportFile"
         />
-        <button class="btn-primary" @click="openCreateRuleModal">
+        <button class="mc-btn mc-btn--primary" @click="openCreateRuleModal">
           {{ t('security.toolGuard.addRule') }}
         </button>
       </div>
     </div>
 
     <!-- Global Config -->
-    <div class="config-card">
+    <div class="config-card mc-surface-card">
       <div class="setting-item">
         <div class="setting-info">
           <div class="setting-label">{{ t('security.toolGuard.enabled') }}</div>
@@ -51,7 +51,7 @@
         <div class="tag-input">
           <span v-for="tool in guardedTools" :key="tool" class="tag">
             {{ tool }}
-            <button class="tag-remove" @click="removeGuardedTool(tool)">&times;</button>
+            <button class="tag-remove" :aria-label="t('common.delete')" @click="removeGuardedTool(tool)">&times;</button>
           </span>
           <input
             v-model="newGuardedTool"
@@ -66,7 +66,7 @@
         <div class="tag-input">
           <span v-for="tool in deniedTools" :key="tool" class="tag tag-danger">
             {{ tool }}
-            <button class="tag-remove" @click="removeDeniedTool(tool)">&times;</button>
+            <button class="tag-remove" :aria-label="t('common.delete')" @click="removeDeniedTool(tool)">&times;</button>
           </span>
           <input
             v-model="newDeniedTool"
@@ -156,7 +156,7 @@
         <div class="modal">
           <div class="modal-header">
             <h3>{{ editingRule ? t('security.toolGuard.editRule') : t('security.toolGuard.addRule') }}</h3>
-            <button class="modal-close" @click="showRuleModal = false">&times;</button>
+            <button class="modal-close" :aria-label="t('common.cancel')" @click="showRuleModal = false">&times;</button>
           </div>
           <div class="modal-body">
             <div v-if="editingBuiltin" class="builtin-hint">
@@ -230,8 +230,8 @@
             </div>
           </div>
           <div class="modal-footer">
-            <button class="btn-secondary" @click="showRuleModal = false">{{ t('common.cancel') }}</button>
-            <button class="btn-primary" @click="saveRule">{{ t('common.save') }}</button>
+            <button class="mc-btn mc-btn--secondary" @click="showRuleModal = false">{{ t('common.cancel') }}</button>
+            <button class="mc-btn mc-btn--primary" @click="saveRule">{{ t('common.save') }}</button>
           </div>
         </div>
       </div>
@@ -500,12 +500,13 @@ onMounted(async () => {
 
 <style scoped>
 .rules-section { margin-top: 8px; }
+.rules-table-wrapper { overflow-x: auto; }
 .subsection-title { font-size: 16px; font-weight: 600; color: var(--mc-text-primary); margin: 0 0 12px; }
 
 .rule-name { font-weight: 500; }
-.required { color: var(--mc-danger, #ef4444); }
+.required { color: var(--mc-danger); }
 .rule-pattern {
-  font-family: 'SF Mono', 'Fira Code', monospace;
+  font-family: var(--mc-font-mono);
   font-size: 11px;
   color: var(--mc-text-tertiary);
   max-width: 200px;
@@ -514,13 +515,20 @@ onMounted(async () => {
   white-space: nowrap;
 }
 
-.header-actions { display: flex; gap: 8px; align-items: center; }
+.header-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+.action-btn:focus-visible,
+.tag-remove:focus-visible,
+.modal-close:focus-visible {
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 2px;
+}
 
 .builtin-hint {
-  background: var(--mc-bg-warning, #fffbeb);
-  color: var(--mc-text-warning, #92400e);
-  border: 1px solid var(--mc-border-warning, #fde68a);
-  border-radius: 6px;
+  background: var(--mc-bg-warning);
+  color: var(--mc-text-warning);
+  border: 1px solid var(--mc-border-warning);
+  border-radius: var(--mc-radius-sm);
   padding: 8px 12px;
   font-size: 12px;
   margin-bottom: 12px;

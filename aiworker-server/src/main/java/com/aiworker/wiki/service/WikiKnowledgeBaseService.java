@@ -21,6 +21,7 @@ import com.aiworker.wiki.repository.WikiPageCitationMapper;
 import com.aiworker.wiki.repository.WikiPageMapper;
 import com.aiworker.wiki.repository.WikiProcessingJobMapper;
 import com.aiworker.wiki.repository.WikiRawMaterialMapper;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 import java.util.List;
 import java.util.Set;
@@ -286,7 +287,7 @@ public class WikiKnowledgeBaseService {
 
     @Transactional
     public WikiKnowledgeBaseEntity create(String name, String description, Long agentId) {
-        return create(name, description, agentId, 1L);
+        return create(name, description, agentId, WorkspaceDefaults.id());
     }
 
     @Transactional

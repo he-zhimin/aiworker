@@ -187,7 +187,10 @@ class FeishuRecentFileCacheTest {
         a.chatUploadsRoot = tmp;
 
         String convId = "feishu:oc_groupX";
-        Path convDir = tmp.resolve(convId);
+        // The production writer/reader map conversation ids through
+        // sanitizeSegment, so ':' never reaches the filesystem (Windows-safe).
+        Path convDir = tmp.resolve(
+                com.aiworker.workspace.core.service.ChatUploadLocationResolver.sanitizeSegment(convId));
         Files.createDirectories(convDir);
         Files.writeString(convDir.resolve("1000000000001_summary.txt"), "content");
 

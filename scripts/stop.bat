@@ -15,9 +15,11 @@ REM  contains multi-byte characters can truncate a line at a 512-byte
 REM  block boundary.
 REM ============================================================
 
-set "BACKEND_PORT=18088"
-set "FRONTEND_PORT=5173"
-set "JAR_NAME=aiworker-server-2.1.0-SNAPSHOT.jar"
+set "BACKEND_PORT=%AIWORKER_BACKEND_PORT%"
+if not defined BACKEND_PORT set "BACKEND_PORT=18088"
+set "FRONTEND_PORT=%AIWORKER_FRONTEND_PORT%"
+if not defined FRONTEND_PORT set "FRONTEND_PORT=5173"
+set "JAR_PATTERN=aiworker-server-*.jar"
 
 for %%i in ("%~dp0..") do set "PROJECT_DIR=%%~fi"
 
@@ -92,5 +94,5 @@ exit /b 0
 
 REM  stop_by_jar   fallback: end java processes whose command line has our JAR
 :stop_by_jar
-powershell -NoProfile -Command "$p = Get-CimInstance Win32_Process -Filter \"Name='java.exe'\" | Where-Object { $_.CommandLine -like '*%JAR_NAME%*' }; if ($p) { $p | ForEach-Object { Stop-Process -Id $_.ProcessId -Force; Write-Host ('  - ended PID ' + $_.ProcessId + '  [JAR fallback]') } }" 2>nul
+powershell -NoProfile -Command "$p = Get-CimInstance Win32_Process -Filter \"Name='java.exe'\" | Where-Object { $_.CommandLine -like '*%JAR_PATTERN%*' }; if ($p) { $p | ForEach-Object { Stop-Process -Id $_.ProcessId -Force; Write-Host ('  - ended PID ' + $_.ProcessId + '  [JAR fallback]') } }" 2>nul
 exit /b 0

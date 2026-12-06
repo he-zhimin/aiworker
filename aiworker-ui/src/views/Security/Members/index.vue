@@ -1,22 +1,24 @@
 <template>
   <div class="settings-section">
-    <div class="section-header">
-      <div>
-        <h2 class="section-title">{{ t('security.members.title') }}</h2>
-        <p class="section-desc">{{ t('security.members.desc') }}</p>
+    <div class="mc-page-header">
+      <div class="mc-page-header__main">
+        <h2 class="mc-page-title">{{ t('security.members.title') }}</h2>
+        <p class="mc-page-desc">{{ t('security.members.desc') }}</p>
       </div>
-      <button class="btn-primary" @click="showAddDialog = true">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-        </svg>
-        {{ t('security.members.addMember') }}
-      </button>
+      <div class="mc-page-header__actions">
+        <button class="mc-btn mc-btn--primary" @click="showAddDialog = true">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+          {{ t('security.members.addMember') }}
+        </button>
+      </div>
     </div>
 
     <!-- Members Table -->
     <div class="rules-table-wrapper">
-      <div v-if="loading" class="empty-state">{{ t('security.members.loading') }}</div>
-      <div v-else-if="members.length === 0" class="empty-state">{{ t('security.members.noMembers') }}</div>
+      <McStateView v-if="loading" state="loading" :title="t('security.members.loading')" />
+      <McStateView v-else-if="members.length === 0" state="empty" :title="t('security.members.noMembers')" />
       <table v-else class="rules-table">
         <thead>
           <tr>
@@ -78,7 +80,7 @@
         <div class="modal">
           <div class="modal-header">
             <h3>{{ t('security.members.addDialog.title') }}</h3>
-            <button class="modal-close" @click="showAddDialog = false">&times;</button>
+            <button class="modal-close" :aria-label="t('common.close')" :title="t('common.close')" @click="showAddDialog = false">&times;</button>
           </div>
           <div class="modal-body">
             <div class="form-grid" style="grid-template-columns: 1fr;">
@@ -107,8 +109,8 @@
             </div>
           </div>
           <div class="modal-footer">
-            <button class="btn-secondary" @click="showAddDialog = false">{{ t('security.members.actions.cancel') }}</button>
-            <button class="btn-primary" @click="addMember" :disabled="!newMemberForm.username">{{ t('security.members.actions.confirm') }}</button>
+            <button class="mc-btn mc-btn--secondary" @click="showAddDialog = false">{{ t('security.members.actions.cancel') }}</button>
+            <button class="mc-btn mc-btn--primary" @click="addMember" :disabled="!newMemberForm.username">{{ t('security.members.actions.confirm') }}</button>
           </div>
         </div>
       </div>
@@ -120,6 +122,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { mcToast } from '@/composables/useMcToast'
+import McStateView from '@/components/common/McStateView.vue'
 import { workspaceTeamApi } from '@/api/index'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 
@@ -226,8 +229,8 @@ function formatDate(dateStr: string) {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: rgba(217, 119, 87, 0.12);
-  color: var(--mc-primary, #3370ff);
+  background: var(--members-member-avatar-bg);
+  color: var(--mc-primary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -258,14 +261,13 @@ function formatDate(dateStr: string) {
   font-size: 13px;
 }
 
-.btn-primary {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
+/* Narrow viewports: keep the table readable by scrolling it inside its
+   own container instead of squeezing columns into vertical text. */
+.rules-table-wrapper { overflow-x: auto; }
+.rules-table { min-width: 520px; }
 
 .required {
-  color: var(--mc-danger, #e74c3c);
+  color: var(--mc-danger);
 }
 
 .form-hint {

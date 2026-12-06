@@ -46,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Conversation management service (会话管理服务).
@@ -339,13 +340,14 @@ public class ConversationService {
     }
 
     /**
-     * Get-or-create conversation (backward-compat overload, defaults to workspace 1).
+     * Get-or-create conversation (backward-compat overload, defaults to the
+     * configured default workspace).
      *
-     * <p>获取或创建会话（向后兼容，默认 workspace 1）。
+     * <p>获取或创建会话（向后兼容，默认工作区）。
      */
     @Transactional
     public ConversationEntity getOrCreateConversation(String conversationId, Long agentId, String username) {
-        return getOrCreateConversation(conversationId, agentId, username, 1L);
+        return getOrCreateConversation(conversationId, agentId, username, WorkspaceDefaults.id());
     }
 
     /**
@@ -356,6 +358,11 @@ public class ConversationService {
     @Transactional
     public ConversationEntity getOrCreateConversation(String conversationId, Long agentId,
                                                        String username, Long workspaceId) {
+        return getOrCreateConversationResult(conversationId, agentId, username, workspaceId).conversation();
+    }
+
+    private GetOrCreateResult getOrCreateConversationResult(String conversationId, Long agentId,
+                                                            String username, Long workspaceId) {
         ConversationEntity conv = conversationMapper.selectOne(new LambdaQueryWrapper<ConversationEntity>()
                 .eq(ConversationEntity::getConversationId, conversationId));
         if (conv == null) {
@@ -363,30 +370,32 @@ public class ConversationService {
             conv.setConversationId(conversationId);
             conv.setAgentId(agentId);
             conv.setUsername(username != null ? username : "anonymous");
-            conv.setWorkspaceId(workspaceId != null ? workspaceId : 1L);
+            conv.setWorkspaceId(WorkspaceDefaults.orDefault(workspaceId));
             conv.setTitle("新对话");
             conv.setMessageCount(0);
             conv.setLastActiveTime(LocalDateTime.now());
             conversationMapper.insert(conv);
-        } else {
-            // Defense-in-depth workspace isolation: an existing row whose owning
-            // workspace differs from the caller's means two workspaces resolved to
-            // the same conversationId. With channel-scoped ids this should no longer
-            // happen for channel traffic; refuse rather than silently write the
-            // caller's message into another workspace's conversation. Also closes the
-            // web-console bare-"default" cross-workspace edge case.
-            if (workspaceId != null && conv.getWorkspaceId() != null
-                    && !conv.getWorkspaceId().equals(workspaceId)) {
-                log.warn("[Conversation] Cross-workspace conversationId collision: id={} owner={} requested={}",
-                        conversationId, conv.getWorkspaceId(), workspaceId);
-                throw new IllegalArgumentException("会话不属于当前工作区");
-            }
-            if (!conv.getUsername().equals(username)) {
-                throw new IllegalArgumentException("无权操作该会话");
-            }
+            return new GetOrCreateResult(conv, true);
         }
-        return conv;
+        // Defense-in-depth workspace isolation: an existing row whose owning
+        // workspace differs from the caller's means two workspaces resolved to
+        // the same conversationId. With channel-scoped ids this should no longer
+        // happen for channel traffic; refuse rather than silently write the
+        // caller's message into another workspace's conversation. Also closes the
+        // web-console bare-"default" cross-workspace edge case.
+        if (workspaceId != null && conv.getWorkspaceId() != null
+                && !conv.getWorkspaceId().equals(workspaceId)) {
+            log.warn("[Conversation] Cross-workspace conversationId collision: id={} owner={} requested={}",
+                    conversationId, conv.getWorkspaceId(), workspaceId);
+            throw new IllegalArgumentException("会话不属于当前工作区");
+        }
+        if (!conv.getUsername().equals(username)) {
+            throw new IllegalArgumentException("无权操作该会话");
+        }
+        return new GetOrCreateResult(conv, false);
     }
+
+    private record GetOrCreateResult(ConversationEntity conversation, boolean created) {}
 
     /**
      * WebChat get-or-create that also records the thread's {@code sessionId} on
@@ -416,10 +425,9 @@ public class ConversationService {
     public ConversationEntity getOrCreateWebchatConversation(String conversationId, Long agentId,
                                                              String username, Long workspaceId,
                                                              String sessionId, String title) {
-        boolean existed = conversationMapper.selectOne(new LambdaQueryWrapper<ConversationEntity>()
-                .eq(ConversationEntity::getConversationId, conversationId)) != null;
-        ConversationEntity conv = getOrCreateConversation(conversationId, agentId, username, workspaceId);
-        if (!existed) {
+        GetOrCreateResult result = getOrCreateConversationResult(conversationId, agentId, username, workspaceId);
+        ConversationEntity conv = result.conversation();
+        if (result.created()) {
             boolean dirty = false;
             if (sessionId != null && !sessionId.isBlank() && conv.getWebchatSessionId() == null) {
                 conv.setWebchatSessionId(sessionId);
@@ -537,7 +545,7 @@ public class ConversationService {
             conv.setConversationId(conversationId);
             conv.setAgentId(agentId);
             conv.setUsername(SYSTEM_USER);
-            conv.setWorkspaceId(workspaceId != null ? workspaceId : 1L);
+            conv.setWorkspaceId(WorkspaceDefaults.orDefault(workspaceId));
             conv.setTitle("新对话");
             conv.setMessageCount(0);
             conv.setLastActiveTime(LocalDateTime.now());
@@ -762,12 +770,10 @@ public class ConversationService {
      */
     @Transactional
     public void updateStreamStatus(String conversationId, String streamStatus) {
-        ConversationEntity conv = conversationMapper.selectOne(new LambdaQueryWrapper<ConversationEntity>()
-                .eq(ConversationEntity::getConversationId, conversationId));
-        if (conv != null) {
-            conv.setStreamStatus(streamStatus);
-            conversationMapper.updateById(conv);
-        }
+        conversationMapper.update(null, new LambdaUpdateWrapper<ConversationEntity>()
+                .eq(ConversationEntity::getConversationId, conversationId)
+                .set(ConversationEntity::getStreamStatus, streamStatus)
+                .set(ConversationEntity::getUpdateTime, LocalDateTime.now()));
     }
 
     /**
@@ -1162,8 +1168,15 @@ public class ConversationService {
     }
 
     public List<MessageVO> listMessageViews(String conversationId) {
-        return listMessages(conversationId).stream()
-                .map(message -> MessageVO.from(message, parseMessageParts(message), renderMessageContent(message)))
+        return toMessageViews(listMessages(conversationId));
+    }
+
+    public List<MessageVO> toMessageViews(List<MessageEntity> messages) {
+        return messages.stream()
+                .map(message -> {
+                    List<MessageContentPart> parts = parseMessageParts(message);
+                    return MessageVO.from(message, parts, renderMessageContent(message, parts, true));
+                })
                 .toList();
     }
 
@@ -1207,7 +1220,7 @@ public class ConversationService {
                             p.setPath(null);
                         }
                     });
-                    return MessageVO.from(message, parts, renderMessageContent(message, false));
+                    return MessageVO.from(message, parts, renderMessageContent(message, parts, false));
                 })
                 .toList();
     }
@@ -1351,7 +1364,10 @@ public class ConversationService {
      * the server filesystem layout is not disclosed to untrusted callers.
      */
     public String renderMessageContent(MessageEntity message, boolean includePath) {
-        List<MessageContentPart> parts = parseMessageParts(message);
+        return renderMessageContent(message, parseMessageParts(message), includePath);
+    }
+
+    public String renderMessageContent(MessageEntity message, List<MessageContentPart> parts, boolean includePath) {
         if (parts.isEmpty()) {
             return message.getContent() != null ? message.getContent() : "";
         }

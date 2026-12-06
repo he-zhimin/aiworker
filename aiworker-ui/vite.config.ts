@@ -5,6 +5,12 @@ import { visualizer } from 'rollup-plugin-visualizer'
 import Components from 'unplugin-vue-components/vite'
 import { resolve } from 'path'
 
+// Dev-server wiring is environment-driven so the UI can be pointed at a
+// non-default backend (container, staging host, alternate port) without editing
+// this file. Defaults match run_backend.sh / scripts/start.bat.
+const DEV_PORT = Number(process.env.VITE_PORT) || 5173
+const API_TARGET = process.env.VITE_API_TARGET || 'http://localhost:18088'
+
 // Sub-components that Element Plus re-exports from a parent package rather than
 // shipping under their own es/components/<name> directory.
 const EP_AGGREGATE: Record<string, string> = {
@@ -104,32 +110,60 @@ export default defineConfig({
   // time either route loads — rolling the optimized-deps hash and 504-ing the
   // chunks the in-flight page already referenced. Pre-listing them forces a
   // single consistent pre-bundle at server startup.
+  //
+  // Element Plus is the same story with a worse symptom: the custom resolver
+  // below emits element-plus/es/components/<dir>/index imports at transform
+  // time, invisible to the startup scan. Every new route the user opens
+  // discovers another component, re-optimizes, and full-reloads the page
+  // ("optimized dependencies changed. reloading") — the UI appears to flash.
+  // Keep this list in sync with the <el-*> tags actually used.
   optimizeDeps: {
     include: [
       'echarts/core',
       'echarts/charts',
       'echarts/components',
       'echarts/renderers',
+      '@element-plus/icons-vue',
+      'element-plus/es/components/button/index',
+      'element-plus/es/components/config-provider/index',
+      'element-plus/es/components/date-picker/index',
+      'element-plus/es/components/dialog/index',
+      'element-plus/es/components/drawer/index',
+      'element-plus/es/components/dropdown/index',
+      'element-plus/es/components/empty/index',
+      'element-plus/es/components/icon/index',
+      'element-plus/es/components/image-viewer/index',
+      'element-plus/es/components/input/index',
+      'element-plus/es/components/message/index',
+      'element-plus/es/components/message-box/index',
+      'element-plus/es/components/pagination/index',
+      'element-plus/es/components/popover/index',
+      'element-plus/es/components/select/index',
+      'element-plus/es/components/skeleton/index',
+      'element-plus/es/components/table/index',
+      'element-plus/es/components/tabs/index',
+      'element-plus/es/components/tooltip/index',
     ],
   },
   server: {
-    port: 5173,
+    host: '0.0.0.0',
+    port: DEV_PORT,
     proxy: {
       '/api': {
-        target: 'http://localhost:18088',
+        target: API_TARGET,
         changeOrigin: true,
         ws: true,
       },
       '/skill-assets': {
-        target: 'http://localhost:18088',
+        target: API_TARGET,
         changeOrigin: true,
       },
       '/agent-avatars': {
-        target: 'http://localhost:18088',
+        target: API_TARGET,
         changeOrigin: true,
       },
       '/user-avatars': {
-        target: 'http://localhost:18088',
+        target: API_TARGET,
         changeOrigin: true,
       },
     },

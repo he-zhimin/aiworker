@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
-import { Connection, Loading, Expand, Fold, Aim, Files, Tools, UserFilled, Document } from '@element-plus/icons-vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { Connection, Loading, Expand, Fold, Aim, Files, Tools, UserFilled, Document, ArrowRight, CircleCheck, CircleClose, Warning } from '@element-plus/icons-vue'
 import { useToolLabel } from '@/composables/useToolLabel'
 import { hasRunOverviewContent } from '@/composables/chatSession'
 import type { Message, MessageSegment, DelegationNode, PlanMeta, GeneratedFile } from '@/types'
@@ -34,15 +34,25 @@ const props = defineProps<{
    *  responsive behaviour (hidden on mobile, width-resizable), so the panel
    *  must not also switch to a fixed drawer overlay on narrow viewports. */
   embedded?: boolean
-}>()
-
-const emit = defineEmits<{
-  (e: 'update:collapsed', value: boolean): void
+  /** Session-level stickiness from the host rail: once this conversation has
+   *  shown an overview, keep the panel mounted across turns (a fresh empty
+   *  assistant placeholder would otherwise unmount it and cause flicker). */
+  keepVisible?: boolean
 }>()
 
 const { getToolLabel } = useToolLabel()
 
-const collapsed = ref(false)
+const collapsed = defineModel<boolean>('collapsed', { default: false })
+const collapsedSections = ref<Record<string, boolean>>({})
+const toolLimit = ref(8)
+
+function isSectionOpen(section: string): boolean {
+  return !collapsedSections.value[section]
+}
+
+function toggleSection(section: string): void {
+  collapsedSections.value[section] = isSectionOpen(section)
+}
 
 // Narrow-viewport handling: below this width the standalone expanded rail
 // overlays the chat as a drawer (rather than display:none, which hid the
@@ -66,9 +76,6 @@ onBeforeUnmount(() => {
 })
 
 const isNarrow = computed(() => narrowViewport.value && !props.embedded)
-
-// 宿主轨道（embedded）需要跟着折叠态收缩自身宽度，故向外同步该状态。
-watch(collapsed, (value) => emit('update:collapsed', value))
 
 /** The most recent assistant message — the turn whose progress we track. */
 const latestAssistant = computed<Message | undefined>(() => {
@@ -128,7 +135,7 @@ interface ToolTimelineEntry {
   id: string
   name: string
   status: ToolTimelineStatus
-  time?: number
+  time?: number | string
 }
 
 const toolTimeline = computed<ToolTimelineEntry[]>(() => {
@@ -147,6 +154,19 @@ const toolTimeline = computed<ToolTimelineEntry[]>(() => {
         time: s.timestamp,
       }
     })
+})
+
+const visibleToolTimeline = computed(() =>
+  toolLimit.value ? toolTimeline.value.slice(-toolLimit.value) : toolTimeline.value,
+)
+
+const taskStatusLabel = computed(() => {
+  const status = latestAssistant.value?.status
+  if (status === 'completed') return 'chat.runOverview.completed'
+  if (status === 'failed') return 'chat.runOverview.failed'
+  if (status === 'interrupted') return 'chat.runOverview.interrupted'
+  if (status === 'awaiting_approval') return 'chat.runOverview.awaitingApproval'
+  return 'chat.runOverview.running'
 })
 
 /* ===== 人工介入 ===== */
@@ -194,9 +214,10 @@ const auditEntries = computed(() => {
 /** Plan-capable agents earn the placeholder so the rail stays stable mid-run. */
 const expectsPlan = computed(() => props.agentType === 'plan_execute')
 
-/** Keep the rail mounted while a plan-capable agent runs, even before the plan
- *  has streamed in — avoids the rail flickering in once per turn. */
-const showPanel = computed(() => hasContent.value || (props.isGenerating && expectsPlan.value))
+/** Keep the rail mounted for every running agent, even before its first tool call. */
+const showPanel = computed(() =>
+  hasContent.value || props.isGenerating || !!props.keepVisible,
+)
 
 /** Show the "planning…" placeholder only when a plan is genuinely expected. */
 const planning = computed(() => !currentPlan.value && props.isGenerating && expectsPlan.value)
@@ -211,9 +232,10 @@ function fileIconClass(filename: string): string {
 }
 
 /** 格式化时间戳为 HH:mm:ss 或相对时间 */
-function formatTime(ts?: number): string {
-  if (ts == null) return ''
-  const date = new Date(ts)
+function formatTime(ts?: number | string): string {
+  if (ts == null || ts === '') return ''
+  const date = new Date(typeof ts === 'string' ? Number(ts) : ts)
+  if (Number.isNaN(date.getTime())) return ''
   return date.toLocaleTimeString('zh-CN', { hour12: false })
 }
 </script>
@@ -231,7 +253,9 @@ function formatTime(ts?: number): string {
     <!-- Collapsed rail: badges only -->
     <button
       v-if="collapsed"
+      type="button"
       class="run-overview__rail"
+      :aria-label="$t('chat.runOverview.expand')"
       :title="$t('chat.runOverview.expand')"
       @click="collapsed = false"
     >
@@ -248,69 +272,119 @@ function formatTime(ts?: number): string {
 
     <template v-else>
       <header class="run-overview__header">
-        <span class="run-overview__title">{{ $t('chat.runOverview.taskMonitor') }}</span>
-        <span v-if="latestAssistant && latestAssistant.id" class="run-overview__task-id">Task #{{ String(latestAssistant.id).slice(-4) }}</span>
-        <span v-if="latestAssistant && latestAssistant.status" class="run-overview__status" :class="latestAssistant.status"></span>
-        <el-icon
-          v-if="isGenerating"
-          class="run-overview__live is-loading"
-          :title="$t('chat.runOverview.running')"
-          :size="13"
-        ><Loading /></el-icon>
+        <div class="run-overview__heading">
+          <div class="run-overview__title-row">
+            <span class="run-overview__title">{{ $t('chat.runOverview.taskMonitor') }}</span>
+            <span v-if="latestAssistant && latestAssistant.id" class="run-overview__task-id">#{{ String(latestAssistant.id).slice(-6) }}</span>
+            <span class="run-overview__status" :class="latestAssistant?.status || 'running'">
+              <span class="run-overview__status-dot"></span>{{ $t(taskStatusLabel) }}
+            </span>
+          </div>
+          <p class="run-overview__subtitle">{{ $t('chat.runOverview.subtitle') }}</p>
+        </div>
         <button
+          type="button"
           class="run-overview__collapse"
+          :aria-label="$t('chat.runOverview.collapse')"
           :title="$t('chat.runOverview.collapse')"
           @click="collapsed = true"
-        ><el-icon :size="15"><Fold /></el-icon></button>
+        ><el-icon :size="16"><Fold /></el-icon></button>
       </header>
+
+      <div class="run-overview__summary" :class="{ 'has-progress': !!planProgress }">
+        <div class="run-overview__summary-item">
+          <span class="run-overview__summary-value">{{ toolTimeline.length }}</span>
+          <span class="run-overview__summary-label">{{ $t('chat.runOverview.tools') }}</span>
+        </div>
+        <div class="run-overview__summary-item">
+          <span class="run-overview__summary-value">{{ subagentNodes.length }}</span>
+          <span class="run-overview__summary-label">{{ $t('chat.runOverview.subagents') }}</span>
+        </div>
+        <div class="run-overview__summary-item">
+          <span class="run-overview__summary-value">{{ generatedFiles.length }}</span>
+          <span class="run-overview__summary-label">{{ $t('chat.runOverview.files') }}</span>
+        </div>
+        <div v-if="planProgress" class="run-overview__summary-item is-progress">
+          <span class="run-overview__summary-value">{{ planProgress }}</span>
+          <span class="run-overview__summary-label">{{ $t('chat.runOverview.plan') }}</span>
+        </div>
+      </div>
 
       <div class="run-overview__body">
         <!-- Plan card -->
-        <section class="run-overview__card">
-          <div class="run-overview__card-head">
-            <span class="run-overview__card-icon is-plan"><el-icon :size="12"><Aim /></el-icon></span>
+        <section class="run-overview__card" data-section="plan">
+          <button
+            type="button"
+            class="run-overview__card-head"
+            data-section-toggle="plan"
+            :aria-expanded="isSectionOpen('plan')"
+            :aria-controls="'run-overview-plan-body'"
+            @click="toggleSection('plan')"
+          >
+            <span class="run-overview__card-icon is-plan"><el-icon :size="13"><Aim /></el-icon></span>
             <span class="run-overview__card-title">{{ $t('chat.runOverview.plan') }}</span>
             <span v-if="planProgress" class="run-overview__card-badge">{{ planProgress }}</span>
+            <el-icon class="run-overview__section-chevron" :class="{ 'is-open': isSectionOpen('plan') }" :size="14"><ArrowRight /></el-icon>
+          </button>
+          <div v-if="isSectionOpen('plan')" id="run-overview-plan-body" class="run-overview__plan-body">
+            <PlanStepsPanel
+              v-if="currentPlan"
+              :plan="currentPlan"
+              :is-generating="isGenerating"
+            />
+            <p v-else-if="planning" class="run-overview__empty is-planning">
+              <el-icon class="is-loading" :size="13"><Loading /></el-icon>
+              {{ $t('chat.runOverview.planning') }}
+            </p>
+            <p v-else class="run-overview__empty">{{ $t('chat.runOverview.noPlan') }}</p>
           </div>
-          <PlanStepsPanel
-            v-if="currentPlan"
-            :plan="currentPlan"
-            :is-generating="isGenerating"
-          />
-          <p v-else-if="planning" class="run-overview__empty is-planning">
-            <el-icon class="is-loading" :size="13"><Loading /></el-icon>
-            {{ $t('chat.runOverview.planning') }}
-          </p>
-          <p v-else class="run-overview__empty">{{ $t('chat.runOverview.noPlan') }}</p>
         </section>
 
         <!-- Sub-agents card -->
-        <section class="run-overview__card">
-          <div class="run-overview__card-head">
-            <span class="run-overview__card-icon is-sub"><el-icon :size="12"><Connection /></el-icon></span>
+        <section class="run-overview__card" data-section="subagents">
+          <button
+            type="button"
+            class="run-overview__card-head"
+            data-section-toggle="subagents"
+            :aria-expanded="isSectionOpen('subagents')"
+            aria-controls="run-overview-subagents-body"
+            @click="toggleSection('subagents')"
+          >
+            <span class="run-overview__card-icon is-sub"><el-icon :size="13"><Connection /></el-icon></span>
             <span class="run-overview__card-title">{{ $t('chat.runOverview.subagents') }}</span>
             <span v-if="runningSubagents" class="run-overview__card-badge is-live">
               {{ runningSubagents }} {{ $t('chat.runOverview.running') }}
             </span>
+            <el-icon class="run-overview__section-chevron" :class="{ 'is-open': isSectionOpen('subagents') }" :size="14"><ArrowRight /></el-icon>
+          </button>
+          <div v-if="isSectionOpen('subagents')" id="run-overview-subagents-body">
+            <div v-if="subagentNodes.length" class="run-overview__subagents">
+              <DelegationNodeView
+                v-for="node in subagentNodes"
+                :key="node.subagentId"
+                :node="node"
+              />
+            </div>
+            <p v-else class="run-overview__empty">{{ $t('chat.runOverview.noSubagents') }}</p>
           </div>
-          <div v-if="subagentNodes.length" class="run-overview__subagents">
-            <DelegationNodeView
-              v-for="node in subagentNodes"
-              :key="node.subagentId"
-              :node="node"
-            />
-          </div>
-          <p v-else class="run-overview__empty">{{ $t('chat.runOverview.noSubagents') }}</p>
         </section>
 
         <!-- Generated files card -->
-        <section v-if="generatedFiles.length" class="run-overview__card">
-          <div class="run-overview__card-head">
-            <span class="run-overview__card-icon is-file"><el-icon :size="12"><Files /></el-icon></span>
+        <section v-if="generatedFiles.length" class="run-overview__card" data-section="files">
+          <button
+            type="button"
+            class="run-overview__card-head"
+            data-section-toggle="files"
+            :aria-expanded="isSectionOpen('files')"
+            aria-controls="run-overview-files-body"
+            @click="toggleSection('files')"
+          >
+            <span class="run-overview__card-icon is-file"><el-icon :size="13"><Files /></el-icon></span>
             <span class="run-overview__card-title">{{ $t('chat.runOverview.files') }}</span>
             <span class="run-overview__card-badge">{{ generatedFiles.length }}</span>
-          </div>
-          <div class="run-overview__files">
+            <el-icon class="run-overview__section-chevron" :class="{ 'is-open': isSectionOpen('files') }" :size="14"><ArrowRight /></el-icon>
+          </button>
+          <div v-if="isSectionOpen('files')" id="run-overview-files-body" class="run-overview__files">
             <a
               v-for="(file, idx) in generatedFiles"
               :key="idx"
@@ -327,64 +401,106 @@ function formatTime(ts?: number): string {
         </section>
 
         <!-- Tool call timeline -->
-        <section v-if="toolTimeline.length" class="run-overview__card">
-          <div class="run-overview__card-head">
-            <span class="run-overview__card-icon is-tool"><el-icon :size="12"><Tools /></el-icon></span>
+        <section v-if="toolTimeline.length" class="run-overview__card" data-section="tools">
+          <button
+            type="button"
+            class="run-overview__card-head"
+            data-section-toggle="tools"
+            :aria-expanded="isSectionOpen('tools')"
+            aria-controls="run-overview-tools-body"
+            @click="toggleSection('tools')"
+          >
+            <span class="run-overview__card-icon is-tool"><el-icon :size="13"><Tools /></el-icon></span>
             <span class="run-overview__card-title">{{ $t('chat.runOverview.tools') }}</span>
             <span class="run-overview__card-badge">{{ toolTimeline.length }}</span>
-          </div>
-          <ol class="run-overview__timeline">
-            <li
-              v-for="entry in toolTimeline"
-              :key="entry.id"
-              class="run-overview__timeline-item"
-              :class="entry.status"
+            <el-icon class="run-overview__section-chevron" :class="{ 'is-open': isSectionOpen('tools') }" :size="14"><ArrowRight /></el-icon>
+          </button>
+          <div v-if="isSectionOpen('tools')" id="run-overview-tools-body">
+            <ol class="run-overview__timeline">
+              <li
+                v-for="entry in visibleToolTimeline"
+                :key="entry.id"
+                class="run-overview__timeline-item"
+                :class="entry.status"
+              >
+                <span class="run-overview__timeline-dot">
+                  <el-icon v-if="entry.status === 'completed'" :size="12"><CircleCheck /></el-icon>
+                  <el-icon v-else-if="entry.status === 'error'" :size="12"><CircleClose /></el-icon>
+                  <el-icon v-else-if="entry.status === 'awaiting_approval'" :size="12"><Warning /></el-icon>
+                  <el-icon v-else :size="12"><Loading class="is-loading" /></el-icon>
+                </span>
+                <span class="run-overview__timeline-name">{{ entry.name }}</span>
+                <span class="run-overview__timeline-time">{{ formatTime(entry.time) }}</span>
+              </li>
+            </ol>
+            <button
+              v-if="toolTimeline.length > 8"
+              type="button"
+              class="run-overview__tools-more"
+              @click="toolLimit = toolLimit ? 0 : 8"
             >
-              <span class="run-overview__timeline-dot"></span>
-              <span class="run-overview__timeline-name">{{ entry.name }}</span>
-              <span class="run-overview__timeline-time">{{ formatTime(entry.time) }}</span>
-            </li>
-          </ol>
+              {{ toolLimit ? $t('chat.runOverview.viewAllTools', { count: toolTimeline.length }) : $t('chat.runOverview.showRecentTools') }}
+              <el-icon :class="{ 'is-flipped': !toolLimit }" :size="12"><ArrowRight /></el-icon>
+            </button>
+          </div>
         </section>
 
         <!-- Human handoff card -->
-        <section class="run-overview__card is-human" :class="{ 'is-active': humanHandoff }">
-          <div class="run-overview__card-head">
-            <span class="run-overview__card-icon is-human"><el-icon :size="12"><UserFilled /></el-icon></span>
+        <section class="run-overview__card is-human" :class="{ 'is-active': humanHandoff }" data-section="human">
+          <button
+            type="button"
+            class="run-overview__card-head"
+            data-section-toggle="human"
+            :aria-expanded="isSectionOpen('human')"
+            aria-controls="run-overview-human-body"
+            @click="toggleSection('human')"
+          >
+            <span class="run-overview__card-icon is-human"><el-icon :size="13"><UserFilled /></el-icon></span>
             <span class="run-overview__card-title">{{ $t('chat.runOverview.human') }}</span>
             <span v-if="humanHandoff" class="run-overview__card-badge is-waiting">
               {{ $t('chat.runOverview.waitingHuman') }}
             </span>
+            <el-icon class="run-overview__section-chevron" :class="{ 'is-open': isSectionOpen('human') }" :size="14"><ArrowRight /></el-icon>
+          </button>
+          <div v-if="isSectionOpen('human')" id="run-overview-human-body">
+            <template v-if="humanHandoff">
+              <div class="run-overview__human-reason">
+                <span class="run-overview__human-label">{{ $t('chat.runOverview.reason') }}</span>
+                <span class="run-overview__human-text">{{ humanHandoff.reason || humanHandoff.tool }}</span>
+              </div>
+              <div class="run-overview__human-actions">
+                <button
+                  class="run-overview__human-btn is-primary"
+                  :disabled="handoffState === 'taken-over'"
+                  @click="takeOverSession"
+                >{{ $t('chat.runOverview.takeover') }}</button>
+                <button
+                  class="run-overview__human-btn"
+                  :disabled="handoffState === 'handed-back'"
+                  @click="handBackToAgent"
+                >{{ $t('chat.runOverview.handover') }}</button>
+              </div>
+            </template>
+            <p v-else class="run-overview__empty">{{ $t('chat.runOverview.noHuman') }}</p>
           </div>
-          <template v-if="humanHandoff">
-            <div class="run-overview__human-reason">
-              <span class="run-overview__human-label">{{ $t('chat.runOverview.reason') }}</span>
-              <span class="run-overview__human-text">{{ humanHandoff.reason || humanHandoff.tool }}</span>
-            </div>
-            <div class="run-overview__human-actions">
-              <button
-                class="run-overview__human-btn is-primary"
-                :disabled="handoffState === 'taken-over'"
-                @click="takeOverSession"
-              >{{ $t('chat.runOverview.takeover') }}</button>
-              <button
-                class="run-overview__human-btn"
-                :disabled="handoffState === 'handed-back'"
-                @click="handBackToAgent"
-              >{{ $t('chat.runOverview.handover') }}</button>
-            </div>
-          </template>
-          <p v-else class="run-overview__empty">{{ $t('chat.runOverview.noHuman') }}</p>
         </section>
 
         <!-- Audit log preview -->
-        <section v-if="auditEntries.length" class="run-overview__card">
-          <div class="run-overview__card-head">
-            <span class="run-overview__card-icon is-audit"><el-icon :size="12"><Document /></el-icon></span>
+        <section v-if="auditEntries.length" class="run-overview__card" data-section="audit">
+          <button
+            type="button"
+            class="run-overview__card-head"
+            data-section-toggle="audit"
+            :aria-expanded="isSectionOpen('audit')"
+            aria-controls="run-overview-audit-body"
+            @click="toggleSection('audit')"
+          >
+            <span class="run-overview__card-icon is-audit"><el-icon :size="13"><Document /></el-icon></span>
             <span class="run-overview__card-title">{{ $t('chat.runOverview.audit') }}</span>
             <span class="run-overview__card-badge">{{ auditEntries.length }}</span>
-          </div>
-          <ul class="run-overview__audit">
+            <el-icon class="run-overview__section-chevron" :class="{ 'is-open': isSectionOpen('audit') }" :size="14"><ArrowRight /></el-icon>
+          </button>
+          <ul v-if="isSectionOpen('audit')" id="run-overview-audit-body" class="run-overview__audit">
             <li
               v-for="(entry, idx) in auditEntries"
               :key="idx"
@@ -408,7 +524,7 @@ function formatTime(ts?: number): string {
   display: flex;
   flex-direction: column;
   border-left: 1px solid var(--mc-border-light);
-  background: var(--mc-bg-muted, #f5f6f8);
+  background: var(--mc-bg-muted);
   overflow: hidden;
   min-height: 0;
   transition: width 0.2s ease;
@@ -434,13 +550,13 @@ function formatTime(ts?: number): string {
   bottom: 0;
   width: min(340px, 88vw);
   z-index: 2000;
-  box-shadow: -4px 0 24px rgba(0, 0, 0, 0.18);
+  box-shadow: -4px 0 24px var(--run-overview-panel-run-overview-is-narrow-shadow);
 }
 .run-overview__backdrop {
   position: fixed;
   inset: 0;
   z-index: 1999;
-  background: rgba(0, 0, 0, 0.3);
+  background: var(--run-overview-panel-run-overview-backdrop-bg);
 }
 
 .run-overview__rail {
@@ -458,6 +574,11 @@ function formatTime(ts?: number): string {
 .run-overview__rail:hover {
   color: var(--mc-primary);
 }
+.run-overview__rail:focus-visible,
+.run-overview__collapse:focus-visible {
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 2px;
+}
 .run-overview__rail-badge {
   display: inline-flex;
   align-items: center;
@@ -465,7 +586,7 @@ function formatTime(ts?: number): string {
   font-size: 11px;
   font-weight: 600;
   color: var(--mc-text-secondary);
-  background: var(--mc-bg-sunken, #f3f0ed);
+  background: var(--mc-bg-sunken);
   border: 1px solid var(--mc-border-light);
   border-radius: 10px;
   padding: 1px 6px;
@@ -474,7 +595,7 @@ function formatTime(ts?: number): string {
   color: var(--mc-primary);
 }
 .run-overview__rail-badge.is-file {
-  color: var(--mc-success, #67c23a);
+  color: var(--mc-success);
 }
 .run-overview__rail-live {
   color: var(--mc-primary);
@@ -482,138 +603,274 @@ function formatTime(ts?: number): string {
 
 .run-overview__header {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 14px 16px 8px;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px 16px 14px;
   flex-shrink: 0;
+  background: linear-gradient(135deg, var(--mc-primary-soft), transparent 72%);
+  border-bottom: 1px solid var(--mc-border-light);
+}
+.run-overview__heading {
+  min-width: 0;
+  flex: 1;
+}
+.run-overview__title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
 }
 .run-overview__title {
   font-weight: 700;
   font-size: 15px;
-  letter-spacing: 0.01em;
+  letter-spacing: -0.01em;
   color: var(--mc-text-primary);
 }
 .run-overview__task-id {
-  font-size: 12px;
+  font-size: 10px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--mc-text-tertiary);
+  background: var(--mc-bg-sunken);
+  border-radius: 5px;
+  padding: 2px 5px;
+}
+.run-overview__subtitle {
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
   color: var(--mc-text-secondary);
-  margin-left: 8px;
 }
 .run-overview__status {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 600;
-  padding: 1px 6px;
-  border-radius: 10px;
-  margin-left: 8px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.run-overview__status-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
 }
 .run-overview__status.running {
-  background: rgba(51, 112, 255, 0.1);
+  background: var(--run-overview-panel-run-overview-status-running-bg);
   color: var(--mc-primary);
-  border: 1px solid rgba(51, 112, 255, 0.3);
+  border: 1px solid var(--run-overview-panel-run-overview-status-running-border);
 }
 .run-overview__status.awaiting_approval {
-  background: rgba(255, 165, 0, 0.1);
-  color: var(--mc-warning, #ff9900);
-  border: 1px solid rgba(255, 165, 0, 0.3);
+  background: var(--mc-warning-bg);
+  color: var(--mc-warning);
+  border: 1px solid var(--mc-border-warning);
 }
-.run-overview__status.interrupted {
-  background: rgba(255, 100, 100, 0.1);
-  color: var(--mc-danger, #ff4d4f);
-  border: 1px solid rgba(255, 100, 100, 0.3);
-}
+.run-overview__status.interrupted,
 .run-overview__status.failed {
-  background: rgba(239, 68, 55, 0.1);
-  color: var(--mc-danger, #dc2626);
-  border: 1px solid rgba(239, 68, 55, 0.3);
+  background: var(--mc-danger-bg);
+  color: var(--mc-danger);
+  border: 1px solid var(--mc-danger-border);
 }
 .run-overview__status.completed {
-  background: rgba(82, 196, 26, 0.1);
-  color: var(--mc-success, #52c41a);
-  border: 1px solid rgba(82, 196, 26, 0.3);
+  background: var(--mc-success-bg);
+  color: var(--mc-success);
+  border: 1px solid color-mix(in srgb, var(--mc-success) 24%, transparent);
 }
 .run-overview__live {
   color: var(--mc-primary);
 }
 .run-overview__collapse {
   margin-left: auto;
-  border: none;
+  border: 1px solid transparent;
   background: transparent;
   cursor: pointer;
   color: var(--mc-text-tertiary);
   display: flex;
   align-items: center;
-  padding: 2px;
-  border-radius: 4px;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 7px;
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
 }
 .run-overview__collapse:hover {
   color: var(--mc-text-primary);
-  background: var(--mc-bg-hover, #f0ece8);
+  background: var(--mc-bg-elevated);
+  border-color: var(--mc-border);
+}
+
+.run-overview__summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  margin: 12px 14px 0;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--mc-border-light);
+  border: 1px solid var(--mc-border-light);
+  border-radius: 10px;
+}
+.run-overview__summary.has-progress {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.run-overview__summary-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 10px 4px 9px;
+  background: var(--mc-bg-elevated);
+}
+.run-overview__summary-value {
+  font-size: 16px;
+  line-height: 1.1;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--mc-text-primary);
+}
+.run-overview__summary-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  color: var(--mc-text-tertiary);
+}
+.run-overview__summary-item.is-progress .run-overview__summary-value {
+  color: var(--mc-primary);
 }
 
 .run-overview__body {
   flex: 1;
   overflow-y: auto;
-  padding: 4px 14px 16px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--mc-border-strong) transparent;
+  padding: 12px 14px 20px;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
+}
+.run-overview__body::-webkit-scrollbar {
+  width: 6px;
+}
+.run-overview__body::-webkit-scrollbar-thumb {
+  background: var(--mc-border-strong);
+  border-radius: 999px;
+}
+.run-overview__body::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 /* Card wrapper for each section — white surface on the muted rail */
 .run-overview__card {
-  background: var(--mc-bg-elevated, #ffffff);
+  background: var(--mc-bg-elevated);
   border: 1px solid var(--mc-border-light);
-  border-radius: 12px;
-  padding: 12px 14px;
-  box-shadow: 0 1px 2px rgba(31, 35, 41, 0.04);
-  margin-bottom: 12px;
+  border-radius: 10px;
+  padding: 4px 12px 8px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.run-overview__card:hover {
+  border-color: var(--mc-border);
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--mc-text-primary) 5%, transparent);
+}
+.run-overview__card.is-human.is-active {
+  border-color: color-mix(in srgb, var(--mc-warning) 36%, var(--mc-border));
+  background: color-mix(in srgb, var(--mc-warning-bg) 34%, var(--mc-bg-elevated));
 }
 .run-overview__card-head {
+  width: 100%;
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 10px;
+  min-height: 38px;
+  margin: 0;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.run-overview__card-head:focus-visible,
+.run-overview__tools-more:focus-visible,
+.run-overview__file:focus-visible,
+.run-overview__human-btn:focus-visible {
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 2px;
 }
 .run-overview__card-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 25px;
+  height: 25px;
   flex-shrink: 0;
-  border-radius: 50%;
-  border: 1.5px solid var(--mc-border, #d5d9e0);
+  border-radius: 7px;
+  border: 1px solid transparent;
   color: var(--mc-text-secondary);
+  background: var(--mc-bg-sunken);
+}
+.run-overview__card-icon.is-plan {
+  color: var(--mc-primary);
+  background: var(--mc-primary-soft);
+}
+.run-overview__card-icon.is-sub {
+  color: var(--mc-primary);
+  background: var(--mc-primary-soft);
 }
 .run-overview__card-icon.is-tool {
   color: var(--mc-primary);
-  border-color: rgba(51, 112, 255, 0.4);
+  background: var(--mc-primary-soft);
+}
+.run-overview__card-icon.is-file {
+  color: var(--mc-success);
+  background: var(--mc-success-bg);
 }
 .run-overview__card-icon.is-human {
-  color: var(--mc-danger);
-  border-color: rgba(255, 68, 85, 0.4);
+  color: var(--mc-warning);
+  background: var(--mc-warning-bg);
 }
 .run-overview__card-icon.is-audit {
-  color: var(--mc-primary);
-  border-color: rgba(0, 0, 0, 0.3);
+  color: var(--mc-text-secondary);
+  background: var(--mc-bg-sunken);
 }
 .run-overview__card-title {
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--mc-text-primary);
 }
 .run-overview__card-badge {
-  margin-left: auto;
-  font-size: 11px;
+  margin-left: 0;
+  font-size: 10px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--mc-text-secondary);
+  background: var(--mc-bg-sunken);
+  border-radius: 6px;
+  padding: 2px 6px;
+  white-space: nowrap;
+}
+.run-overview__card-badge.is-live,
+.run-overview__card-badge.is-waiting {
+  color: var(--mc-primary);
+  background: var(--mc-primary-soft);
+}
+.run-overview__section-chevron {
+  margin-left: auto;
+  flex-shrink: 0;
   color: var(--mc-text-tertiary);
-  background: var(--mc-bg-sunken, #f3f4f6);
-  border-radius: 8px;
-  padding: 1px 7px;
+  transform: rotate(0deg);
+  transition: transform 0.18s ease;
+}
+.run-overview__section-chevron.is-open {
+  transform: rotate(90deg);
 }
 .run-overview__timeline {
   list-style: none;
@@ -624,33 +881,78 @@ function formatTime(ts?: number): string {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 0;
+  min-height: 34px;
+  padding: 6px 2px;
   border-bottom: 1px solid var(--mc-border-light);
 }
+.run-overview__timeline-item:last-child {
+  border-bottom: none;
+}
 .run-overview__timeline-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--mc-text-primary);
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
+  border-radius: 50%;
+  color: var(--mc-text-tertiary);
+  background: var(--mc-bg-sunken);
 }
-.run-overview__timeline-dot.completed {
-  background: var(--mc-success, #52c41a);
+.run-overview__timeline-item.completed .run-overview__timeline-dot {
+  color: var(--mc-success);
+  background: var(--mc-success-bg);
 }
-.run-overview__timeline-dot.awaiting_approval {
-  background: var(--mc-warning, #ff9900);
+.run-overview__timeline-item.awaiting_approval .run-overview__timeline-dot {
+  color: var(--mc-warning);
+  background: var(--mc-warning-bg);
 }
-.run-overview__timeline-dot.error {
-  background: var(--mc-danger, #dc2626);
+.run-overview__timeline-item.error .run-overview__timeline-dot {
+  color: var(--mc-danger);
+  background: var(--mc-danger-bg);
 }
 .run-overview__timeline-name {
-  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 500;
   color: var(--mc-text-primary);
 }
 .run-overview__timeline-time {
+  flex-shrink: 0;
   font-size: 10px;
+  font-variant-numeric: tabular-nums;
   color: var(--mc-text-tertiary);
   margin-left: auto;
+}
+.run-overview__tools-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  margin-top: 6px;
+  padding: 7px 8px;
+  border: 1px dashed var(--mc-border);
+  border-radius: 7px;
+  background: var(--mc-bg-sunken);
+  color: var(--mc-text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.run-overview__tools-more:hover {
+  color: var(--mc-primary);
+  border-color: var(--mc-primary);
+  background: var(--mc-primary-soft);
+}
+.run-overview__tools-more .is-flipped {
+  transform: rotate(-90deg);
+}
+.run-overview__plan-body {
+  padding-bottom: 3px;
 }
 .run-overview__human-reason {
   margin: 8px 0;
@@ -682,7 +984,7 @@ function formatTime(ts?: number): string {
   border: none;
 }
 .run-overview__human-btn.is-primary:hover {
-  background: var(--mc-primary, #2b579a);
+  background: var(--mc-primary);
 }
 .run-overview__human-btn:disabled {
   opacity: 0.5;
@@ -712,10 +1014,10 @@ function formatTime(ts?: number): string {
   flex-shrink: 0
 }
 .run-overview__audit-dot.is-ok {
-  background: var(--mc-success, #52c41a);
+  background: var(--mc-success);
 }
 .run-overview__audit-dot.is-awaiting {
-  background: var(--mc-warning, #ff9900);
+  background: var(--mc-warning);
 }
 .run-overview__audit-name {
   color: var(--mc-text-primary);
@@ -725,7 +1027,7 @@ function formatTime(ts?: number): string {
   margin: 0;
   padding: 10px 0;
   font-size: 12px;
-  color: var(--mc-text-quaternary, #c0bfbc);
+  color: var(--mc-text-quaternary);
   text-align: center;
 }
 .run-overview__empty.is-planning {
@@ -754,7 +1056,7 @@ function formatTime(ts?: number): string {
   padding: 5px 8px;
   border-radius: 6px;
   border: 1px solid var(--mc-border-light);
-  background: var(--mc-bg-sunken, #f3f0ed);
+  background: var(--mc-bg-sunken);
   text-decoration: none;
   font-size: 12px;
   color: var(--mc-text-primary);
@@ -762,24 +1064,24 @@ function formatTime(ts?: number): string {
 }
 .run-overview__file:hover {
   border-color: var(--mc-primary);
-  background: var(--mc-bg-hover, #f0ece8);
+  background: var(--mc-bg-hover);
 }
 .run-overview__file-icon {
   flex-shrink: 0;
   width: 16px;
   height: 16px;
   border-radius: 3px;
-  background: var(--mc-text-quaternary, #c0bfbc);
+  background: var(--mc-text-quaternary);
 }
-.run-overview__file-icon.is-docx { background: #2b579a; }
-.run-overview__file-icon.is-xlsx { background: #217346; }
-.run-overview__file-icon.is-pptx { background: #d24726; }
-.run-overview__file-icon.is-pdf { background: #db4437; }
+.run-overview__file-icon.is-docx { background: var(--run-overview-panel-run-overview-file-icon-is-docx-bg); }
+.run-overview__file-icon.is-xlsx { background: var(--run-overview-panel-run-overview-file-icon-is-xlsx-bg); }
+.run-overview__file-icon.is-pptx { background: var(--run-overview-panel-run-overview-file-icon-is-pptx-bg); }
+.run-overview__file-icon.is-pdf { background: var(--run-overview-panel-run-overview-file-icon-is-pdf-bg); }
 .run-overview__file-icon.is-png,
 .run-overview__file-icon.is-jpg,
 .run-overview__file-icon.is-jpeg,
 .run-overview__file-icon.is-gif,
-.run-overview__file-icon.is-svg { background: #e8a33d; }
+.run-overview__file-icon.is-svg { background: var(--run-overview-panel-run-overview-file-icon-is-png-bg); }
 .run-overview__file-name {
   overflow: hidden;
   text-overflow: ellipsis;

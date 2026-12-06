@@ -1,6 +1,6 @@
 package com.aiworker.workspace.conversation;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -13,12 +13,14 @@ import com.aiworker.workspace.conversation.vo.TokenUsageSummaryVO.ModelUsageItem
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.time.format.DateTimeFormatter;
 import java.util.*;
-import java.util.stream.Collectors;
 
 /**
  * Token Usage 统计服务
+ *
+ * <p>聚合在 SQL 层完成（GROUP BY runtime_provider/runtime_model 与 usage_date），
+ * 不再把时间窗内的全部 assistant 消息拉进内存。时间下界由调用方传入，
+ * 缺省最近 30 天。
  *
  * @author aiworker Team
  */
@@ -45,47 +47,58 @@ public class TokenUsageService {
         if (endDate == null) endDate = LocalDate.now();
         if (startDate == null) startDate = endDate.minusDays(30);
 
-        // 查询 assistant 消息，且有 token 数据
         LocalDateTime startTime = startDate.atStartOfDay();
         LocalDateTime endTime = endDate.atTime(LocalTime.MAX);
 
-        LambdaQueryWrapper<MessageEntity> wrapper = new LambdaQueryWrapper<MessageEntity>()
-                .eq(MessageEntity::getRole, "assistant")
-                .ge(MessageEntity::getCreateTime, startTime)
-                .le(MessageEntity::getCreateTime, endTime)
-                .and(w -> w
-                        .isNotNull(MessageEntity::getTokenUsage)
-                        .or()
-                        .gt(MessageEntity::getPromptTokens, 0)
-                        .or()
-                        .gt(MessageEntity::getCompletionTokens, 0))
-                .eq(MessageEntity::getDeleted, 0);
+        List<Map<String, Object>> modelRows = messageMapper.selectMaps(
+                aggregateWrapper(startTime, endTime, modelName, providerId)
+                        .select(
+                                "runtime_provider",
+                                "runtime_model",
+                                "COALESCE(SUM(prompt_tokens),0) AS prompt_sum",
+                                "COALESCE(SUM(completion_tokens),0) AS completion_sum",
+                                "COALESCE(SUM(cache_read_tokens),0) AS cache_read_sum",
+                                "COALESCE(SUM(cache_write_tokens),0) AS cache_write_sum",
+                                "COALESCE(SUM(reasoning_tokens),0) AS reasoning_sum",
+                                "COUNT(*) AS msg_count")
+                        .groupBy("runtime_provider", "runtime_model"));
 
-        if (modelName != null && !modelName.isBlank()) {
-            wrapper.eq(MessageEntity::getRuntimeModel, modelName);
-        }
-        if (providerId != null && !providerId.isBlank()) {
-            wrapper.eq(MessageEntity::getRuntimeProvider, providerId);
-        }
+        List<Map<String, Object>> dateRows = messageMapper.selectMaps(
+                aggregateWrapper(startTime, endTime, modelName, providerId)
+                        .select(
+                                "CAST(create_time AS DATE) AS usage_date",
+                                "COALESCE(SUM(prompt_tokens),0) AS prompt_sum",
+                                "COALESCE(SUM(completion_tokens),0) AS completion_sum",
+                                "COUNT(*) AS msg_count")
+                        .groupBy("CAST(create_time AS DATE)"));
 
-        // 只查需要的列
-        wrapper.select(
-                MessageEntity::getPromptTokens,
-                MessageEntity::getCompletionTokens,
-                MessageEntity::getCacheReadTokens,
-                MessageEntity::getCacheWriteTokens,
-                MessageEntity::getReasoningTokens,
-                MessageEntity::getRuntimeModel,
-                MessageEntity::getRuntimeProvider,
-                MessageEntity::getCreateTime
-        );
-
-        List<MessageEntity> messages = messageMapper.selectList(wrapper);
-
-        return buildSummary(messages);
+        return buildSummary(modelRows, dateRows);
     }
 
-    private TokenUsageSummaryVO buildSummary(List<MessageEntity> messages) {
+    private QueryWrapper<MessageEntity> aggregateWrapper(LocalDateTime startTime, LocalDateTime endTime,
+                                                         String modelName, String providerId) {
+        QueryWrapper<MessageEntity> wrapper = new QueryWrapper<MessageEntity>()
+                .eq("role", "assistant")
+                .ge("create_time", startTime)
+                .le("create_time", endTime)
+                .eq("deleted", 0)
+                .and(w -> w
+                        .isNotNull("token_usage")
+                        .or()
+                        .gt("prompt_tokens", 0)
+                        .or()
+                        .gt("completion_tokens", 0));
+        if (modelName != null && !modelName.isBlank()) {
+            wrapper.eq("runtime_model", modelName);
+        }
+        if (providerId != null && !providerId.isBlank()) {
+            wrapper.eq("runtime_provider", providerId);
+        }
+        return wrapper;
+    }
+
+    private TokenUsageSummaryVO buildSummary(List<Map<String, Object>> modelRows,
+                                             List<Map<String, Object>> dateRows) {
         TokenUsageSummaryVO vo = new TokenUsageSummaryVO();
 
         long totalPrompt = 0;
@@ -93,75 +106,96 @@ public class TokenUsageService {
         long totalCacheRead = 0;
         long totalCacheWrite = 0;
         long totalReasoning = 0;
+        long totalMessages = 0;
 
-        // 按模型聚合
-        Map<String, long[]> modelMap = new LinkedHashMap<>();
-        // 按日期聚合
-        Map<String, long[]> dateMap = new TreeMap<>();
+        List<ModelUsageItem> byModel = new ArrayList<>();
+        for (Map<String, Object> row : modelRows) {
+            String provider = asString(pick(row, "runtime_provider"), "");
+            String model = asString(pick(row, "runtime_model"), "unknown");
+            long prompt = asLong(pick(row, "prompt_sum"));
+            long completion = asLong(pick(row, "completion_sum"));
+            long count = asLong(pick(row, "msg_count"));
 
-        DateTimeFormatter dateFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+            ModelUsageItem item = new ModelUsageItem();
+            item.setRuntimeProvider(provider);
+            item.setRuntimeModel(model);
+            item.setPromptTokens(prompt);
+            item.setCompletionTokens(completion);
+            item.setMessageCount(count);
+            byModel.add(item);
 
-        for (MessageEntity msg : messages) {
-            int prompt = msg.getPromptTokens() != null ? msg.getPromptTokens() : 0;
-            int completion = msg.getCompletionTokens() != null ? msg.getCompletionTokens() : 0;
             totalPrompt += prompt;
             totalCompletion += completion;
-            totalCacheRead += msg.getCacheReadTokens() != null ? msg.getCacheReadTokens() : 0;
-            totalCacheWrite += msg.getCacheWriteTokens() != null ? msg.getCacheWriteTokens() : 0;
-            totalReasoning += msg.getReasoningTokens() != null ? msg.getReasoningTokens() : 0;
-
-            // 模型维度
-            String model = msg.getRuntimeModel() != null ? msg.getRuntimeModel() : "unknown";
-            String provider = msg.getRuntimeProvider() != null ? msg.getRuntimeProvider() : "";
-            String modelKey = provider + "|" + model;
-            modelMap.computeIfAbsent(modelKey, k -> new long[]{0, 0, 0});
-            long[] modelStats = modelMap.get(modelKey);
-            modelStats[0] += prompt;
-            modelStats[1] += completion;
-            modelStats[2]++;
-
-            // 日期维度
-            String dateKey = msg.getCreateTime() != null
-                    ? msg.getCreateTime().format(dateFmt)
-                    : "unknown";
-            dateMap.computeIfAbsent(dateKey, k -> new long[]{0, 0, 0});
-            long[] dateStats = dateMap.get(dateKey);
-            dateStats[0] += prompt;
-            dateStats[1] += completion;
-            dateStats[2]++;
+            totalCacheRead += asLong(pick(row, "cache_read_sum"));
+            totalCacheWrite += asLong(pick(row, "cache_write_sum"));
+            totalReasoning += asLong(pick(row, "reasoning_sum"));
+            totalMessages += count;
         }
+        byModel.sort(Comparator
+                .comparing(ModelUsageItem::getRuntimeProvider)
+                .thenComparing(ModelUsageItem::getRuntimeModel));
+
+        List<DateUsageItem> byDate = new ArrayList<>();
+        for (Map<String, Object> row : dateRows) {
+            DateUsageItem item = new DateUsageItem();
+            item.setDate(asDateString(pick(row, "usage_date")));
+            item.setPromptTokens(asLong(pick(row, "prompt_sum")));
+            item.setCompletionTokens(asLong(pick(row, "completion_sum")));
+            item.setMessageCount(asLong(pick(row, "msg_count")));
+            byDate.add(item);
+        }
+        byDate.sort(Comparator.comparing(DateUsageItem::getDate));
 
         vo.setTotalPromptTokens(totalPrompt);
         vo.setTotalCompletionTokens(totalCompletion);
         vo.setTotalCacheReadTokens(totalCacheRead);
         vo.setTotalCacheWriteTokens(totalCacheWrite);
         vo.setTotalReasoningTokens(totalReasoning);
-        vo.setTotalMessages(messages.size());
-
-        // 转换 byModel
-        vo.setByModel(modelMap.entrySet().stream().map(e -> {
-            String[] parts = e.getKey().split("\\|", 2);
-            long[] stats = e.getValue();
-            ModelUsageItem item = new ModelUsageItem();
-            item.setRuntimeProvider(parts[0]);
-            item.setRuntimeModel(parts.length > 1 ? parts[1] : "");
-            item.setPromptTokens(stats[0]);
-            item.setCompletionTokens(stats[1]);
-            item.setMessageCount(stats[2]);
-            return item;
-        }).collect(Collectors.toList()));
-
-        // 转换 byDate
-        vo.setByDate(dateMap.entrySet().stream().map(e -> {
-            long[] stats = e.getValue();
-            DateUsageItem item = new DateUsageItem();
-            item.setDate(e.getKey());
-            item.setPromptTokens(stats[0]);
-            item.setCompletionTokens(stats[1]);
-            item.setMessageCount(stats[2]);
-            return item;
-        }).collect(Collectors.toList()));
-
+        vo.setTotalMessages(totalMessages);
+        vo.setByModel(byModel);
+        vo.setByDate(byDate);
         return vo;
+    }
+
+    /** 不同数据库返回的列标签大小写不一致（H2 常见全大写），按名不区分大小写取值。 */
+    private static Object pick(Map<String, Object> row, String key) {
+        if (row == null) return null;
+        Object direct = row.get(key);
+        if (direct != null) return direct;
+        for (Map.Entry<String, Object> e : row.entrySet()) {
+            if (e.getKey().equalsIgnoreCase(key)) return e.getValue();
+        }
+        return null;
+    }
+
+    private static long asLong(Object value) {
+        if (value instanceof Number n) return n.longValue();
+        if (value instanceof byte[] bytes) {
+            try {
+                return Long.parseLong(new String(bytes).trim());
+            } catch (NumberFormatException ignored) {
+                return 0L;
+            }
+        }
+        if (value == null) return 0L;
+        try {
+            return Long.parseLong(String.valueOf(value).trim());
+        } catch (NumberFormatException ignored) {
+            return 0L;
+        }
+    }
+
+    private static String asString(Object value, String fallback) {
+        return value == null ? fallback : String.valueOf(value);
+    }
+
+    private static String asDateString(Object value) {
+        if (value == null) return "unknown";
+        if (value instanceof java.time.LocalDate d) return d.toString();
+        if (value instanceof java.time.LocalDateTime dt) return dt.toLocalDate().toString();
+        if (value instanceof java.sql.Date d) return d.toLocalDate().toString();
+        if (value instanceof java.sql.Timestamp ts) return ts.toLocalDateTime().toLocalDate().toString();
+        String s = String.valueOf(value);
+        return s.length() >= 10 ? s.substring(0, 10) : s;
     }
 }

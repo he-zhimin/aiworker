@@ -471,7 +471,7 @@ onMounted(reload)
   padding: 0 5px;
   border-radius: var(--mc-radius-full);
   background: var(--mc-primary);
-  color: #fff;
+  color: var(--plan-board-pb-btn-badge-text);
   font-size: 11px;
   line-height: 18px;
   text-align: center;

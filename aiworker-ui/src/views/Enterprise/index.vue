@@ -1,9 +1,11 @@
 <template>
   <div class="enterprise-shell">
-    <header class="enterprise-head">
-      <div class="enterprise-eyebrow">{{ t('enterprise.eyebrow') }}</div>
-      <h1 class="enterprise-title">{{ t('enterprise.title') }}</h1>
-      <p class="enterprise-subtitle">{{ t('enterprise.subtitle') }}</p>
+    <header class="mc-page-header enterprise-head">
+      <div class="mc-page-header__main enterprise-head__main">
+        <div class="mc-page-kicker">{{ t('enterprise.eyebrow') }}</div>
+        <h1 class="mc-page-title">{{ t('enterprise.title') }}</h1>
+        <p class="mc-page-desc">{{ t('enterprise.subtitle') }}</p>
+      </div>
     </header>
 
     <nav class="enterprise-tabs">
@@ -72,26 +74,10 @@ function onOpenCase(id: string) {
 }
 
 .enterprise-head { display: flex; flex-direction: column; gap: 4px; }
-.enterprise-eyebrow {
-  font-size: var(--mc-text-xs);
-  color: var(--mc-primary);
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  font-weight: 600;
-}
-.enterprise-title {
-  margin: 0;
-  font-size: 26px;
-  line-height: 1.2;
-  font-weight: 700;
-  color: var(--mc-text-primary);
-}
-.enterprise-subtitle {
-  margin: 0;
-  font-size: 14px;
-  color: var(--mc-text-secondary);
-  max-width: 720px;
-  line-height: 1.55;
+.enterprise-head__main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .enterprise-tabs {
@@ -118,11 +104,12 @@ function onOpenCase(id: string) {
   transition: all 0.15s;
 }
 .enterprise-tab:hover { color: var(--mc-text-primary); }
+.enterprise-tab:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: -2px; }
 .enterprise-tab.active {
   background: var(--mc-bg-elevated);
   color: var(--mc-primary);
   font-weight: 600;
-  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+  box-shadow: 0 1px 4px var(--enterprise-enterprise-tab-active-shadow);
 }
 .tab-count {
   font-size: 11px;
@@ -132,7 +119,7 @@ function onOpenCase(id: string) {
   background: var(--mc-primary-bg);
   color: var(--mc-primary-hover);
 }
-.enterprise-tab.active .tab-count { background: var(--mc-primary); color: white; }
+.enterprise-tab.active .tab-count { background: var(--mc-primary); color: var(--mc-text-inverse); }
 
 /* The body fills the remaining height and gives its single child a strict
    height contract via flex. Page roots must declare `flex: 1; min-height: 0;`

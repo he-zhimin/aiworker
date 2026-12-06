@@ -127,22 +127,22 @@ function onAction() {
   border: 1px solid transparent;
 }
 .routing-hint--info {
-  background: var(--mc-primary-bg, rgba(51, 112, 255, 0.06));
+  background: var(--mc-primary-bg);
   color: var(--mc-text-primary);
-  border-color: color-mix(in srgb, var(--mc-primary, #3370ff) 25%, transparent);
+  border-color: color-mix(in srgb, var(--mc-primary) 25%, transparent);
 }
 .routing-hint--warn {
-  background: var(--mc-warning-bg, rgba(245, 158, 11, 0.10));
+  background: var(--mc-warning-bg);
   color: var(--mc-text-primary);
-  border-color: color-mix(in srgb, #f59e0b 30%, transparent);
+  border-color: color-mix(in srgb, var(--multimodal-routing-hint-routing-hint-warn-border) 30%, transparent);
 }
 .routing-hint__icon {
   flex-shrink: 0;
   margin-top: 2px;
-  color: var(--mc-primary, #3370ff);
+  color: var(--mc-primary);
 }
 .routing-hint--warn .routing-hint__icon {
-  color: #f59e0b;
+  color: var(--multimodal-routing-hint-routing-hint-warn-routing-hint-icon-text);
 }
 .routing-hint__text {
   flex: 1;
@@ -154,21 +154,21 @@ function onAction() {
   border-radius: 4px;
   border: 1px solid currentColor;
   background: transparent;
-  color: var(--mc-primary, #3370ff);
+  color: var(--mc-primary);
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
   transition: background 120ms ease, color 120ms ease;
 }
 .routing-hint--warn .routing-hint__action {
-  color: #b45309;
+  color: var(--multimodal-routing-hint-routing-hint-warn-routing-hint-action-text);
 }
 .routing-hint__action:hover {
-  background: var(--mc-primary, #3370ff);
-  color: #fff;
+  background: var(--mc-primary);
+  color: var(--multimodal-routing-hint-routing-hint-action-hover-text);
 }
 .routing-hint--warn .routing-hint__action:hover {
-  background: #f59e0b;
-  color: #fff;
+  background: var(--multimodal-routing-hint-routing-hint-warn-routing-hint-action-hover-bg);
+  color: var(--multimodal-routing-hint-routing-hint-warn-routing-hint-action-hover-text);
 }
 </style>

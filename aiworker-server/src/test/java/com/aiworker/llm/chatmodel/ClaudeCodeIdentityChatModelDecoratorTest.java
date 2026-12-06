@@ -93,7 +93,7 @@ class ClaudeCodeIdentityChatModelDecoratorTest {
         // a "You are Claude Code" prefix followed by a body that says "You are
         // aiworker" trips the filter. Strip the conflicting brand.
         String sanitized = ClaudeCodeIdentityChatModelDecorator.sanitizeBranding(
-                "You are aiworker, built on aiworker");
+                "You are AIWorker, built on aiworker");
         assertEquals("You are Claude Code, built on claude-code", sanitized);
     }
 

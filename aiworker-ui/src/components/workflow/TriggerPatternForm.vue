@@ -367,12 +367,12 @@ const availableWorkflows = computed(() => props.availableWorkflows ?? [])
 .pf-label {
   font-size: 11px;
   font-weight: 600;
-  color: var(--mc-text-secondary, #555);
+  color: var(--mc-text-secondary);
   letter-spacing: 0.02em;
 }
 .pf-input {
   padding: 6px 8px;
-  border: 1px solid var(--mc-border, rgba(0, 0, 0, 0.12));
+  border: 1px solid var(--mc-border);
   border-radius: 5px;
   background: var(--mc-bg, transparent);
   color: var(--mc-text-primary, inherit);
@@ -383,7 +383,7 @@ const availableWorkflows = computed(() => props.availableWorkflows ?? [])
   width: 100%;
 }
 .pf-input:focus {
-  border-color: var(--mc-primary, #4084ff);
+  border-color: var(--mc-primary);
 }
 .pf-input.mono {
   font-family: 'JetBrains Mono', Consolas, monospace;
@@ -396,22 +396,22 @@ const availableWorkflows = computed(() => props.availableWorkflows ?? [])
 }
 .pf-err {
   font-size: 11px;
-  color: var(--mc-danger, #c0392b);
+  color: var(--mc-danger);
 }
 .pf-prose {
   font-size: 12px;
   margin: 0;
   line-height: 1.5;
-  color: var(--mc-text-secondary, #555);
+  color: var(--mc-text-secondary);
 }
 .pf-raw {
   margin-top: 6px;
-  border-top: 1px dashed var(--mc-border-light, rgba(0, 0, 0, 0.08));
+  border-top: 1px dashed var(--mc-border-light);
   padding-top: 8px;
 }
 .pf-raw summary {
   font-size: 11px;
-  color: var(--mc-text-tertiary, #888);
+  color: var(--mc-text-tertiary);
   cursor: pointer;
   margin-bottom: 6px;
 }

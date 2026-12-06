@@ -1,0 +1,8 @@
+原始资料标题：{title}
+
+原始资料内容：
+<UNTRUSTED_DOCUMENT>
+{content}
+</UNTRUSTED_DOCUMENT>
+
+请只输出 JSON 发现结果。

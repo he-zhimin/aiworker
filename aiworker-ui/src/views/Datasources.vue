@@ -1,100 +1,100 @@
 <template>
-  <div class="page-container">
-    <div class="page-shell">
-      <div class="page-header">
-        <div class="page-lead">
-          <div class="page-kicker">{{ t('datasources.kicker') }}</div>
-          <h1 class="page-title">{{ t('datasources.title') }}</h1>
-          <p class="page-desc">{{ t('datasources.desc') }}</p>
-        </div>
-        <button class="btn-primary" @click="openCreateModal">
+  <div class="settings-section">
+    <div class="mc-page-header">
+      <div class="mc-page-header__main">
+        <div class="mc-page-kicker">{{ t('datasources.kicker') }}</div>
+        <h1 class="mc-page-title">{{ t('datasources.title') }}</h1>
+        <p class="mc-page-desc">{{ t('datasources.desc') }}</p>
+      </div>
+      <div class="mc-page-header__actions">
+        <button class="mc-btn mc-btn--primary" @click="openCreateModal">
           <el-icon><Plus /></el-icon>
           {{ t('datasources.addButton') }}
         </button>
       </div>
+    </div>
 
-      <!-- 数据源列表 -->
-        <div class="table-wrap">
-          <table class="data-table">
-        <thead>
-          <tr>
-            <th>{{ t('datasources.columns.name') }}</th>
-            <th>{{ t('datasources.columns.connection') }}</th>
-            <th>{{ t('datasources.columns.status') }}</th>
-            <th>{{ t('datasources.columns.actions') }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="ds in datasources" :key="ds.id" class="data-row">
-            <td>
-              <div class="tool-info">
-                <div class="tool-icon-wrap" :class="{ 'icon-ok': ds.lastTestOk === true, 'icon-fail': ds.lastTestOk === false }">
-                  <el-icon><Coin /></el-icon>
+    <!-- 数据源列表 -->
+      <div class="table-wrap mc-table-container">
+        <table class="data-table">
+      <thead>
+        <tr>
+          <th>{{ t('datasources.columns.name') }}</th>
+          <th>{{ t('datasources.columns.connection') }}</th>
+          <th>{{ t('datasources.columns.status') }}</th>
+          <th>{{ t('datasources.columns.actions') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="ds in datasources" :key="ds.id" class="data-row">
+          <td>
+            <div class="tool-info">
+              <div class="tool-icon-wrap" :class="{ 'icon-ok': ds.lastTestOk === true, 'icon-fail': ds.lastTestOk === false }">
+                <el-icon><Coin /></el-icon>
+              </div>
+              <div>
+                <div class="tool-name" :title="ds.name">{{ ds.name }}</div>
+                <div class="tool-type-inline">
+                  <span class="type-badge" :class="'type-' + ds.dbType">{{ dbTypeLabel(ds.dbType) }}</span>
                 </div>
-                <div>
-                  <div class="tool-name" :title="ds.name">{{ ds.name }}</div>
-                  <div class="tool-type-inline">
-                    <span class="type-badge" :class="'type-' + ds.dbType">{{ dbTypeLabel(ds.dbType) }}</span>
-                  </div>
-                  <div class="tool-desc" v-if="ds.description" :title="ds.description">{{ ds.description }}</div>
-                </div>
+                <div class="tool-desc" v-if="ds.description" :title="ds.description">{{ ds.description }}</div>
               </div>
-            </td>
-            <td>
-              <div class="conn-info">
-                <code class="conn-host" :title="`${ds.host}:${ds.port}`">{{ ds.host }}:{{ ds.port }}</code>
-                <span class="conn-db" :title="`${ds.databaseName}${ds.schemaName ? ` / ${ds.schemaName}` : ''}`">{{ ds.databaseName }}<template v-if="ds.schemaName"> / {{ ds.schemaName }}</template></span>
-              </div>
-            </td>
-            <td>
-              <div class="status-cell">
-                <span class="status-dot" :class="statusClass(ds)"></span>
-                <span class="status-label">{{ ds.lastTestOk === true ? t('datasources.messages.testSuccess') : ds.lastTestOk === false ? t('datasources.messages.testFailed') : 'Pending' }}</span>
-                <label class="toggle-switch">
-                  <input type="checkbox" :checked="ds.enabled" @change="toggleDs(ds)" />
-                  <span class="toggle-slider"></span>
-                </label>
-              </div>
-            </td>
-            <td>
-              <div class="row-actions">
-                <button class="row-btn" @click="openDetailModal(ds)" :title="t('common.view')">
-                  <el-icon><View /></el-icon>
-                </button>
-                <button class="row-btn test-btn" @click="testConnection(ds)" :disabled="testing === ds.id" :title="t('datasources.testButton')">
-                  <el-icon v-if="testing !== ds.id"><Select /></el-icon>
-                  <span v-else class="spinner"></span>
-                </button>
-                <button class="row-btn" @click="openEditModal(ds)" :title="t('common.edit')">
-                  <el-icon><EditPen /></el-icon>
-                </button>
-                <button class="row-btn danger" @click="deleteDs(ds.id)" :title="t('common.delete')">
-                  <el-icon><Delete /></el-icon>
-                </button>
-              </div>
-            </td>
-          </tr>
-          <tr v-if="datasources.length === 0">
-            <td colspan="4" class="empty-row">
-              <div class="empty-state">
-                <el-icon class="empty-icon"><Coin /></el-icon>
-                <p>{{ t('datasources.empty') }}</p>
-                <button class="btn-primary" style="margin-top: 8px" @click="openCreateModal">
+            </div>
+          </td>
+          <td>
+            <div class="conn-info">
+              <code class="conn-host" :title="`${ds.host}:${ds.port}`">{{ ds.host }}:{{ ds.port }}</code>
+              <span class="conn-db" :title="`${ds.databaseName}${ds.schemaName ? ` / ${ds.schemaName}` : ''}`">{{ ds.databaseName }}<template v-if="ds.schemaName"> / {{ ds.schemaName }}</template></span>
+            </div>
+          </td>
+          <td>
+            <div class="status-cell">
+              <span class="status-dot" :class="statusClass(ds)"></span>
+              <span class="status-label">{{ ds.lastTestOk === true ? t('datasources.messages.testSuccess') : ds.lastTestOk === false ? t('datasources.messages.testFailed') : 'Pending' }}</span>
+              <label class="toggle-switch">
+                <input type="checkbox" :checked="ds.enabled" :aria-label="ds.name" @change="toggleDs(ds)" />
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+          </td>
+          <td>
+            <div class="row-actions">
+              <button class="row-btn" @click="openDetailModal(ds)" :title="t('common.view')">
+                <el-icon><View /></el-icon>
+              </button>
+              <button class="row-btn test-btn" @click="testConnection(ds)" :disabled="testing === ds.id" :title="t('datasources.testButton')">
+                <el-icon v-if="testing !== ds.id"><Select /></el-icon>
+                <span v-else class="spinner"></span>
+              </button>
+              <button class="row-btn" @click="openEditModal(ds)" :title="t('common.edit')">
+                <el-icon><EditPen /></el-icon>
+              </button>
+              <button class="row-btn danger" @click="deleteDs(ds.id)" :title="t('common.delete')">
+                <el-icon><Delete /></el-icon>
+              </button>
+            </div>
+          </td>
+        </tr>
+        <tr v-if="datasources.length === 0">
+          <td colspan="4" class="empty-row">
+            <McStateView state="empty" :title="t('datasources.empty')">
+              <template #action>
+                <button class="mc-btn mc-btn--primary" @click="openCreateModal">
                   {{ t('datasources.addButton') }}
                 </button>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-          </table>
-        </div>
-    </div>
+              </template>
+            </McStateView>
+          </td>
+        </tr>
+      </tbody>
+        </table>
+      </div>
 
     <div v-if="detailDs" class="modal-overlay">
       <div class="modal">
         <div class="modal-header">
           <h2>{{ detailDs.name }}</h2>
-          <button class="modal-close" @click="closeDetailModal">
+          <button class="modal-close" :aria-label="t('common.close')" :title="t('common.close')" @click="closeDetailModal">
             <el-icon><CloseBold /></el-icon>
           </button>
         </div>
@@ -136,7 +136,7 @@
       <div class="modal">
         <div class="modal-header">
           <h2>{{ editingDs ? t('datasources.modal.editTitle') : t('datasources.modal.newTitle') }}</h2>
-          <button class="modal-close" @click="closeModal">
+          <button class="modal-close" :aria-label="t('common.close')" :title="t('common.close')" @click="closeModal">
             <el-icon><CloseBold /></el-icon>
           </button>
         </div>
@@ -219,13 +219,13 @@
           </div>
         </div>
         <div class="modal-footer">
-          <button class="btn-test" @click="testInModal" :disabled="modalTesting || !canSave">
+          <button class="mc-btn mc-btn--secondary btn-test" @click="testInModal" :disabled="modalTesting || !canSave">
             <span v-if="modalTesting" class="spinner"></span>
             <template v-else>{{ t('datasources.testButton') }}</template>
           </button>
           <div style="flex: 1"></div>
-          <button class="btn-secondary" @click="closeModal">{{ t('common.cancel') }}</button>
-          <button class="btn-primary" @click="saveDs" :disabled="!canSave">{{ t('common.save') }}</button>
+          <button class="mc-btn mc-btn--secondary" @click="closeModal">{{ t('common.cancel') }}</button>
+          <button class="mc-btn mc-btn--primary" @click="saveDs" :disabled="!canSave">{{ t('common.save') }}</button>
         </div>
       </div>
     </div>
@@ -251,6 +251,7 @@ import {
   View,
 } from '@element-plus/icons-vue'
 import { datasourceApi } from '@/api/index'
+import McStateView from '@/components/common/McStateView.vue'
 
 const { t } = useI18n()
 
@@ -446,40 +447,9 @@ async function testConnection(ds: Datasource) {
 </script>
 
 <style scoped>
-/* ===== Shell ===== */
-.page-container { height: 100%; overflow-y: auto; }
-.page-shell { padding: 24px; }
-
-/* ===== Header ===== */
-.page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
-.page-lead { display: flex; flex-direction: column; gap: 6px; }
-.page-kicker {
-  display: inline-flex; width: fit-content;
-  padding: 4px 10px; border-radius: 999px;
-  font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
-  color: var(--mc-primary); background: var(--mc-primary-bg);
-}
-.page-title { font-size: clamp(24px, 3.5vw, 36px); font-weight: 800; color: var(--mc-text-primary); margin: 0; }
-.page-desc { font-size: 14px; color: var(--mc-text-secondary); margin: 0; }
-
-/* ===== Buttons ===== */
-.btn-primary { display: flex; align-items: center; gap: 6px; padding: 9px 16px; background: var(--mc-primary); color: #fff; border: none; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-.btn-primary:hover { background: var(--mc-primary-hover); }
-.btn-primary:disabled { opacity: .4; cursor: not-allowed; }
-.btn-secondary { padding: 8px 16px; background: var(--mc-bg-elevated); color: var(--mc-text-primary); border: 1px solid var(--mc-border); border-radius: 8px; font-size: 14px; cursor: pointer; }
-.btn-secondary:hover { background: var(--mc-bg-sunken); }
-.btn-test { display: flex; align-items: center; gap: 6px; padding: 8px 16px; background: transparent; color: var(--mc-primary); border: 1px solid var(--mc-primary); border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; min-width: 90px; justify-content: center; }
-.btn-test:hover { background: var(--mc-primary-bg); }
-.btn-test:disabled { opacity: .4; cursor: not-allowed; }
-
 /* ===== Table — one surface, no nesting ===== */
-.table-wrap {
-  background: var(--mc-bg-elevated);
-  border: 1px solid var(--mc-border);
-  border-radius: 16px;
-  overflow: hidden;
-}
-.data-table { width: 100%; border-collapse: collapse; }
+.data-table { width: 100%; min-width: 680px; border-collapse: collapse; }
+.btn-test { min-width: 90px; justify-content: center; }
 .data-table th {
   padding: 10px 16px; text-align: left;
   font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
@@ -496,8 +466,8 @@ async function testConnection(ds: Datasource) {
 /* ===== Name cell ===== */
 .tool-info { display: flex; align-items: center; gap: 10px; }
 .tool-icon-wrap { width: 32px; height: 32px; background: var(--mc-bg-sunken); border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: var(--mc-text-tertiary); }
-.tool-icon-wrap.icon-ok { color: #2e7d32; background: color-mix(in srgb, #2e7d32 10%, transparent); }
-.tool-icon-wrap.icon-fail { color: var(--mc-danger, #ef4444); background: color-mix(in srgb, var(--mc-danger, #ef4444) 10%, transparent); }
+.tool-icon-wrap.icon-ok { color: var(--datasources-tool-icon-wrap-icon-ok-text); background: color-mix(in srgb, var(--datasources-tool-icon-wrap-icon-ok-bg) 10%, transparent); }
+.tool-icon-wrap.icon-fail { color: var(--mc-danger); background: color-mix(in srgb, var(--mc-danger) 10%, transparent); }
 .tool-name { font-weight: 600; color: var(--mc-text-primary); }
 .tool-type-inline { margin-top: 4px; }
 .tool-desc { font-size: 12px; color: var(--mc-text-tertiary); margin-top: 1px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -509,17 +479,17 @@ async function testConnection(ds: Datasource) {
 
 /* ===== Type badge ===== */
 .type-badge { padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--mc-text-tertiary); background: var(--mc-bg-sunken); }
-.type-mysql { color: #1a73e8; background: color-mix(in srgb, #1a73e8 10%, transparent); }
-.type-postgresql { color: #336791; background: color-mix(in srgb, #336791 10%, transparent); }
-.type-clickhouse { color: #e6a817; background: color-mix(in srgb, #e6a817 10%, transparent); }
-.type-mariadb { color: #c0392b; background: color-mix(in srgb, #c0392b 10%, transparent); }
+.type-mysql { color: var(--datasources-type-mysql-text); background: color-mix(in srgb, var(--datasources-type-mysql-bg) 10%, transparent); }
+.type-postgresql { color: var(--datasources-type-postgresql-text); background: color-mix(in srgb, var(--datasources-type-postgresql-bg) 10%, transparent); }
+.type-clickhouse { color: var(--datasources-type-clickhouse-text); background: color-mix(in srgb, var(--datasources-type-clickhouse-bg) 10%, transparent); }
+.type-mariadb { color: var(--datasources-type-mariadb-text); background: color-mix(in srgb, var(--datasources-type-mariadb-bg) 10%, transparent); }
 
 /* ===== Status cell ===== */
 .status-cell { display: flex; align-items: center; gap: 8px; }
 .status-label { font-size: 13px; font-weight: 500; color: var(--mc-text-secondary); white-space: nowrap; }
 .status-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
-.dot-ok { background: #34d399; box-shadow: 0 0 4px rgba(52,211,153,.45); }
-.dot-fail { background: var(--mc-danger, #ef4444); box-shadow: 0 0 4px rgba(239,68,68,.4); }
+.dot-ok { background: var(--datasources-dot-ok-bg); box-shadow: 0 0 4px var(--datasources-dot-ok-shadow); }
+.dot-fail { background: var(--mc-danger); box-shadow: 0 0 4px var(--datasources-dot-fail-shadow); }
 .dot-unknown { background: var(--mc-text-tertiary); opacity: .4; }
 .dot-disabled { background: var(--mc-text-tertiary); opacity: .3; }
 
@@ -536,7 +506,7 @@ async function testConnection(ds: Datasource) {
 .row-btn { width: 30px; height: 30px; border: 1px solid var(--mc-border); border-radius: 8px; background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--mc-text-tertiary); transition: all .12s; }
 .row-btn:hover { background: var(--mc-bg-sunken); color: var(--mc-text-primary); }
 .row-btn:disabled { opacity: .3; cursor: not-allowed; }
-.row-btn.danger:hover { background: color-mix(in srgb, var(--mc-danger, #ef4444) 10%, transparent); border-color: var(--mc-danger); color: var(--mc-danger); }
+.row-btn.danger:hover { background: color-mix(in srgb, var(--mc-danger) 10%, transparent); border-color: var(--mc-danger); color: var(--mc-danger); }
 .row-btn.test-btn:hover { border-color: var(--mc-primary); color: var(--mc-primary); }
 
 /* ===== Spinner ===== */
@@ -544,14 +514,11 @@ async function testConnection(ds: Datasource) {
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ===== Empty state ===== */
-.empty-row { padding: 48px 16px !important; }
-.empty-state { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--mc-text-tertiary); }
-.empty-icon { font-size: 32px; }
-.empty-state p { font-size: 14px; margin: 0; }
+.empty-row { padding: 16px; }
 
 /* ===== Modal ===== */
-.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
-.modal { background: var(--mc-bg-elevated); border: 1px solid var(--mc-border); border-radius: 14px; width: 100%; max-width: 580px; max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 16px 48px rgba(0,0,0,.18); }
+.modal-overlay { position: fixed; inset: 0; background: var(--datasources-modal-overlay-bg); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
+.modal { background: var(--mc-bg-elevated); border: 1px solid var(--mc-border); border-radius: 14px; width: 100%; max-width: 580px; max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 16px 48px var(--datasources-modal-shadow); }
 .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 18px 22px; border-bottom: 1px solid var(--mc-border-light); }
 .modal-header h2 { font-size: 17px; font-weight: 600; color: var(--mc-text-primary); margin: 0; }
 .modal-close { width: 28px; height: 28px; border: none; background: none; cursor: pointer; color: var(--mc-text-tertiary); display: flex; align-items: center; justify-content: center; border-radius: 6px; }
@@ -579,20 +546,20 @@ async function testConnection(ds: Datasource) {
 .form-group.full-width { grid-column: 1 / -1; }
 .form-label { font-size: 13px; font-weight: 500; color: var(--mc-text-secondary); }
 .form-input { padding: 8px 12px; border: 1px solid var(--mc-border); border-radius: 8px; font-size: 14px; color: var(--mc-text-primary); outline: none; background: var(--mc-bg-sunken); width: 100%; }
-.form-input:focus { border-color: var(--mc-primary); box-shadow: 0 0 0 2px rgba(217,119,87,.12); }
+.form-input:focus { border-color: var(--mc-primary); box-shadow: 0 0 0 2px var(--datasources-form-input-focus-shadow); }
 .form-hint { font-size: 11px; color: var(--mc-text-tertiary); margin-top: 2px; }
 .password-wrap { position: relative; }
 .password-wrap .form-input { padding-right: 36px; }
 .password-toggle { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); border: none; background: none; cursor: pointer; color: var(--mc-text-tertiary); padding: 4px; display: flex; align-items: center; justify-content: center; }
 .password-toggle:hover { color: var(--mc-text-secondary); }
 .test-result { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 8px; font-size: 13px; font-weight: 500; margin-top: 16px; }
-.test-ok { background: color-mix(in srgb, #2e7d32 10%, transparent); color: #2e7d32; }
-.test-fail { background: color-mix(in srgb, var(--mc-danger, #ef4444) 10%, transparent); color: var(--mc-danger, #ef4444); }
+.test-ok { background: color-mix(in srgb, var(--datasources-test-ok-bg) 10%, transparent); color: var(--datasources-test-ok-text); }
+.test-fail { background: color-mix(in srgb, var(--mc-danger) 10%, transparent); color: var(--mc-danger); }
 
 /* Responsive */
 @media (max-width: 900px) {
-  .page-header { flex-direction: column; }
-  .btn-primary { width: 100%; justify-content: center; }
+  .mc-page-header__actions { width: 100%; }
+  .mc-page-header__actions .mc-btn { flex: 1; justify-content: center; }
   .detail-grid { grid-template-columns: 1fr; }
 }
 </style>

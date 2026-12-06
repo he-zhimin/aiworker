@@ -1,6 +1,11 @@
 package com.aiworker.wiki.tool;
 
+import com.aiworker.agent.context.ChatOrigin;
+import com.aiworker.agent.context.ChatOriginHolder;
+import com.aiworker.approval.ApprovalWorkflowService;
+import com.aiworker.tool.builtin.ToolExecutionContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import com.aiworker.wiki.model.WikiAgentPageTypePermissionEntity;
 import com.aiworker.wiki.model.WikiKnowledgeBaseEntity;
@@ -18,7 +23,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -83,6 +91,43 @@ class WikiToolPermissionTest {
         p.setPageType(type);
         p.setLastUpdatedBy("ai");
         return p;
+    }
+
+    @AfterEach
+    void clearExecutionContext() {
+        ChatOriginHolder.clear();
+        ToolExecutionContext.clear();
+    }
+
+    @Test
+    void approvalRequiredWriteCarriesExecutionProvenance() throws Exception {
+        WikiPageService pageService = mock(WikiPageService.class);
+        WikiKnowledgeBaseService kbService = mock(WikiKnowledgeBaseService.class);
+        WikiKnowledgeBaseEntity kb = new WikiKnowledgeBaseEntity();
+        kb.setId(KB);
+        when(kbService.findVisibleById(AGENT, KB)).thenReturn(kb);
+        when(kbService.getById(KB)).thenReturn(kb);
+        when(pageService.getBySlug(KB, "p")).thenReturn(page("p", "concept"));
+        WikiAgentPageTypePermissionMapper permMapper = mock(WikiAgentPageTypePermissionMapper.class);
+        when(permMapper.selectList(any())).thenReturn(List.of(row("concept", 1, 0, 0, 1, "approval_required")));
+        WikiTool tool = new WikiTool(pageService, kbService, mock(WikiRawMaterialService.class),
+                mock(HybridRetriever.class), new ObjectMapper(),
+                new WikiPageTypePermissionService(permMapper, kbService, new ObjectMapper()));
+        ApprovalWorkflowService workflow = mock(ApprovalWorkflowService.class);
+        var field = WikiTool.class.getDeclaredField("approvalWorkflowService");
+        field.setAccessible(true);
+        field.set(tool, workflow);
+        ChatOrigin origin = ChatOrigin.web("conv-wiki", "user-wiki", 1L, null)
+                .withUserMessageId(123456789012345678L).withRunId("run-wiki");
+        ChatOriginHolder.set(origin);
+        ToolExecutionContext.set("conv-wiki", "user-wiki");
+        ToolExecutionContext.setProvenance("trace-wiki", "call-wiki");
+
+        tool.wiki_delete_page(AGENT, "p", null, KB);
+
+        verify(workflow).createPending(eq("conv-wiki"), eq("user-wiki"), eq("wiki_delete_page"),
+                anyString(), anyString(), isNull(), isNull(), eq(String.valueOf(AGENT)), isNull(),
+                same(origin), eq("trace-wiki"), eq("call-wiki"));
     }
 
     @Test

@@ -87,6 +87,26 @@ class ProviderHealthTrackerTest {
     }
 
     @Test
+    @DisplayName("Threshold cooldown adds bounded positive jitter")
+    void thresholdCooldownJitter() {
+        props.setCooldownJitterRatio(1.0);
+        for (int i = 0; i < 3; i++) tracker.recordFailure("openai");
+        long remaining = tracker.snapshot().get("openai").cooldownRemainingMs();
+        assertTrue(remaining >= 60_000, "jitter must never shorten the base cooldown, got " + remaining);
+        assertTrue(remaining <= 120_000, "jitter must stay within the configured ratio, got " + remaining);
+    }
+
+    @Test
+    @DisplayName("Jitter does not lengthen a provider-stated retry window")
+    void overrideIgnoresJitter() {
+        props.setCooldownJitterRatio(1.0);
+        tracker.recordFailure("openai", 60_000);
+        long remaining = tracker.snapshot().get("openai").cooldownRemainingMs();
+        assertTrue(remaining <= 60_000,
+                "a stated Retry-After must be honoured as-is, got " + remaining);
+    }
+
+    @Test
     @DisplayName("Null providerId is a safe no-op")
     void nullProviderIdSafe() {
         tracker.recordFailure(null);

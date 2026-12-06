@@ -18,6 +18,7 @@ export default defineConfig({
   test: {
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
     environment: 'happy-dom',
+    setupFiles: ['./test/vitest.setup.ts'],
   },
   resolve: {
     alias: {

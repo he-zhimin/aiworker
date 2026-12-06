@@ -90,7 +90,7 @@ function onCancel() {
 .mc-confirm-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.32);
+  background: var(--mc-confirm-host-mc-confirm-overlay-bg);
   backdrop-filter: blur(8px) saturate(140%);
   -webkit-backdrop-filter: blur(8px) saturate(140%);
   z-index: 2000;
@@ -100,7 +100,7 @@ function onCancel() {
   padding: 20px;
 }
 :global(html.dark .mc-confirm-overlay) {
-  background: rgba(0, 0, 0, 0.55);
+  background: var(--mc-confirm-host-mc-confirm-overlay-bg);
 }
 
 .mc-confirm-panel {
@@ -194,8 +194,8 @@ function onCancel() {
 
 .mc-confirm-btn--primary {
   background: var(--mc-primary);
-  color: #fff;
-  box-shadow: 0 1px 3px rgba(51, 112, 255, 0.25);
+  color: var(--mc-confirm-host-mc-confirm-btn-primary-text);
+  box-shadow: 0 1px 3px var(--mc-confirm-host-mc-confirm-btn-primary-shadow);
 }
 .mc-confirm-btn--primary:hover {
   background: var(--mc-primary-hover);
@@ -209,7 +209,7 @@ function onCancel() {
 }
 .mc-confirm-btn:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px rgba(51, 112, 255, 0.3);
+  box-shadow: 0 0 0 3px var(--mc-confirm-host-mc-confirm-btn-focus-visible-shadow);
 }
 .mc-confirm-btn--danger:focus-visible {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--mc-danger) 30%, transparent);

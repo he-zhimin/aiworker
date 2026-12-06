@@ -71,7 +71,7 @@
               @keydown.escape="onCancel"
             />
             <button
-              class="cred-form__submit"
+              class="mc-btn mc-btn--primary"
               type="submit"
               :disabled="saving || !draft.trim()"
             >
@@ -79,7 +79,7 @@
             </button>
             <button
               v-if="editing && provider.apiKey"
-              class="cred-form__cancel"
+              class="mc-btn mc-btn--secondary"
               type="button"
               :disabled="saving"
               @click="onCancel"
@@ -94,7 +94,7 @@
             <polyline points="20 6 9 17 4 12"/>
           </svg>
           <span class="cred-set__masked">{{ t('settings.model.inlineApiKeyMasked') }}</span>
-          <button class="cred-set__change" type="button" @click="beginEdit">
+          <button class="mc-btn mc-btn--ghost cred-set__change" type="button" @click="beginEdit">
             {{ t('settings.model.inlineApiKeyChange') }}
           </button>
         </div>
@@ -114,7 +114,7 @@
           </span>
           <button
             v-if="!provider.oauthConnected"
-            class="cred-oauth__btn"
+            class="mc-btn mc-btn--primary cred-oauth__btn"
             type="button"
             @click="$emit('oauth-login', provider)"
           >
@@ -153,15 +153,15 @@
 
     <!-- SECONDARY ACTIONS -->
     <div class="card-actions">
-      <button class="card-btn" @click="$emit('manage-models', provider)">
+      <button class="mc-btn mc-btn--secondary" @click="$emit('manage-models', provider)">
         {{ t('settings.model.actions.manageModels') }}
       </button>
-      <button class="card-btn" @click="$emit('provider-settings', provider)">
+      <button class="mc-btn mc-btn--secondary" @click="$emit('provider-settings', provider)">
         {{ t('settings.model.actions.providerSettings') }}
       </button>
       <button
         v-if="provider.supportConnectionCheck && provider.configured"
-        class="card-btn"
+        class="mc-btn mc-btn--secondary"
         :class="{ 'card-btn--busy': connectionTestingId === provider.id }"
         :disabled="connectionTestingId === provider.id"
         @click="$emit('test-connection', provider)"
@@ -172,7 +172,7 @@
       </button>
       <button
         v-if="provider.liveness === 'REMOVED' || provider.liveness === 'COOLDOWN'"
-        class="card-btn"
+        class="mc-btn mc-btn--secondary"
         :class="{ 'card-btn--busy': reprobing }"
         :disabled="reprobing"
         @click="$emit('reprobe', provider)"
@@ -183,14 +183,14 @@
       </button>
       <button
         v-if="provider.enabled"
-        class="card-btn card-btn--danger-soft"
+        class="mc-btn mc-btn--secondary"
         @click="$emit('disable-provider', provider)"
       >
         {{ t('settings.model.disable') }}
       </button>
       <button
         v-if="provider.isCustom"
-        class="card-btn card-btn--danger"
+        class="mc-btn mc-btn--danger"
         @click="$emit('delete-provider', provider)"
       >
         {{ t('common.delete') }}
@@ -358,8 +358,9 @@ function onCancel() {
   margin: 2px 0 0;
   font-size: 12px;
   color: var(--mc-text-tertiary);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--mc-font-mono);
 }
+/* 扁平图标底座：细边框 + 浅底，去掉渐变和投影。 */
 .provider-icon-shell {
   width: 44px;
   height: 44px;
@@ -368,25 +369,14 @@ function onCancel() {
   justify-content: center;
   flex-shrink: 0;
   padding: 8px;
-  border-radius: 14px;
-  border: 1px solid rgba(123, 88, 67, 0.18);
-  background: linear-gradient(180deg, #ffffff, #f5ede6);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.92),
-    0 6px 16px rgba(25, 14, 8, 0.14);
+  border-radius: var(--mc-radius-md);
+  border: 1px solid var(--mc-border);
+  background: var(--mc-bg-muted);
 }
 .provider-icon {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  filter: drop-shadow(0 1px 1px rgba(44, 24, 10, 0.12));
-}
-:global(html.dark .provider-icon-shell) {
-  border-color: rgba(255, 248, 241, 0.28);
-  background: linear-gradient(180deg, #fffdfb, #f3e8dc);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.96),
-    0 8px 22px rgba(0, 0, 0, 0.26);
 }
 
 /* STATUS PILL — single source of truth, four tones */
@@ -396,7 +386,7 @@ function onCancel() {
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: var(--mc-radius-full);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -411,19 +401,19 @@ function onCancel() {
   background: currentColor;
 }
 .status-pill--ok {
-  background: rgba(34, 197, 94, 0.14);
-  color: #16a34a;
+  background: var(--mc-success-bg);
+  color: var(--mc-success);
 }
 .status-pill--warn {
-  background: rgba(245, 158, 11, 0.16);
-  color: #b45309;
+  background: var(--mc-warning-bg);
+  color: var(--mc-warning);
 }
 .status-pill--err {
-  background: rgba(239, 68, 68, 0.14);
-  color: #dc2626;
+  background: var(--mc-danger-bg);
+  color: var(--mc-danger);
 }
 .status-pill--pending {
-  background: rgba(156, 163, 175, 0.16);
+  background: var(--mc-bg-muted);
   color: var(--mc-text-tertiary);
 }
 .status-pill--pending .status-pill__dot {
@@ -453,9 +443,9 @@ function onCancel() {
   display: inline-flex;
   align-items: center;
   padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(99, 102, 241, 0.10);
-  color: #6366f1;
+  border-radius: var(--mc-radius-full);
+  background: var(--mc-bg-muted);
+  color: var(--mc-text-secondary);
   font-size: 11px;
   font-weight: 600;
   cursor: help;
@@ -467,13 +457,9 @@ function onCancel() {
   flex-direction: column;
   gap: 10px;
   padding: 14px;
-  border-radius: 12px;
-  background: rgba(123, 88, 67, 0.04);
-  border: 1px solid rgba(123, 88, 67, 0.10);
-}
-:global(html.dark .cred-block) {
-  background: rgba(255, 255, 255, 0.03);
-  border-color: rgba(255, 255, 255, 0.06);
+  border-radius: var(--mc-radius-lg);
+  background: var(--mc-bg-muted);
+  border: 1px solid var(--mc-border-light);
 }
 
 /* form (key not set OR editing) */
@@ -492,69 +478,30 @@ function onCancel() {
   display: flex;
   gap: 8px;
   align-items: stretch;
+  flex-wrap: wrap;
 }
 .cred-form__input {
   flex: 1;
   min-width: 0;
-  border: 1px solid rgba(123, 88, 67, 0.18);
-  border-radius: 10px;
+  border: 1px solid var(--mc-border);
+  border-radius: var(--mc-radius-md);
   padding: 9px 12px;
   font-size: 14px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  background: var(--mc-bg-elevated);
+  font-family: var(--mc-font-mono);
+  background: var(--mc-card-bg);
   color: var(--mc-text-primary);
-  outline: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color 0.15s ease;
 }
 .cred-form__input:focus {
   border-color: var(--mc-primary);
-  box-shadow: 0 0 0 3px rgba(217, 119, 87, 0.12);
+}
+.cred-form__input:focus-visible {
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 2px;
 }
 .cred-form__input:disabled {
   opacity: 0.6;
   cursor: not-allowed;
-}
-:global(html.dark .cred-form__input) {
-  border-color: rgba(255, 255, 255, 0.10);
-}
-.cred-form__submit {
-  flex-shrink: 0;
-  padding: 9px 18px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--mc-primary);
-  color: white;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s ease, opacity 0.15s ease;
-}
-.cred-form__submit:hover:not(:disabled) {
-  background: var(--mc-primary-hover);
-}
-.cred-form__submit:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-.cred-form__cancel {
-  flex-shrink: 0;
-  padding: 9px 14px;
-  border: 1px solid rgba(123, 88, 67, 0.18);
-  border-radius: 10px;
-  background: transparent;
-  color: var(--mc-text-secondary);
-  font-size: 14px;
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-.cred-form__cancel:hover:not(:disabled) {
-  background: rgba(123, 88, 67, 0.06);
-}
-:global(html.dark .cred-form__cancel) {
-  border-color: rgba(255, 255, 255, 0.10);
-}
-:global(html.dark .cred-form__cancel:hover:not(:disabled)) {
-  background: rgba(255, 255, 255, 0.06);
 }
 
 /* set state (key already configured) */
@@ -562,32 +509,21 @@ function onCancel() {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
 }
 .cred-set__check {
   flex-shrink: 0;
-  color: #16a34a;
+  color: var(--mc-success);
 }
 .cred-set__masked {
   flex: 1;
   font-size: 13px;
   color: var(--mc-text-secondary);
   letter-spacing: 0.04em;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--mc-font-mono);
 }
 .cred-set__change {
   flex-shrink: 0;
-  background: transparent;
-  border: 0;
-  padding: 4px 10px;
-  border-radius: 999px;
-  color: var(--mc-primary);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-.cred-set__change:hover {
-  background: rgba(217, 119, 87, 0.10);
 }
 
 /* OAuth block */
@@ -595,37 +531,26 @@ function onCancel() {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
 }
 .cred-oauth__badge {
   display: inline-flex;
   align-items: center;
   padding: 4px 10px;
-  border-radius: 8px;
+  border-radius: var(--mc-radius-sm);
   font-size: 12px;
   font-weight: 600;
 }
 .cred-oauth__badge--ok {
-  background: rgba(34, 197, 94, 0.14);
-  color: #16a34a;
+  background: var(--mc-success-bg);
+  color: var(--mc-success);
 }
 .cred-oauth__badge--off {
-  background: rgba(156, 163, 175, 0.14);
+  background: var(--mc-bg-sunken);
   color: var(--mc-text-tertiary);
 }
 .cred-oauth__btn {
   margin-left: auto;
-  padding: 7px 14px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--mc-primary);
-  color: white;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-.cred-oauth__btn:hover {
-  background: var(--mc-primary-hover);
 }
 
 /* Local providers / no-auth */
@@ -645,27 +570,23 @@ function onCancel() {
   word-break: break-all;
 }
 .mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--mc-font-mono);
 }
 
 /* Connection-test feedback */
 .cred-feedback {
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: var(--mc-radius-sm);
   font-size: 12px;
   line-height: 1.5;
 }
 .cred-feedback--ok {
-  background: rgba(34, 197, 94, 0.10);
-  color: #15803d;
+  background: var(--mc-success-bg);
+  color: var(--mc-success);
 }
 .cred-feedback--err {
   background: var(--mc-danger-bg);
   color: var(--mc-danger);
-}
-:global(html.dark .cred-feedback--ok) {
-  background: rgba(34, 197, 94, 0.16);
-  color: #4ade80;
 }
 
 /* SECONDARY ACTIONS */
@@ -674,34 +595,13 @@ function onCancel() {
   gap: 8px;
   flex-wrap: wrap;
 }
-.card-btn {
-  border: 0;
-  border-radius: 10px;
-  padding: 8px 14px;
+.card-actions .mc-btn {
+  min-height: 32px;
+  padding: 0 12px;
   font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
-  background: var(--mc-primary-bg);
-  color: var(--mc-primary);
-}
-.card-btn:hover:not(:disabled) {
-  background: rgba(217, 119, 87, 0.18);
 }
 .card-btn--busy {
   opacity: 0.6;
   cursor: wait;
-}
-.card-btn--danger {
-  background: var(--mc-danger-bg);
-  color: var(--mc-danger);
-}
-.card-btn--danger-soft {
-  background: var(--mc-bg-sunken);
-  color: var(--mc-text-secondary);
-}
-.card-btn--danger-soft:hover {
-  background: var(--mc-danger-bg);
-  color: var(--mc-danger);
 }
 </style>

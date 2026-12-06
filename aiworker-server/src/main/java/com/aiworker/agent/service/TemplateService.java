@@ -26,6 +26,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Agent 模板服务
@@ -195,7 +196,7 @@ public class TemplateService {
         // a null workspace_id on a row is treated as workspace 1, so the
         // lookup needs to agree or we'd silently turn `eq(workspaceId, null)`
         // into `IS NULL` and match nothing.
-        Long workspaceId = created.getWorkspaceId() == null ? 1L : created.getWorkspaceId();
+        Long workspaceId = WorkspaceDefaults.orDefault(created.getWorkspaceId());
 
         List<Long> resolvedIds = new ArrayList<>();
         for (String slug : slugs) {

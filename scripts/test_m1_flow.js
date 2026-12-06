@@ -1,71 +1,119 @@
+// Manual end-to-end smoke for the M1 agent flow (git_ops / ACP / build_check).
+//
+// Everything environment-specific comes from env vars; nothing here points at a
+// particular machine, database row, or customer repository:
+//   AIWORKER_TOKEN         JWT (or pass as argv[2])
+//   AIWORKER_BASE_URL      default http://localhost:18088
+//   AIWORKER_WORKSPACE_ID  required
+//   AIWORKER_AGENT_ID      required
+//   AIWORKER_BRANCH        default req-20260331-ytbz
+//   AIWORKER_REQ_DOC       absolute path of the requirement doc (step 3), optional
+//
+// Exits non-zero if any step fails or returns HTTP >= 400, so it can gate CI.
 const http = require('http');
-const TOKEN = process.argv[2];
+const https = require('https');
 
-function post(path, payload, workspaceId) {
+const TOKEN = process.argv[2] || process.env.AIWORKER_TOKEN;
+const BASE_URL = process.env.AIWORKER_BASE_URL || 'http://localhost:18088';
+const WS = process.env.AIWORKER_WORKSPACE_ID;
+const AGENT = process.env.AIWORKER_AGENT_ID;
+const BRANCH = process.env.AIWORKER_BRANCH || 'req-20260331-ytbz';
+const REQ_DOC = process.env.AIWORKER_REQ_DOC || '';
+
+function requireEnv(name, value) {
+  if (!value) {
+    console.error(`Missing required ${name}`);
+    process.exit(1);
+  }
+}
+
+requireEnv('AIWORKER_TOKEN (or argv[2])', TOKEN);
+requireEnv('AIWORKER_WORKSPACE_ID', WS);
+requireEnv('AIWORKER_AGENT_ID', AGENT);
+
+const base = new URL(BASE_URL);
+const client = base.protocol === 'https:' ? https : http;
+const port = base.port || (base.protocol === 'https:' ? 443 : 80);
+
+function request(method, path, payload) {
   return new Promise((resolve) => {
-    const body = JSON.stringify(payload);
-    const opts = {
-      hostname: 'localhost', port: 18088, path, method: 'POST',
-      headers: { 'Authorization': 'Bearer ' + TOKEN, 'X-Workspace-Id': workspaceId,
-        'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) }
+    const body = payload === undefined ? null : JSON.stringify(payload);
+    const headers = {
+      Authorization: 'Bearer ' + TOKEN,
+      'X-Workspace-Id': WS,
     };
-    const req = http.request(opts, res => {
-      let d = ''; res.on('data', c => d += c);
-      res.on('end', () => resolve({ status: res.statusCode, body: d }));
-    });
+    if (body !== null) {
+      headers['Content-Type'] = 'application/json';
+      headers['Content-Length'] = Buffer.byteLength(body);
+    }
+    const req = client.request(
+      { hostname: base.hostname, port, path: base.pathname.replace(/\/$/, '') + path, method, headers },
+      res => {
+        let d = '';
+        res.on('data', c => (d += c));
+        res.on('end', () => resolve({ status: res.statusCode, body: d }));
+      }
+    );
     req.on('error', e => resolve({ error: e.message }));
-    req.write(body); req.end();
+    if (body !== null) req.write(body);
+    req.end();
   });
 }
 
-function get(path, workspaceId) {
-  return new Promise((resolve) => {
-    const opts = { hostname: 'localhost', port: 18088, path, headers: { 'Authorization': 'Bearer ' + TOKEN, 'X-Workspace-Id': workspaceId } };
-    http.get(opts, res => {
-      let d = ''; res.on('data', c => d += c);
-      res.on('end', () => resolve({ status: res.statusCode, body: d }));
-    }).on('error', e => resolve({ error: e.message }));
-  });
+const post = (path, payload) => request('POST', path, payload);
+
+let failed = false;
+
+function step(title, result, limit = 500) {
+  console.log(`\n=== ${title} ===`);
+  if (result.error) {
+    failed = true;
+    console.error(result.error);
+    return;
+  }
+  console.log(`HTTP ${result.status}`);
+  console.log(result.body.slice(0, limit));
+  if (result.status >= 400) failed = true;
 }
 
 (async () => {
-  const WS = '2090428455830691841';
-  const AGENT = '2090428456652775426';
+  step('STEP 1: git status', await post(`/api/v1/agents/${AGENT}/chat`, {
+    agentId: AGENT,
+    message: '执行 git_ops action=status，查看当前分支和工作区状态',
+    conversationId: 'm1-step1',
+  }));
 
-  // Step 1: verify branch state
-  console.log('=== STEP 1: git status ===');
-  const r1 = await post('/api/v1/agents/' + AGENT + '/chat', {
-    agentId: AGENT, message: '执行 git_ops action=status，查看当前分支和工作区状态', conversationId: 'm1-step1'
-  }, WS);
-  console.log(r1.body.slice(0, 500));
+  step(`STEP 2: create branch ${BRANCH}`, await post(`/api/v1/agents/${AGENT}/chat`, {
+    agentId: AGENT,
+    message: `执行 git_ops action=createBranch branch=${BRANCH}，基础分支 dev`,
+    conversationId: 'm1-step2',
+  }));
 
-  // Step 2: create requirement branch
-  console.log('\n=== STEP 2: create branch req-20260331-ytbz ===');
-  const r2 = await post('/api/v1/agents/' + AGENT + '/chat', {
-    agentId: AGENT, message: '执行 git_ops action=createBranch branch=req-20260331-ytbz，基础分支 dev', conversationId: 'm1-step2'
-  }, WS);
-  console.log(r2.body.slice(0, 500));
+  if (REQ_DOC) {
+    step('STEP 3: ACP delegate to claude-code', await post(`/api/v1/agents/${AGENT}/chat`, {
+      agentId: AGENT,
+      message: `读取 ${REQ_DOC}，然后把内容发给 ACP claude-code 执行编码`,
+      conversationId: 'm1-step3',
+    }), 400);
+  } else {
+    console.log('\n=== STEP 3 skipped (set AIWORKER_REQ_DOC to run it) ===');
+  }
 
-  // Step 3: ACP delegation — ask claude-code to read requirement and write code
-  console.log('\n=== STEP 3: ACP delegate to claude-code ===');
-  const reqDoc = await post('/api/v1/agents/' + AGENT + '/chat', {
-    agentId: AGENT, message: '读取 D:/repos/srm/sdk-project-impl-extend/req/20260331_月台新增字段.md，然后把内容发给 ACP claude-code 执行编码，工作目录 D:/repos/srm/sdk-project-impl-extend', conversationId: 'm1-step3'
-  }, WS);
-  console.log(reqDoc.body.slice(0, 400));
+  step('STEP 4: git status after ACP', await post(`/api/v1/agents/${AGENT}/chat`, {
+    agentId: AGENT,
+    message: '执行 git_ops action=status，确认 ACP 编码是否成功落地',
+    conversationId: 'm1-step4',
+  }));
 
-  // Step 4: verify changes
-  console.log('\n=== STEP 4: git status after ACP ===');
-  const r4 = await post('/api/v1/agents/' + AGENT + '/chat', {
-    agentId: AGENT, message: '执行 git_ops action=status，确认 ACP 编码是否成功落地', conversationId: 'm1-step4'
-  }, WS);
-  console.log(r4.body.slice(0, 500));
+  step('STEP 5: build_check', await post(`/api/v1/agents/${AGENT}/chat`, {
+    agentId: AGENT,
+    message: '执行 build_check action=compile，验证编码是否编译通过',
+    conversationId: 'm1-step5',
+  }), 400);
 
-  // Step 5: build compile check
-  console.log('\n=== STEP 5: build_check ===');
-  const r5 = await post('/api/v1/agents/' + AGENT + '/chat', {
-    agentId: AGENT, message: '执行 build_check action=compile，验证编码是否编译通过', conversationId: 'm1-step5'
-  }, WS);
-  console.log(r5.body.slice(0, 400));
-
-  console.log('\n=== DONE ===');
-})().catch(console.error);
+  console.log(failed ? '\n=== FAILED ===' : '\n=== DONE ===');
+  process.exit(failed ? 1 : 0);
+})().catch(e => {
+  console.error(e);
+  process.exit(1);
+});

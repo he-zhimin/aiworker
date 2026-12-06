@@ -46,7 +46,7 @@ async function dismiss() {
 .morning-card {
   margin: 0 12px 8px;
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: var(--mc-radius-lg);
   background: var(--mc-primary-bg);
   border: 1px solid var(--mc-border-light);
 }
@@ -61,6 +61,7 @@ async function dismiss() {
   background: none; border: none; font-size: 16px; color: var(--mc-text-tertiary);
   cursor: pointer; line-height: 1;
 }
+.morning-card__close:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 .morning-card__body { margin-top: 6px; font-size: 12px; color: var(--mc-text-secondary); }
 .morning-card__mode { font-weight: 600; text-transform: uppercase; font-size: 10px; letter-spacing: 0.5px; }
 .morning-card__topic { margin-left: 6px; font-weight: 500; }

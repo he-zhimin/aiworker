@@ -77,8 +77,12 @@ public class WorkspaceController {
     @Operation(summary = "删除工作区")
     @DeleteMapping("/{id}")
     public R<Void> delete(@PathVariable Long id, Authentication auth) {
-        Long userId = resolveUserId(auth);
-        workspaceService.requirePermission(id, userId, "owner");
+        UserEntity user = resolveUser(auth);
+        // Global admins bypass the workspace membership check (same effective
+        // role the list endpoint reports); everyone else must be the owner.
+        if (!isGlobalAdmin(user)) {
+            workspaceService.requirePermission(id, user.getId(), "owner");
+        }
         workspaceService.delete(id);
         return R.ok();
     }

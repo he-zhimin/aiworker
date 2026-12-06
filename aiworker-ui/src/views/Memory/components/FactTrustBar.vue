@@ -24,7 +24,7 @@ const trustLevel = computed(() => {
 .trust-bar__fill {
   height: 100%; border-radius: 2px; transition: width 0.3s ease;
 }
-.trust-bar__fill.high { background: #34c759; }
-.trust-bar__fill.mid { background: #ff9f0a; }
-.trust-bar__fill.low { background: #ff3b30; }
+.trust-bar__fill.high { background: var(--mc-success); }
+.trust-bar__fill.mid { background: var(--mc-warning); }
+.trust-bar__fill.low { background: var(--mc-danger); }
 </style>

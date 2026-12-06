@@ -1,13 +1,18 @@
 package com.aiworker.workflow.compiler;
 
 import org.springframework.stereotype.Component;
+import com.aiworker.workflow.artifact.ArtifactFileSpec;
 import com.aiworker.workflow.compiler.ir.StepMode;
 import com.aiworker.workflow.compiler.ir.WorkflowGraph;
 import com.aiworker.workflow.compiler.ir.WorkflowStep;
 
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -59,6 +64,7 @@ public class WorkflowSchemaValidator {
 
         validatePerStepFields(graph, errors);
         validateUniqueNames(graph, errors);
+        validateOrchestrationFields(graph, errors);
         validateFanOutCollectGrouping(graph, errors);
         return errors;
     }
@@ -149,6 +155,18 @@ public class WorkflowSchemaValidator {
                                     + "' must be one of append / replace_section / upsert_kv / overwrite"));
                 }
             }
+            case StepMode.Agent ignored -> requireAgent(i, s, errors);
+            case StepMode.Team ignored -> { }
+            case StepMode.Script ignored -> { }
+            case StepMode.Approval ignored -> { }
+            case StepMode.Sop ignored -> { }
+            case StepMode.Remote r -> {
+                if (r.command() == null || r.command().isBlank()) {
+                    errors.add(CompileError.stepField(i, "mode.command",
+                            "step.remote.command_required",
+                            "remote mode requires a command"));
+                }
+            }
         }
     }
 
@@ -164,6 +182,89 @@ public class WorkflowSchemaValidator {
             errors.add(CompileError.step(i, "step.agent_required",
                     "step requires either agentName or agentId for mode '"
                             + s.mode().typeName() + "'"));
+        }
+    }
+
+    private void validateOrchestrationFields(WorkflowGraph graph, List<CompileError> errors) {
+        Map<String, Integer> indexByName = new HashMap<>();
+        for (int i = 0; i < graph.steps().size(); i++) {
+            String name = graph.steps().get(i).name();
+            if (name != null && !name.isBlank()) {
+                indexByName.putIfAbsent(name, i);
+            }
+        }
+
+        for (int i = 0; i < graph.steps().size(); i++) {
+            WorkflowStep step = graph.steps().get(i);
+            if (step.maxAttempts() != null && (step.maxAttempts() < 1 || step.maxAttempts() > 20)) {
+                errors.add(CompileError.stepField(i, "maxAttempts",
+                        "step.max_attempts_invalid", "maxAttempts must be between 1 and 20"));
+            }
+            if (step.maxReworks() != null && (step.maxReworks() < 1 || step.maxReworks() > 20)) {
+                errors.add(CompileError.stepField(i, "maxReworks",
+                        "step.max_reworks_invalid", "maxReworks must be between 1 and 20"));
+            }
+            if (step.rejectTo() != null && !step.rejectTo().isBlank()) {
+                Integer targetIndex = indexByName.get(step.rejectTo());
+                if (targetIndex == null) {
+                    errors.add(CompileError.stepField(i, "rejectTo",
+                            "step.reject_to_unknown", "rejectTo must reference an existing step"));
+                } else if (targetIndex == i) {
+                    errors.add(CompileError.stepField(i, "rejectTo",
+                            "step.reject_to_self", "rejectTo cannot reference the current step"));
+                } else if (targetIndex > i && !"2.0".equals(graph.schemaVersion())) {
+                    errors.add(CompileError.stepField(i, "rejectTo",
+                            "step.reject_to_must_reference_earlier_step",
+                            "rejectTo must reference an earlier step"));
+                }
+            }
+            if (step.artifactContract() != null) {
+                String contentType = step.artifactContract().contentType();
+                if (!"text".equals(contentType) && !"json".equals(contentType)) {
+                    errors.add(CompileError.stepField(i, "artifactContract.contentType",
+                            "step.artifact_content_type_unsupported",
+                            "artifactContract.contentType must be 'text' or 'json'"));
+                }
+                long maxBytes = step.artifactContract().maxBytes();
+                if (maxBytes < 1 || maxBytes > 1_048_576) {
+                    errors.add(CompileError.stepField(i, "artifactContract.maxBytes",
+                            "step.artifact_max_bytes_invalid",
+                            "artifactContract.maxBytes must be between 1 and 1048576"));
+                }
+                List<ArtifactFileSpec> files = step.artifactContract().files();
+                if (files.size() > 32) {
+                    errors.add(CompileError.stepField(i, "artifactContract.files",
+                            "step.artifact_files_too_many",
+                            "artifactContract.files must contain at most 32 entries"));
+                }
+                for (int f = 0; f < files.size(); f++) {
+                    if (isUnsafeArtifactPath(files.get(f).path())) {
+                        errors.add(CompileError.stepField(i, "artifactContract.files[" + f + "].path",
+                                "step.artifact_path_invalid",
+                                "artifactContract file path must be relative without '..'"));
+                    }
+                }
+            }
+        }
+    }
+
+    private static boolean isUnsafeArtifactPath(String path) {
+        if (path == null || path.isBlank()) {
+            return true;
+        }
+        try {
+            Path candidate = Path.of(path);
+            if (candidate.isAbsolute()) {
+                return true;
+            }
+            for (Path segment : candidate) {
+                if ("..".equals(segment.toString())) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (InvalidPathException e) {
+            return true;
         }
     }
 

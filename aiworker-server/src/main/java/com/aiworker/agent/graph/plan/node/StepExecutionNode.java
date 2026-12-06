@@ -394,7 +394,7 @@ public class StepExecutionNode implements NodeAction {
                     // 正常路径：委托 ToolExecutionExecutor（支持并发执行 + 审批 barrier）
                     ToolExecutionExecutor.ToolExecutionResult execResult = executor.execute(
                             allToolCalls, conversationId, agentId, false, "", workspaceBasePath, chatOrigin,
-                            subagentSandbox);
+                            subagentSandbox, state.value(aiworkerStateKeys.TRACE_ID, ""));
                     toolResponses.addAll(execResult.responses());
                     events.addAll(execResult.events());
                     if (execResult.hasDirectOutputs()) {

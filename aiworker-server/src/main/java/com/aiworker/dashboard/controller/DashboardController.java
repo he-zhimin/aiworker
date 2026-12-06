@@ -15,6 +15,7 @@ import com.aiworker.workspace.core.annotation.RequireWorkspaceRole;
 
 import java.util.List;
 import java.util.Map;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Dashboard 统计接口
@@ -60,7 +61,7 @@ public class DashboardController {
         // (e.g. wiki_process) verify the same way as agent-bound jobs.
         CronJobEntity job = cronJobMapper.selectById(cronJobId);
         if (job != null && job.getWorkspaceId() != null) {
-            long wsId = workspaceId != null ? workspaceId : 1L;
+            long wsId = WorkspaceDefaults.orDefault(workspaceId);
             if (!job.getWorkspaceId().equals(wsId)) {
                 throw new aiworkerException("err.common.wrong_workspace", 403, "资源不属于当前工作区");
             }
@@ -74,7 +75,7 @@ public class DashboardController {
     public R<List<CronJobRunEntity>> recentRuns(
             @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId,
             @RequestParam(defaultValue = "20") int limit) {
-        long wsId = workspaceId != null ? workspaceId : 1L;
+        long wsId = WorkspaceDefaults.orDefault(workspaceId);
         return R.ok(cronJobRunService.listRecentByWorkspace(wsId, Math.min(limit, 100)));
     }
 }

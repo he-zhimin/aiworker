@@ -106,7 +106,7 @@ public class ToolGuardCardRenderer implements WeComCardRenderer {
      * Fallback for the mandatory {@code card_action} link when the channel
      * config doesn't provide one ({@code card_action_url}).
      */
-    public static final String DEFAULT_CARD_ACTION_URL = "https://aiworker.vip";
+    public static final String DEFAULT_CARD_ACTION_URL = com.aiworker.channel.config.ChannelApiUrls.wecomCardAction();
 
     /**
      * Same as {@link #buildResolvedCard(String, String, String)} but with an

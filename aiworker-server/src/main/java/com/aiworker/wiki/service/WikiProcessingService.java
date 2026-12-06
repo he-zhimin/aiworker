@@ -62,6 +62,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Wiki 处理服务
@@ -105,6 +106,14 @@ public class WikiProcessingService {
     /** Optional dependency/stale engine for layered-knowledge wiring. */
     @Autowired(required = false)
     private WikiDependencyService dependencyService;
+
+    /**
+     * Optional document discovery service. When auto-on-ingest is enabled,
+     * a completed raw material is scanned asynchronously for SOP/tool
+     * suggestions. Field injection keeps the constructor stable.
+     */
+    @Autowired(required = false)
+    private com.aiworker.wiki.discovery.service.WikiDiscoveryService wikiDiscoveryService;
 
     /**
      * Read-the-failover-chain handle. Optional so the existing constructors and
@@ -481,6 +490,25 @@ public class WikiProcessingService {
             // means the user explicitly stopped — don't burn LLM tokens on
             // overview regeneration over an unstable partial state.
             boolean nonTerminalSideEffects = !"failed".equals(finalStatus) && !"cancelled".equals(finalStatus);
+
+            // Optional: derive SOP/tool suggestions from the finished raw.
+            // Asynchronous and fail-open — discovery must never delay or fail
+            // the ingest terminal transition.
+            if (wikiDiscoveryService != null
+                    && properties.getDiscovery() != null
+                    && properties.getDiscovery().getAutoOnIngest()
+                    && "completed".equals(finalStatus)) {
+                final Long scanKbId = kb.getId();
+                final Long scanRawId = rawId;
+                java.util.concurrent.CompletableFuture.runAsync(() -> {
+                    try {
+                        wikiDiscoveryService.scan(scanKbId, scanRawId);
+                    } catch (Exception e) {
+                        log.warn("[Wiki] Auto discovery failed for raw {}: {}", scanRawId, e.getMessage());
+                    }
+                });
+            }
+
             if (logService != null && nonTerminalSideEffects) {
                 String title = (raw.getTitle() == null || raw.getTitle().isBlank())
                         ? ("raw#" + rawId) : raw.getTitle();
@@ -504,7 +532,7 @@ public class WikiProcessingService {
             // ingested raw material. Fire-and-forget; failures are logged
             // inside the executor and do not affect the ingest outcome.
             if (transformationExecutor != null && nonTerminalSideEffects) {
-                Long wsId = kb.getWorkspaceId() == null ? 1L : kb.getWorkspaceId();
+                Long wsId = WorkspaceDefaults.orDefault(kb.getWorkspaceId());
                 transformationExecutor.runDefaultsAsync(kb.getId(), wsId, rawId, "apply_default");
             }
 

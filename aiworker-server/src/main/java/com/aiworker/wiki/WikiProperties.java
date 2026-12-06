@@ -336,4 +336,45 @@ public class WikiProperties {
      * bug to chase down, not a steady state).
      */
     private boolean cascadeDeleteEnabled = true;
+
+    // ==================== OKF interop ====================
+
+    /** OKF concept-bundle import/export and concept-first retrieval settings. */
+    private Okf okf = new Okf();
+
+    @Data
+    public static class Okf {
+        /**
+         * When true, {@code WikiContextService} runs a concept-page scoring
+         * pass before chunk retrieval. Default false keeps the existing
+         * behaviour; enable after validating recall in your KB.
+         */
+        private boolean conceptFirstEnabled = false;
+
+        /** Hard cap on pages exported into one OKF bundle. */
+        private int maxExportPages = 2000;
+
+        /** Hard cap on pages loaded for concept scoring per query. */
+        private int maxConceptCandidates = 4000;
+    }
+
+    // ==================== Document discovery ====================
+
+    /** Document → SOP/tool suggestion discovery settings. */
+    private Discovery discovery = new Discovery();
+
+    @Data
+    public static class Discovery {
+        /**
+         * Automatically scan finished raw materials for SOP/tool suggestions.
+         * Off by default because every scan is an LLM call.
+         */
+        private boolean autoOnIngest = false;
+
+        /** Max suggestions persisted per scan. */
+        private int maxSuggestionsPerScan = 20;
+
+        /** Optional model override; blank uses the default model. */
+        private String modelId;
+    }
 }

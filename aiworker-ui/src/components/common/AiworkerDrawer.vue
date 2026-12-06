@@ -99,7 +99,7 @@ const panelClass = computed(() => ({
 .mc-drawer-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.32);
+  background: var(--aiworker-drawer-mc-drawer-overlay-bg);
   backdrop-filter: blur(8px) saturate(140%);
   -webkit-backdrop-filter: blur(8px) saturate(140%);
   z-index: 1500;
@@ -107,18 +107,18 @@ const panelClass = computed(() => ({
   justify-content: flex-end;
 }
 :global(html.dark .mc-drawer-overlay) {
-  background: rgba(15, 23, 42, 0.45);
+  background: var(--aiworker-drawer-mc-drawer-overlay-bg);
 }
 
 .mc-drawer-panel {
   width: 480px;
   max-width: 92vw;
   height: 100%;
-  background: rgba(255, 255, 255, 0.82);
+  background: var(--aiworker-drawer-mc-drawer-panel-bg);
   backdrop-filter: blur(48px) saturate(180%);
   -webkit-backdrop-filter: blur(48px) saturate(180%);
-  border-left: 1px solid rgba(255, 255, 255, 0.4);
-  box-shadow: -24px 0 60px rgba(15, 23, 42, 0.10);
+  border-left: 1px solid var(--aiworker-drawer-mc-drawer-panel-border);
+  box-shadow: -24px 0 60px var(--aiworker-drawer-mc-drawer-panel-shadow);
   display: flex;
   flex-direction: column;
   animation: mc-drawer-slide 0.36s cubic-bezier(0.32, 0.72, 0, 1);
@@ -131,9 +131,9 @@ const panelClass = computed(() => ({
   width: 880px;
 }
 :global(html.dark .mc-drawer-panel) {
-  background: rgba(22, 27, 34, 0.88);
-  border-left-color: rgba(255, 255, 255, 0.10);
-  box-shadow: -24px 0 60px rgba(15, 23, 42, 0.45);
+  background: var(--aiworker-drawer-mc-drawer-panel-bg);
+  border-left-color: var(--aiworker-drawer-mc-drawer-panel-border);
+  box-shadow: -24px 0 60px var(--aiworker-drawer-mc-drawer-panel-shadow);
 }
 
 @keyframes mc-drawer-slide {
@@ -147,11 +147,11 @@ const panelClass = computed(() => ({
   justify-content: space-between;
   gap: 12px;
   padding: 22px 26px 18px;
-  border-bottom: 1px solid rgba(51, 112, 255, 0.08);
+  border-bottom: 1px solid var(--aiworker-drawer-mc-drawer-header-border);
   flex-shrink: 0;
 }
 :global(html.dark .mc-drawer-header) {
-  border-bottom-color: rgba(255, 255, 255, 0.06);
+  border-bottom-color: var(--aiworker-drawer-mc-drawer-header-border);
 }
 .mc-drawer-header__meta {
   display: flex;
@@ -167,13 +167,13 @@ const panelClass = computed(() => ({
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(255, 255, 255, 0.55);
-  box-shadow: inset 0 0 0 1px rgba(51, 112, 255, 0.08);
+  background: var(--aiworker-drawer-mc-drawer-icon-shell-bg);
+  box-shadow: inset 0 0 0 1px var(--aiworker-drawer-mc-drawer-icon-shell-shadow);
   color: var(--mc-text-primary);
 }
 :global(html.dark .mc-drawer-icon-shell) {
-  background: rgba(255, 255, 255, 0.06);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  background: var(--aiworker-drawer-mc-drawer-icon-shell-bg);
+  box-shadow: inset 0 0 0 1px var(--aiworker-drawer-mc-drawer-icon-shell-shadow);
 }
 .mc-drawer-titles {
   min-width: 0;
@@ -212,11 +212,11 @@ const panelClass = computed(() => ({
   transition: background 0.15s ease, color 0.15s ease;
 }
 .mc-drawer-close:hover {
-  background: rgba(51, 112, 255, 0.06);
+  background: var(--aiworker-drawer-mc-drawer-close-hover-bg);
   color: var(--mc-text-primary);
 }
 :global(html.dark .mc-drawer-close:hover) {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--aiworker-drawer-mc-drawer-close-hover-bg);
   color: var(--mc-text-primary);
 }
 
@@ -234,14 +234,14 @@ const panelClass = computed(() => ({
 
 .mc-drawer-footer {
   padding: 14px 22px 18px;
-  border-top: 1px solid rgba(51, 112, 255, 0.08);
+  border-top: 1px solid var(--aiworker-drawer-mc-drawer-footer-border);
   flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 12px;
 }
 :global(html.dark .mc-drawer-footer) {
-  border-top-color: rgba(255, 255, 255, 0.06);
+  border-top-color: var(--aiworker-drawer-mc-drawer-footer-border);
 }
 
 .mc-drawer-fade-enter-active,

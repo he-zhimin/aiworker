@@ -24,7 +24,7 @@
           <h3>{{ t('wiki.adv.layers.title') }}</h3>
           <p class="adv-desc">{{ t('wiki.adv.layers.desc') }}</p>
         </div>
-        <button class="btn-ghost" @click="loadLayers" :disabled="layers.busy">{{ t('common.refresh') }}</button>
+        <button class="mc-btn mc-btn--secondary" @click="loadLayers" :disabled="layers.busy">{{ t('common.refresh') }}</button>
       </header>
       <div class="layer-stats">
         <div class="stat-chip"><b>{{ layerGroups.fact.length }}</b> {{ t('wiki.adv.layers.fact') }}</div>
@@ -33,7 +33,8 @@
         <div class="stat-chip stale"><b>{{ staleCount }}</b> {{ t('wiki.adv.layers.stale') }}</div>
       </div>
       <div v-if="layers.pages.length === 0 && !layers.busy" class="empty-hint">{{ t('wiki.adv.layers.empty') }}</div>
-      <table v-else class="adv-table">
+      <div v-else class="table-scroll">
+      <table class="adv-table">
         <thead><tr>
           <th>{{ t('wiki.adv.layers.page') }}</th>
           <th>{{ t('wiki.adv.layers.layer') }}</th>
@@ -50,6 +51,7 @@
           </tr>
         </tbody>
       </table>
+      </div>
     </section>
 
     <!-- ===================== REQ-3: Permissions ===================== -->
@@ -71,6 +73,7 @@
         />
       </div>
       <template v-if="perm.agentId">
+        <div class="table-scroll">
         <table class="adv-table">
           <thead><tr>
             <th>{{ t('wiki.adv.perm.pageType') }}</th>
@@ -86,11 +89,12 @@
               <td>{{ flag(row.canUpdate) }}</td>
               <td>{{ flag(row.canDelete) }}</td>
               <td><span class="badge" :class="policyClass(row.writePolicy)">{{ row.writePolicy }}</span></td>
-              <td><button class="link-danger" @click="deletePermission(row)">{{ t('common.delete') }}</button></td>
+              <td><button class="mc-btn mc-btn--ghost link-danger" @click="deletePermission(row)">{{ t('common.delete') }}</button></td>
             </tr>
             <tr v-if="perm.rows.length === 0"><td colspan="7" class="empty-hint">{{ t('wiki.adv.perm.noRows') }}</td></tr>
           </tbody>
         </table>
+        </div>
         <div class="perm-add">
           <input v-model.trim="perm.draft.pageType" class="form-input compact" :placeholder="t('wiki.adv.perm.pageTypeHint')" />
           <label class="ck"><input type="checkbox" v-model="perm.draft.canRead" /> R</label>
@@ -102,7 +106,7 @@
             <option value="approval_required">approval_required</option>
             <option value="deny">deny</option>
           </select>
-          <button class="btn-primary" @click="savePermission" :disabled="!perm.draft.pageType">{{ t('wiki.adv.perm.addRule') }}</button>
+          <button class="mc-btn mc-btn--primary" @click="savePermission" :disabled="!perm.draft.pageType">{{ t('wiki.adv.perm.addRule') }}</button>
         </div>
       </template>
     </section>
@@ -116,8 +120,9 @@
           <h3>{{ t('wiki.adv.pipeline.title') }}</h3>
           <p class="adv-desc">{{ t('wiki.adv.pipeline.desc') }}</p>
         </div>
-        <button class="btn-ghost" @click="loadPipelines" :disabled="pipeline.busy">{{ t('common.refresh') }}</button>
+        <button class="mc-btn mc-btn--secondary" @click="loadPipelines" :disabled="pipeline.busy">{{ t('common.refresh') }}</button>
       </header>
+      <div class="table-scroll">
       <table class="adv-table">
         <thead><tr>
           <th>{{ t('wiki.adv.pipeline.name') }}</th>
@@ -131,19 +136,21 @@
             <td>{{ d.triggerType }}</td>
             <td>{{ d.enabled ? '✓' : '—' }}</td>
             <td class="cell-actions">
-              <button class="link" @click="viewRuns(d)">{{ t('wiki.adv.pipeline.runs') }}</button>
-              <button class="link-danger" @click="deletePipeline(d)">{{ t('common.delete') }}</button>
+              <button class="mc-btn mc-btn--ghost link" @click="viewRuns(d)">{{ t('wiki.adv.pipeline.runs') }}</button>
+              <button class="mc-btn mc-btn--ghost link-danger" @click="deletePipeline(d)">{{ t('common.delete') }}</button>
             </td>
           </tr>
           <tr v-if="pipeline.defs.length === 0"><td colspan="4" class="empty-hint">{{ t('wiki.adv.pipeline.empty') }}</td></tr>
         </tbody>
       </table>
+      </div>
 
       <div v-if="pipeline.runsFor" class="runs-box">
         <div class="runs-head">
           <b>{{ t('wiki.adv.pipeline.runsFor', { name: pipeline.runsFor.name }) }}</b>
-          <button class="link" @click="pipeline.runsFor = null">{{ t('common.close') }}</button>
+          <button class="mc-btn mc-btn--ghost link" @click="pipeline.runsFor = null">{{ t('common.close') }}</button>
         </div>
+        <div class="table-scroll">
         <table class="adv-table compact">
           <thead><tr><th>#</th><th>{{ t('wiki.adv.pipeline.status') }}</th><th>{{ t('wiki.adv.pipeline.startedAt') }}</th></tr></thead>
           <tbody>
@@ -155,6 +162,7 @@
             <tr v-if="pipeline.runs.length === 0"><td colspan="3" class="empty-hint">{{ t('wiki.adv.pipeline.noRuns') }}</td></tr>
           </tbody>
         </table>
+        </div>
       </div>
 
       <label class="field-label">{{ t('wiki.adv.pipeline.editor') }}</label>
@@ -167,8 +175,8 @@
         <div v-for="(iss, i) in pipeline.issues" :key="i" class="issue-line">⚠ {{ iss }}</div>
       </div>
       <div class="adv-actions">
-        <button class="btn-ghost" @click="validatePipeline" :disabled="pipeline.busy">{{ t('wiki.adv.validate') }}</button>
-        <button class="btn-primary" @click="savePipeline" :disabled="pipeline.busy">{{ t('wiki.adv.pipeline.saveDef') }}</button>
+        <button class="mc-btn mc-btn--secondary" @click="validatePipeline" :disabled="pipeline.busy">{{ t('wiki.adv.validate') }}</button>
+        <button class="mc-btn mc-btn--primary" @click="savePipeline" :disabled="pipeline.busy">{{ t('wiki.adv.pipeline.saveDef') }}</button>
       </div>
     </section>
   </div>
@@ -331,75 +339,73 @@ onMounted(() => { loaded.profile = true })
 </script>
 
 <style scoped>
-.adv-panel { display: flex; flex-direction: column; gap: 14px; height: 100%; }
-.adv-subtabs { display: inline-flex; gap: 4px; padding: 4px; background: var(--mc-bg-muted); border-radius: 12px; border: 1px solid var(--mc-border-light); align-self: flex-start; flex-wrap: wrap; }
-.adv-subtab { padding: 6px 13px; border: none; background: none; cursor: pointer; font-size: 13px; color: var(--mc-text-secondary); border-radius: 9px; font-weight: 500; transition: all 0.15s; }
+.adv-panel { display: flex; flex-direction: column; gap: 14px; height: 100%; min-width: 0; }
+.adv-subtabs { display: inline-flex; gap: 4px; padding: 4px; background: var(--mc-bg-muted); border-radius: var(--mc-radius-lg); border: 1px solid var(--mc-border-light); align-self: flex-start; flex-wrap: wrap; max-width: 100%; }
+.adv-subtab { padding: 6px 13px; border: none; background: none; cursor: pointer; font-size: 13px; color: var(--mc-text-secondary); border-radius: var(--mc-radius-sm); font-weight: 500; transition: background 0.15s ease, color 0.15s ease; }
 .adv-subtab:hover { color: var(--mc-text-primary); }
-.adv-subtab.active { color: var(--mc-primary); background: var(--mc-bg-elevated); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+.adv-subtab:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
+.adv-subtab.active { color: var(--mc-primary); background: var(--mc-card-bg); font-weight: 600; }
 
-.adv-section { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; padding-right: 2px; }
-.adv-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.adv-section { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; padding-right: 2px; min-width: 0; }
+.adv-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .adv-head h3 { margin: 0; font-size: 15px; font-weight: 700; color: var(--mc-text-primary); }
 .adv-desc { margin: 4px 0 0; font-size: 12px; color: var(--mc-text-tertiary); line-height: 1.5; }
 
-.code-editor { width: 100%; min-height: 240px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.6; padding: 12px; border: 1px solid var(--mc-border); border-radius: 12px; background: var(--mc-bg-muted); color: var(--mc-text-primary); resize: vertical; outline: none; box-sizing: border-box; }
-.code-editor:focus { border-color: var(--mc-primary); }
+.code-editor { width: 100%; min-height: 240px; font-family: var(--mc-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12.5px; line-height: 1.6; padding: 12px; border: 1px solid var(--mc-border); border-radius: var(--mc-radius-lg); background: var(--mc-bg-muted); color: var(--mc-text-primary); resize: vertical; outline: none; box-sizing: border-box; }
+.code-editor:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 
-.adv-actions { display: flex; gap: 10px; justify-content: flex-end; }
-.btn-primary { padding: 8px 16px; background: linear-gradient(135deg, var(--mc-primary), var(--mc-primary-hover)); color: #fff; border: none; border-radius: 11px; font-size: 13px; font-weight: 600; cursor: pointer; }
-.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
-.btn-ghost { padding: 8px 14px; background: var(--mc-bg-elevated); color: var(--mc-text-primary); border: 1px solid var(--mc-border); border-radius: 11px; font-size: 13px; cursor: pointer; }
-.btn-ghost.danger { color: #c0392b; border-color: rgba(192,57,43,0.3); }
-.btn-ghost:disabled { opacity: 0.5; cursor: not-allowed; }
+.adv-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
 
 .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; }
-.badge-ok { background: rgba(24,74,69,0.12); color: #184a45; }
-.badge-warn { background: rgba(192,57,43,0.12); color: #c0392b; }
+.badge-ok { background: var(--mc-success-bg); color: var(--mc-success); }
+.badge-warn { background: var(--mc-warning-bg); color: var(--mc-warning); }
 .badge-muted { background: var(--mc-bg-muted); color: var(--mc-text-secondary); }
 
-.issue-box { border: 1px solid rgba(192,57,43,0.3); background: rgba(192,57,43,0.06); border-radius: 10px; padding: 10px 12px; font-size: 12px; color: #c0392b; }
-.issue-box.ok { border-color: rgba(24,74,69,0.3); background: rgba(24,74,69,0.06); color: #184a45; }
+.issue-box { border: 1px solid var(--mc-danger-border); background: var(--mc-danger-bg); border-radius: var(--mc-radius-sm); padding: 10px 12px; font-size: 12px; color: var(--mc-danger); }
+.issue-box.ok { border-color: var(--mc-success); background: var(--mc-success-bg); color: var(--mc-success); }
 .issue-line { line-height: 1.6; }
 
-.adv-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.table-scroll { width: 100%; min-width: 0; overflow-x: auto; }
+.adv-table { width: 100%; min-width: 480px; border-collapse: collapse; font-size: 13px; }
 .adv-table th { text-align: left; padding: 8px 10px; color: var(--mc-text-tertiary); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.03em; border-bottom: 1px solid var(--mc-border-light); }
 .adv-table td { padding: 8px 10px; border-bottom: 1px solid var(--mc-border-light); color: var(--mc-text-primary); }
 .adv-table.compact td, .adv-table.compact th { padding: 6px 10px; }
 .cell-title { font-weight: 600; }
 .cell-actions { display: flex; gap: 12px; }
-.row-stale { background: rgba(192,57,43,0.04); }
+.row-stale { background: var(--mc-warning-bg); }
 
 .layer-tag { padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; }
-.tag-fact { background: rgba(24,74,69,0.12); color: #184a45; }
-.tag-exp { background: rgba(217,109,70,0.14); color: #b8552f; }
+.tag-fact { background: var(--mc-primary-bg); color: var(--mc-primary); }
+.tag-exp { background: var(--mc-success-bg); color: var(--mc-success); }
 .tag-other { background: var(--mc-bg-muted); color: var(--mc-text-secondary); }
 
 .layer-stats { display: flex; gap: 10px; flex-wrap: wrap; }
-.stat-chip { padding: 8px 14px; background: var(--mc-bg-muted); border-radius: 10px; font-size: 12px; color: var(--mc-text-secondary); }
+.stat-chip { padding: 8px 14px; background: var(--mc-bg-muted); border-radius: var(--mc-radius-sm); font-size: 12px; color: var(--mc-text-secondary); }
 .stat-chip b { font-size: 16px; color: var(--mc-text-primary); margin-right: 4px; }
-.stat-chip.stale b { color: #c0392b; }
+.stat-chip.stale b { color: var(--mc-warning); }
 
-.perm-agent-row { display: flex; align-items: center; gap: 10px; }
+.perm-agent-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .perm-agent-row label, .field-label { font-size: 12px; font-weight: 600; color: var(--mc-text-secondary); }
 .perm-add { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 8px; }
 .ck { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--mc-text-secondary); }
 
-.form-input { padding: 8px 12px; border: 1px solid var(--mc-border); border-radius: 10px; font-size: 13px; background: var(--mc-bg-muted); color: var(--mc-text-primary); outline: none; box-sizing: border-box; }
-.form-input:focus { border-color: var(--mc-primary); }
+.form-input { padding: 8px 12px; border: 1px solid var(--mc-border); border-radius: var(--mc-radius-sm); font-size: 13px; background: var(--mc-bg-elevated); color: var(--mc-text-primary); outline: none; box-sizing: border-box; }
+.form-input:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 .form-input.compact { padding: 6px 10px; }
 
-.link { background: none; border: none; color: var(--mc-primary); cursor: pointer; font-size: 12px; padding: 0; }
-.link-danger { background: none; border: none; color: #c0392b; cursor: pointer; font-size: 12px; padding: 0; }
+.link,
+.link-danger { min-height: 24px; padding: 0 6px; font-size: 12px; color: var(--mc-primary); }
+.link-danger { color: var(--mc-danger); }
 .empty-hint { color: var(--mc-text-tertiary); font-size: 13px; text-align: center; padding: 18px; }
 
 .kv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
-.kv { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; background: var(--mc-bg-muted); border-radius: 10px; }
+.kv { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; background: var(--mc-bg-muted); border-radius: var(--mc-radius-sm); }
 .kv span { font-size: 11px; color: var(--mc-text-tertiary); }
 .kv b { font-size: 14px; color: var(--mc-text-primary); }
-.dir-row { display: flex; gap: 8px; }
-.dir-row .form-input { flex: 1; }
+.dir-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.dir-row .form-input { flex: 1; min-width: 0; }
 .dir-editor { min-height: 100px; font-size: 12.5px; }
 
-.runs-box { border: 1px solid var(--mc-border-light); border-radius: 12px; padding: 12px; background: var(--mc-bg-muted); }
-.runs-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.runs-box { border: 1px solid var(--mc-border-light); border-radius: var(--mc-radius-lg); padding: 12px; background: var(--mc-bg-muted); }
+.runs-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
 </style>

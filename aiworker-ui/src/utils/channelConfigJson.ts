@@ -1,4 +1,4 @@
-import type { ChannelFieldDef } from '@/types'
+import type { ChannelFieldSpec } from '@/types'
 import { CHANNEL_FIELD_DEFS } from '@/types'
 
 export interface AccessControlValue {
@@ -20,7 +20,7 @@ export const defaultAccessControl = (): AccessControlValue => ({
   group_policy: 'open',
   allow_from: '',
   deny_message: '',
-  require_mention: false,
+  require_mention: true,
 })
 
 export const defaultRenderConfig = (): RenderConfigValue => ({
@@ -35,7 +35,7 @@ export function parseConfigJson(json?: string): Record<string, any> {
 }
 
 export function extractChannelFields(cfg: Record<string, any>, channelType: string): Record<string, any> {
-  const fields: ChannelFieldDef[] = CHANNEL_FIELD_DEFS[channelType] || []
+  const fields: ChannelFieldSpec[] = CHANNEL_FIELD_DEFS[channelType] || []
   // Backwards compat: legacy Telegram configs without connection_mode but with
   // webhook_url should be treated as webhook mode.
   if (channelType === 'telegram' && cfg.webhook_url && !cfg.connection_mode) {
@@ -56,7 +56,8 @@ export function extractAccessControl(cfg: Record<string, any>): AccessControlVal
     group_policy: cfg.group_policy || d.group_policy,
     allow_from: Array.isArray(cfg.allow_from) ? cfg.allow_from.join(', ') : (cfg.allow_from || ''),
     deny_message: cfg.deny_message || d.deny_message,
-    require_mention: cfg.require_mention === true,
+    // 服务端默认开启：缺省视为 true，只有显式 false 才关闭
+    require_mention: cfg.require_mention !== false,
   }
 }
 
@@ -79,7 +80,7 @@ export interface BuildConfigJsonInput {
 export function buildConfigJson(input: BuildConfigJsonInput): string {
   const cfg: Record<string, any> = {}
 
-  const fields: ChannelFieldDef[] = CHANNEL_FIELD_DEFS[input.channelType] || []
+  const fields: ChannelFieldSpec[] = CHANNEL_FIELD_DEFS[input.channelType] || []
   for (const f of fields) {
     const val = input.channelConfig[f.key]
     if (val !== undefined && val !== '' && val !== null) cfg[f.key] = val

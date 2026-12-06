@@ -71,6 +71,24 @@ public class FeishuMediaUploader implements MediaUploader {
     private static final Duration REMOTE_FETCH_TIMEOUT = Duration.ofSeconds(30);
 
     /**
+     * Upload attempts per payload. The SDK already sets a 30s request timeout;
+     * one retry covers the common transient cases (Wi-Fi handover, Feishu
+     * rate limiting, a one-off 5xx) without risking a duplicate-send UX when
+     * the failure is a genuine rejection. A retried upload may leave an
+     * orphaned media object when the first attempt actually landed — that is
+     * harmless (media is keyed, not user-visible) and cheaper than telling the
+     * user to resend the file.
+     */
+    private static final int UPLOAD_MAX_ATTEMPTS = 2;
+
+    /** Base backoff between upload attempts; overridable in tests. */
+    long uploadRetryBackoffMs = 300L;
+
+    /** Feishu rate-limit / frequency-control business codes. */
+    private static final java.util.Set<Integer> TRANSIENT_SDK_CODES =
+            java.util.Set.of(99991400, 99991401, 99991403);
+
+    /**
      * Extension → SDK {@code file_type} for the file endpoint. Anything
      * not on this list maps to {@code stream} (the SDK's catch-all).
      * Image extensions are intentionally absent — images go through
@@ -134,13 +152,15 @@ public class FeishuMediaUploader implements MediaUploader {
             File asFile = tempFile.toFile();
             Client client = clientFactory.client(request.channelId());
 
-            String mediaId = switch (effectiveType) {
-                case "image" -> uploadImage(client, asFile);
-                case "audio", "video", "file" -> uploadFile(
-                        client, asFile, effectiveType, request.fileName(),
-                        request.contentType(), request.durationMillis());
+            String uploadType = effectiveType;
+            String mediaId = switch (uploadType) {
+                case "image" -> uploadWithRetry(request.fileName(), "im.image.create",
+                        () -> uploadImage(client, asFile));
+                case "audio", "video", "file" -> uploadWithRetry(request.fileName(), "im.file.create",
+                        () -> uploadFile(client, asFile, uploadType, request.fileName(),
+                                request.contentType(), request.durationMillis()));
                 default -> throw new MediaUploadException(
-                        "Unsupported mediaType: " + effectiveType);
+                        "Unsupported mediaType: " + uploadType);
             };
 
             return new MediaUploadResult(mediaId, effectiveType, decision.downgradeNote());
@@ -162,6 +182,61 @@ public class FeishuMediaUploader implements MediaUploader {
     }
 
     // ------------------------------------------------------------------
+    // Retry policy
+    // ------------------------------------------------------------------
+
+    /** Marks failures worth retrying; anything else (validation, permissions) is terminal. */
+    static final class TransientUploadException extends MediaUploadException {
+        TransientUploadException(String message) {
+            super(message);
+        }
+    }
+
+    /**
+     * Run one upload attempt chain. Transient failures (SDK rate-limit codes,
+     * network/timeout exceptions) get one more attempt with linear backoff;
+     * size/format rejections and other business errors are surfaced
+     * immediately. Package-private + injectable backoff so the retry matrix is
+     * testable without a live SDK.
+     */
+    String uploadWithRetry(String fileName, String op,
+                           java.util.concurrent.Callable<String> attempt) throws Exception {
+        Exception last = null;
+        for (int i = 1; i <= UPLOAD_MAX_ATTEMPTS; i++) {
+            try {
+                return attempt.call();
+            } catch (MediaUploadException e) {
+                if (!(e instanceof TransientUploadException)) {
+                    throw e;
+                }
+                last = e;
+            } catch (Exception e) {
+                // SDK network errors / timeouts / IO on the staged file
+                last = e;
+            }
+            if (i < UPLOAD_MAX_ATTEMPTS) {
+                log.warn("[feishu-upload] {} attempt {}/{} failed ({}); retrying",
+                        op, i, UPLOAD_MAX_ATTEMPTS, last.getMessage());
+                try {
+                    Thread.sleep(uploadRetryBackoffMs * i);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    throw last;
+                }
+            }
+        }
+        throw last;
+    }
+
+    /** Build the right exception kind for an SDK failure response. */
+    private static MediaUploadException sdkFailure(String op, int code, String msg) {
+        String text = formatSdkError(op, code, msg);
+        return TRANSIENT_SDK_CODES.contains(code)
+                ? new TransientUploadException(text)
+                : new MediaUploadException(text);
+    }
+
+    // ------------------------------------------------------------------
     // SDK endpoint calls
     // ------------------------------------------------------------------
 
@@ -174,7 +249,7 @@ public class FeishuMediaUploader implements MediaUploader {
                 .build();
         CreateImageResp resp = client.im().v1().image().create(req);
         if (!resp.success()) {
-            throw new MediaUploadException(formatSdkError("im.image.create", resp.getCode(), resp.getMsg()));
+            throw sdkFailure("im.image.create", resp.getCode(), resp.getMsg());
         }
         return resp.getData().getImageKey();
     }
@@ -194,7 +269,7 @@ public class FeishuMediaUploader implements MediaUploader {
                 .build();
         CreateFileResp resp = client.im().v1().file().create(req);
         if (!resp.success()) {
-            throw new MediaUploadException(formatSdkError("im.file.create", resp.getCode(), resp.getMsg()));
+            throw sdkFailure("im.file.create", resp.getCode(), resp.getMsg());
         }
         return resp.getData().getFileKey();
     }

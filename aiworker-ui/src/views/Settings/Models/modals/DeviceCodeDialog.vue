@@ -3,7 +3,7 @@
     <div class="modal device-modal">
       <div class="modal-header">
         <h2>{{ t('settings.model.oauthDeviceTitle') }}</h2>
-        <button class="modal-close" @click="$emit('close')">×</button>
+        <button class="modal-close" :aria-label="t('common.close')" @click="$emit('close')">×</button>
       </div>
       <div class="modal-body device-body">
         <p class="device-step">{{ t('settings.model.oauthDeviceStep1') }}</p>
@@ -19,7 +19,7 @@
         <p class="device-step">{{ t('settings.model.oauthDeviceStep2') }}</p>
         <div class="device-code-row">
           <code class="device-code">{{ userCode }}</code>
-          <button class="btn-copy" type="button" @click="copyCode">
+          <button class="mc-btn mc-btn--secondary btn-copy" type="button" @click="copyCode">
             {{ copied ? t('settings.model.copied') : t('settings.model.copy') }}
           </button>
         </div>
@@ -29,7 +29,7 @@
         </p>
       </div>
       <div class="modal-footer">
-        <button class="btn-secondary" @click="$emit('close')">
+        <button class="mc-btn mc-btn--secondary" @click="$emit('close')">
           {{ t('common.cancel') }}
         </button>
       </div>
@@ -97,7 +97,7 @@ async function copyCode() {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(124, 63, 30, 0.45);
+  background: var(--device-code-dialog-modal-overlay-bg);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -105,13 +105,14 @@ async function copyCode() {
   z-index: 1000;
 }
 .modal {
-  background: var(--mc-bg-elevated);
-  border-radius: 16px;
+  background: var(--mc-card-bg);
+  border: 1px solid var(--mc-border);
+  border-radius: var(--mc-radius-xl);
   width: 100%;
   max-width: 480px;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--mc-shadow-strong);
 }
 .modal-header,
 .modal-footer {
@@ -139,6 +140,11 @@ async function copyCode() {
   cursor: pointer;
   line-height: 1;
 }
+.modal-close:focus-visible {
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 2px;
+  border-radius: var(--mc-radius-sm);
+}
 .device-body {
   padding: 24px 20px;
   display: flex;
@@ -152,7 +158,7 @@ async function copyCode() {
 }
 .device-link {
   display: inline-block;
-  font-family: var(--mc-mono, monospace);
+  font-family: var(--mc-font-mono);
   font-size: 14px;
   color: var(--mc-primary);
   word-break: break-all;
@@ -163,45 +169,24 @@ async function copyCode() {
   gap: 12px;
 }
 .device-code {
-  font-family: var(--mc-mono, ui-monospace, SFMono-Regular, monospace);
+  font-family: var(--mc-font-mono);
   font-size: 28px;
   letter-spacing: 6px;
   font-weight: 700;
   padding: 14px 20px;
-  background: var(--mc-bg-sunken);
-  border-radius: 10px;
+  background: var(--mc-bg-muted);
+  border-radius: var(--mc-radius-md);
   color: var(--mc-text-primary);
   user-select: all;
   flex: 1;
   text-align: center;
 }
 .btn-copy {
-  border: 1px solid var(--mc-border);
-  background: var(--mc-bg-elevated);
-  color: var(--mc-text-primary);
-  border-radius: 8px;
-  padding: 8px 14px;
-  font-size: 13px;
-  cursor: pointer;
-}
-.btn-copy:hover {
-  background: var(--mc-bg-sunken);
+  flex-shrink: 0;
 }
 .device-countdown {
   margin-top: 4px;
   font-size: 12px;
   color: var(--mc-text-tertiary);
-}
-.btn-secondary {
-  border: 1px solid var(--mc-border);
-  background: var(--mc-bg-elevated);
-  color: var(--mc-text-primary);
-  border-radius: 10px;
-  padding: 9px 14px;
-  font-size: 14px;
-  cursor: pointer;
-}
-.btn-secondary:hover {
-  background: var(--mc-bg-sunken);
 }
 </style>

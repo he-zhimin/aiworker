@@ -80,6 +80,10 @@ public class ToolGuardAuditService {
             entity.setMaxSeverity(evaluation.maxSeverity() != null ? evaluation.maxSeverity().name() : null);
             entity.setPendingId(pendingId);
             entity.setAutoApproveOutcome(autoApproveOutcome);
+            entity.setUserMessageId(context.userMessageId());
+            entity.setRunId(context.runId());
+            entity.setTraceId(context.traceId());
+            entity.setToolCallId(context.toolCallId());
 
             if (evaluation.hasFindings()) {
                 entity.setFindingsJson(serializeFindings(evaluation));

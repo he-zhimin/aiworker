@@ -1,4 +1,7 @@
-// @vitest-environment happy-dom
+// jsdom, not happy-dom: under happy-dom 20 DOMPurify unwraps root elements
+// (cached Node.prototype getters return ''), hiding the echarts/mermaid block
+// wrappers this file asserts on. See product-cards.test.ts for details.
+// @vitest-environment jsdom
 import { describe, it, expect } from 'vitest'
 import { useMarkdownRenderer } from '../useMarkdownRenderer'
 

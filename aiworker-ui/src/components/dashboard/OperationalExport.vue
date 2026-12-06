@@ -274,7 +274,7 @@ async function doDownload() {
 .oe-trigger:hover {
   border-color: var(--mc-primary);
   background: var(--mc-primary);
-  color: #fff;
+  color: var(--operational-export-oe-trigger-hover-text);
 }
 
 .oe-body {
@@ -297,7 +297,7 @@ async function doDownload() {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--mc-primary-soft, rgba(217, 119, 87, 0.12));
+  background: var(--mc-primary-soft);
   color: var(--mc-primary);
 }
 .oe-intro__desc {
@@ -327,7 +327,7 @@ async function doDownload() {
 }
 .oe-quick__chip.is-active {
   border-color: var(--mc-primary);
-  background: var(--mc-primary-soft, rgba(217, 119, 87, 0.12));
+  background: var(--mc-primary-soft);
   color: var(--mc-primary);
   font-weight: 600;
 }
@@ -359,8 +359,8 @@ async function doDownload() {
   font-size: 13px;
 }
 .oe-alert--error {
-  background: var(--mc-danger-bg, rgba(239, 68, 68, 0.08));
-  color: var(--mc-danger, #ef4444);
+  background: var(--mc-danger-bg);
+  color: var(--mc-danger);
 }
 
 .oe-progress {
@@ -386,11 +386,11 @@ async function doDownload() {
   animation: oe-ring-rotate 80s linear infinite;
 }
 .oe-ring__track {
-  stroke: var(--mc-border-light, #e5e7eb);
+  stroke: var(--mc-border-light);
   stroke-width: 8;
 }
 .oe-ring__arc {
-  stroke: var(--mc-primary, #4f7aff);
+  stroke: var(--mc-primary);
   stroke-width: 8;
   stroke-linecap: round;
   transition: stroke-dashoffset 0.6s cubic-bezier(0.4, 0, 0.2, 1);
@@ -436,7 +436,7 @@ async function doDownload() {
   text-align: center;
 }
 .oe-done__icon {
-  color: var(--mc-success, #67c23a);
+  color: var(--mc-success);
 }
 .oe-done__title {
   margin: 0;

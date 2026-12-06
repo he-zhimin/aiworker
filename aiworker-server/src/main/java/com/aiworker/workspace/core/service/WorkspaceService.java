@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.aiworker.exception.aiworkerException;
 import com.aiworker.i18n.I18nService;
+import com.aiworker.wiki.model.WikiKnowledgeBaseEntity;
 import com.aiworker.wiki.service.WikiKnowledgeBaseService;
 import com.aiworker.workspace.conversation.model.ConversationEntity;
 import com.aiworker.workspace.conversation.repository.ConversationMapper;
@@ -215,21 +216,27 @@ public class WorkspaceService {
         return entity;
     }
 
+    @Transactional
     public void delete(Long id) {
         WorkspaceEntity existing = getById(id);
         if (DEFAULT_SLUG.equals(existing.getSlug())) {
             throw new aiworkerException("err.workspace.cannot_delete_default", "不能删除默认工作区");
         }
-        // Refuse to delete a workspace that still owns wiki knowledge bases —
-        // dropping the workspace row would orphan them. The caller must delete
-        // the knowledge bases first.
-        int kbCount = wikiKnowledgeBaseService.listByWorkspace(id).size();
-        if (kbCount > 0) {
-            throw new aiworkerException("err.workspace.not_empty", 409,
-                    "工作区下还有 " + kbCount + " 个知识库，请先删除知识库再删除工作区");
+        // Cascade delete first: knowledge bases own the only workspace-scoped
+        // child rows (pages/chunks/raw materials/citations/jobs). Deleting the
+        // workspace row on its own would orphan all of that data, which is why
+        // deletion used to fail while KBs were present. Deleting the KB through
+        // its service also cascades the children in the same transaction.
+        List<WikiKnowledgeBaseEntity> kbs = wikiKnowledgeBaseService.listByWorkspace(id);
+        for (WikiKnowledgeBaseEntity kb : kbs) {
+            wikiKnowledgeBaseService.delete(kb.getId());
         }
+        // Drop member associations so no membership rows outlive the workspace.
+        memberMapper.delete(new LambdaQueryWrapper<WorkspaceMemberEntity>()
+                .eq(WorkspaceMemberEntity::getWorkspaceId, id));
         workspaceMapper.deleteById(id);
-        log.info("Deleted workspace: {} (id={})", existing.getName(), id);
+        log.info("Deleted workspace: {} (id={}, knowledgeBases={})",
+                existing.getName(), id, kbs.size());
     }
 
     // ==================== 成员管理 ====================

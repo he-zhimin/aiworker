@@ -8,6 +8,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import com.aiworker.common.result.R;
+import com.aiworker.exception.aiworkerException;
+import com.aiworker.trigger.dispatch.WorkflowGraphLoader;
 import com.aiworker.workflow.compiler.PublishContext;
 import com.aiworker.workflow.compiler.WorkflowAclPort;
 import com.aiworker.workflow.compiler.WorkflowCompileFailedException;
@@ -19,9 +21,13 @@ import com.aiworker.workflow.model.WorkflowRunStepEntity;
 import com.aiworker.workflow.repository.WorkflowRunMapper;
 import com.aiworker.workflow.repository.WorkflowRunPauseMapper;
 import com.aiworker.workflow.repository.WorkflowRunStepMapper;
+import com.aiworker.workflow.runtime.WorkflowRunRequest;
+import com.aiworker.workflow.runtime.WorkflowRunResult;
+import com.aiworker.workflow.runtime.WorkflowRunner;
 import com.aiworker.workflow.service.WorkflowService;
 
 import java.util.List;
+import java.util.Map;
 import com.aiworker.workspace.core.annotation.RequireWorkspaceRole;
 
 /**
@@ -42,6 +48,8 @@ public class WorkflowController {
     private final WorkflowRunPauseMapper pauseMapper;
     private final WorkflowCompiler compiler;
     private final WorkflowAclPort aclPort;
+    private final WorkflowGraphLoader graphLoader;
+    private final WorkflowRunner workflowRunner;
     /** Optional — only present when the LLM module is wired (production).
      *  Tests that don't boot the chat-model factory get a null and the
      *  /draft/generate endpoint returns 503 instead of crashing. */
@@ -170,6 +178,39 @@ public class WorkflowController {
                           @RequestHeader("X-Workspace-Id") long workspaceId) {
         workflowService.delete(id, workspaceId);
         return R.ok();
+    }
+
+    @Operation(summary = "Run the workflow's latest published revision immediately.")
+    @PostMapping("/{id}/runs")
+    @RequireWorkspaceRole("admin")
+    public R<WorkflowRunResult> runNow(@PathVariable long id,
+                                       @RequestBody(required = false) ManualRunRequest body,
+                                       @RequestParam(value = "userId", required = false) Long userId,
+                                       @RequestHeader("X-Workspace-Id") long workspaceId) {
+        WorkflowEntity workflow = workflowService.get(id, workspaceId);
+        if (workflow == null) {
+            throw new aiworkerException(404, "workflow not found: workflowId=" + id
+                    + ", workspaceId=" + workspaceId);
+        }
+        if (Boolean.FALSE.equals(workflow.getEnabled())) {
+            throw new aiworkerException(409, "workflow is disabled: workflowId=" + id);
+        }
+        if (workflow.getLatestRevisionId() == null) {
+            throw new aiworkerException(400, "workflow has no published revision: workflowId=" + id);
+        }
+        WorkflowGraphLoader.Loaded loaded = graphLoader.load(id, workspaceId);
+        if (loaded.graph() == null) {
+            throw new aiworkerException(409, "workflow published revision is not executable: workflowId="
+                    + id + ", revisionId=" + workflow.getLatestRevisionId());
+        }
+        Map<String, Object> inputs = body == null || body.inputs() == null ? Map.of() : body.inputs();
+        WorkflowRunResult result = workflowRunner.run(loaded.graph(), new WorkflowRunRequest(
+                id,
+                loaded.revisionId(),
+                workspaceId,
+                "manual:" + (userId == null ? "anonymous" : userId),
+                inputs));
+        return R.ok(result);
     }
 
     @Operation(summary = "List the most recent runs for a workflow.")
@@ -303,6 +344,8 @@ public class WorkflowController {
         }
         return ResponseEntity.ok(R.ok());
     }
+
+    public record ManualRunRequest(Map<String, Object> inputs) {}
 
     public record DraftGenerateRequest(String description) {}
 

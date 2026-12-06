@@ -1,22 +1,23 @@
 <template>
   <div class="settings-section feature-flags-section">
-    <div class="section-header">
-      <h2 class="section-title">{{ t('settings.featureFlags.title') }}</h2>
-      <p class="section-desc">{{ t('settings.featureFlags.description') }}</p>
+    <div class="section-header mc-page-header">
+      <div class="mc-page-header__main">
+        <h2 class="section-title mc-page-title">{{ t('settings.featureFlags.title') }}</h2>
+        <p class="section-desc mc-page-desc">{{ t('settings.featureFlags.description') }}</p>
+      </div>
     </div>
 
-    <div v-if="loading" class="settings-card state-card">
-      <el-icon class="is-loading"><Loading /></el-icon>
-      <span>{{ t('common.loading') }}</span>
-    </div>
+    <McStateView v-if="loading" state="loading" :title="t('common.loading')" />
 
-    <div v-else-if="error" class="settings-card state-card state-card--error">
-      <el-icon><WarningFilled /></el-icon>
-      <span>{{ error }}</span>
-      <button class="btn-secondary" @click="load">{{ t('common.retry', 'Retry') }}</button>
-    </div>
+    <McStateView
+      v-else-if="error"
+      state="error"
+      :title="error"
+      :retry-text="t('common.retry', 'Retry')"
+      @retry="load"
+    />
 
-    <div v-else-if="flags.length > 0" class="settings-card">
+    <div v-else-if="flags.length > 0" class="settings-card mc-surface-card">
       <div
         v-for="flag in flags"
         :key="flag.flagKey"
@@ -60,9 +61,7 @@
       </div>
     </div>
 
-    <div v-else class="settings-card state-card">
-      <span>{{ t('settings.featureFlags.empty') }}</span>
-    </div>
+    <McStateView v-else state="empty" :title="t('settings.featureFlags.empty')" />
 
     <p class="section-footer-note">{{ t('settings.featureFlags.footer') }}</p>
   </div>
@@ -72,7 +71,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { mcToast } from '@/composables/useMcToast'
-import { Loading, WarningFilled } from '@element-plus/icons-vue'
+import McStateView from '@/components/common/McStateView.vue'
 import { featureFlagApi, type FeatureFlag } from '@/api/index'
 
 const { t, getLocaleMessage, locale } = useI18n()
@@ -150,11 +149,8 @@ onMounted(load)
 
 <style scoped>
 .settings-section { width: 100%; }
-.section-header { display: flex; flex-direction: column; gap: 6px; margin-bottom: 20px; }
-.section-title { margin: 0; font-size: 22px; font-weight: 700; color: var(--mc-text-primary); }
-.section-desc { margin: 0; font-size: 14px; color: var(--mc-text-secondary); }
 
-.settings-card { background: var(--mc-bg-elevated); border: 1px solid var(--mc-border); border-radius: 16px; padding: 18px; box-shadow: 0 8px 24px rgba(124, 63, 30, 0.04); width: 100%; }
+.settings-card { padding: 18px; width: 100%; }
 .setting-item { display: flex; justify-content: space-between; gap: 20px; padding: 16px 0; border-bottom: 1px solid var(--mc-border-light); }
 .setting-item:last-child { border-bottom: none; }
 .setting-info { flex: 1; min-width: 0; }
@@ -169,9 +165,6 @@ onMounted(load)
 .toggle-switch input:checked + .toggle-slider { background: var(--mc-primary); }
 .toggle-switch input:checked + .toggle-slider::before { transform: translateX(20px); }
 .toggle-switch input:disabled + .toggle-slider { opacity: 0.5; cursor: not-allowed; }
-
-.btn-secondary { border: 1px solid var(--mc-border); border-radius: 10px; padding: 6px 12px; font-size: 13px; cursor: pointer; background: var(--mc-bg-elevated); color: var(--mc-text-primary); transition: all 0.15s; }
-.btn-secondary:hover { background: var(--mc-bg-sunken); }
 
 .flag-key {
   font-family: var(--mc-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
@@ -211,18 +204,6 @@ onMounted(load)
   display: flex;
   gap: 12px;
   flex-wrap: wrap;
-}
-
-.state-card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 18px;
-  color: var(--mc-text-secondary);
-}
-
-.state-card--error {
-  color: var(--el-color-danger);
 }
 
 .section-footer-note {

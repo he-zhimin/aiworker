@@ -85,20 +85,20 @@
           </div>
         </div>
         <div class="modal-footer">
-          <button class="btn-secondary" @click="close">{{ t('common.cancel') }}</button>
+          <button class="mc-btn mc-btn--ghost" @click="close">{{ t('common.cancel') }}</button>
           <button
             v-if="!result"
-            class="btn-primary"
+            class="mc-btn mc-btn--primary"
             :disabled="loading || !description.trim()"
             @click="onGenerate"
           >
             {{ loading ? t('workflows.generate.running') : t('workflows.generate.submit') }}
           </button>
           <template v-else>
-            <button class="btn-secondary" @click="onRetry">
+            <button class="mc-btn mc-btn--secondary" @click="onRetry">
               {{ t('workflows.generate.retry') }}
             </button>
-            <button class="btn-primary" :disabled="loading || previewCompiling" @click="onAccept">
+            <button class="mc-btn mc-btn--primary" :disabled="loading || previewCompiling" @click="onAccept">
               {{ previewCompiling ? t('workflows.generate.compileChecking') : t('workflows.generate.accept') }}
             </button>
           </template>
@@ -293,7 +293,7 @@ function onAccept() {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(15, 10, 8, 0.45);
+  background: var(--generate-workflow-dialog-modal-overlay-bg);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -303,9 +303,10 @@ function onAccept() {
 .modal {
   width: 640px;
   max-width: 100%;
-  background: var(--mc-bg-elevated);
+  background: var(--mc-card-bg);
   border: 1px solid var(--mc-border);
-  border-radius: 14px;
+  border-radius: var(--mc-radius-xl);
+  box-shadow: var(--mc-shadow-strong);
   overflow: hidden;
   max-height: 80vh;
   display: flex;
@@ -324,19 +325,24 @@ function onAccept() {
   font-weight: 600;
 }
 .modal-close {
-  width: 26px;
-  height: 26px;
+  width: var(--mc-icon-button-size);
+  height: var(--mc-icon-button-size);
   border: none;
   background: none;
   color: var(--mc-text-tertiary);
   font-size: 22px;
+  line-height: 1;
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: var(--mc-radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .modal-close:hover {
   background: var(--mc-bg-muted);
   color: var(--mc-text-primary);
 }
+.modal-close:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 .modal-body {
   padding: 18px;
   overflow-y: auto;
@@ -357,7 +363,7 @@ function onAccept() {
   padding: 10px;
   background: var(--mc-bg-sunken);
   border: 1px solid var(--mc-border-light);
-  border-radius: 8px;
+  border-radius: var(--mc-radius-md);
 }
 .picker-label {
   font-size: 11px;
@@ -371,13 +377,15 @@ function onAccept() {
   letter-spacing: 0;
 }
 .picker-select {
-  padding: 7px 9px;
+  min-height: var(--mc-control-height);
+  padding: 0 9px;
   border: 1px solid var(--mc-border);
-  border-radius: 6px;
-  background: var(--mc-bg-elevated);
+  border-radius: var(--mc-radius-sm);
+  background: var(--mc-card-bg);
   color: var(--mc-text-primary);
   font-size: 13px;
 }
+.picker-select:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 1px; }
 .picker-desc {
   margin: 4px 0 0;
   font-size: 11.5px;
@@ -387,26 +395,32 @@ function onAccept() {
 .form-input,
 .form-textarea {
   width: 100%;
-  padding: 9px 12px;
+  min-height: var(--mc-control-height);
+  padding: 0 12px;
   border: 1px solid var(--mc-border);
-  border-radius: 8px;
-  background: var(--mc-bg-sunken);
+  border-radius: var(--mc-radius-sm);
+  background: var(--mc-card-bg);
   color: var(--mc-text-primary);
   font-size: 13.5px;
   box-sizing: border-box;
   font-family: inherit;
 }
-.form-textarea { resize: vertical; }
+.form-textarea { resize: vertical; padding: 8px 12px; }
 .form-input:focus,
 .form-textarea:focus {
   outline: none;
   border-color: var(--mc-primary);
 }
+.form-input:focus-visible,
+.form-textarea:focus-visible {
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 1px;
+}
 .generate-result {
   margin-top: 6px;
   padding: 12px;
   border: 1px solid var(--mc-border-light);
-  border-radius: 8px;
+  border-radius: var(--mc-radius-md);
   background: var(--mc-bg-sunken);
   display: flex;
   flex-direction: column;
@@ -423,11 +437,11 @@ function onAccept() {
 .status-pill {
   font-size: 11px;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--mc-radius-full);
   font-weight: 500;
 }
-.status-pill.ok { background: rgba(46, 204, 113, 0.18); color: #1e8449; }
-.status-pill.err { background: rgba(231, 76, 60, 0.14); color: var(--mc-danger); }
+.status-pill.ok { background: var(--generate-workflow-dialog-status-pill-ok-bg); color: var(--generate-workflow-dialog-status-pill-ok-text); }
+.status-pill.err { background: var(--generate-workflow-dialog-status-pill-err-bg); color: var(--mc-danger); }
 .status-pill.pending { background: var(--mc-bg-muted); color: var(--mc-text-secondary); }
 .result-desc { margin: 0; font-size: 12.5px; color: var(--mc-text-secondary); }
 .result-list { margin: 4px 0 0; padding: 0 0 0 4px; list-style: none; font-size: 12px; }
@@ -436,21 +450,21 @@ function onAccept() {
   display: inline-block;
   padding: 1px 6px;
   margin-right: 5px;
-  border-radius: 3px;
+  border-radius: var(--mc-radius-sm);
   background: var(--mc-bg-muted);
   font-size: 10px;
   color: var(--mc-text-tertiary);
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
-.result-tag.warn { background: rgba(245, 158, 11, 0.16); color: #b45309; }
-.result-tag.err { background: rgba(231, 76, 60, 0.14); color: var(--mc-danger); }
+.result-tag.warn { background: var(--generate-workflow-dialog-result-tag-warn-bg); color: var(--generate-workflow-dialog-result-tag-warn-text); }
+.result-tag.err { background: var(--generate-workflow-dialog-result-tag-err-bg); color: var(--mc-danger); }
 .err-path {
-  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-family: var(--mc-font-mono);
   font-size: 11px;
   background: var(--mc-bg-muted);
   padding: 1px 5px;
-  border-radius: 3px;
+  border-radius: var(--mc-radius-sm);
   margin-right: 5px;
 }
 .trigger-drafts {
@@ -477,11 +491,11 @@ function onAccept() {
   align-items: baseline;
 }
 .trigger-drafts code {
-  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-family: var(--mc-font-mono);
   font-size: 11px;
   background: var(--mc-bg-muted);
   padding: 1px 6px;
-  border-radius: 3px;
+  border-radius: var(--mc-radius-sm);
   flex: 0 0 auto;
 }
 .trigger-drafts .td-name {
@@ -499,12 +513,12 @@ function onAccept() {
 }
 .result-raw pre {
   margin: 6px 0 0;
-  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-family: var(--mc-font-mono);
   font-size: 11px;
   background: var(--mc-bg-elevated);
   border: 1px solid var(--mc-border-light);
   padding: 8px;
-  border-radius: 6px;
+  border-radius: var(--mc-radius-sm);
   white-space: pre-wrap;
   word-break: break-word;
   max-height: 200px;
@@ -516,30 +530,5 @@ function onAccept() {
   gap: 8px;
   padding: 12px 18px 16px;
   border-top: 1px solid var(--mc-border-light);
-}
-.btn-primary,
-.btn-secondary {
-  padding: 8px 16px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  border: 1px solid transparent;
-}
-.btn-primary {
-  background: var(--mc-primary);
-  color: var(--mc-text-inverse, #ffffff);
-  border-color: var(--mc-primary);
-}
-.btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
-.btn-primary:hover:not(:disabled) { background: var(--mc-primary-hover, var(--mc-primary)); }
-.btn-secondary {
-  background: transparent;
-  color: var(--mc-text-secondary);
-  border-color: var(--mc-border);
-}
-.btn-secondary:hover {
-  background: var(--mc-bg-muted);
-  color: var(--mc-text-primary);
 }
 </style>

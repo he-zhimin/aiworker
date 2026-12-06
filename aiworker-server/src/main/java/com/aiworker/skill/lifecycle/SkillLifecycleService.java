@@ -15,6 +15,7 @@ import com.aiworker.skill.repository.SkillMapper;
 import com.aiworker.skill.runtime.SkillRuntimeService;
 import com.aiworker.skill.workspace.SkillWorkspaceManager;
 import com.aiworker.skill.workspace.SkillWorkspaceProperties;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -268,7 +269,7 @@ public class SkillLifecycleService {
      *                           builtin (never curatable in the first place)
      */
     public SkillEntity setAdopted(Long id, boolean adopt) {
-        return setAdopted(id, adopt, 1L);
+        return setAdopted(id, adopt, WorkspaceDefaults.id());
     }
 
     public SkillEntity setAdopted(Long id, boolean adopt, Long workspaceId) {
@@ -304,7 +305,7 @@ public class SkillLifecycleService {
      * everything at once.
      */
     public List<Map<String, Object>> listUnmanaged() {
-        return listUnmanaged(1L);
+        return listUnmanaged(WorkspaceDefaults.id());
     }
 
     public List<Map<String, Object>> listUnmanaged(Long workspaceId) {
@@ -316,7 +317,7 @@ public class SkillLifecycleService {
      * hand back. Without it adoption would be one-way from the UI.
      */
     public List<Map<String, Object>> listManaged() {
-        return listManaged(1L);
+        return listManaged(WorkspaceDefaults.id());
     }
 
     public List<Map<String, Object>> listManaged(Long workspaceId) {
@@ -365,7 +366,7 @@ public class SkillLifecycleService {
     }
 
     private static Long normalizeWorkspaceId(Long workspaceId) {
-        return workspaceId != null && workspaceId > 0 ? workspaceId : 1L;
+        return WorkspaceDefaults.orDefault(workspaceId);
     }
 
     /**

@@ -33,9 +33,9 @@
           </div>
         </div>
         <div class="modal-footer">
-          <button class="btn-secondary" @click="close">{{ t('common.cancel') }}</button>
+          <button class="mc-btn mc-btn--ghost" @click="close">{{ t('common.cancel') }}</button>
           <button
-            class="btn-primary"
+            class="mc-btn mc-btn--primary"
             :disabled="loading || !form.name.trim()"
             @click="handleSubmit"
           >
@@ -106,7 +106,7 @@ function handleSubmit() {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(15, 10, 8, 0.45);
+  background: var(--create-workflow-dialog-modal-overlay-bg);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -117,10 +117,10 @@ function handleSubmit() {
 .modal {
   width: 480px;
   max-width: 100%;
-  background: var(--mc-bg-elevated);
+  background: var(--mc-card-bg);
   border: 1px solid var(--mc-border);
-  border-radius: 14px;
-  box-shadow: 0 16px 48px rgba(25, 14, 8, 0.18);
+  border-radius: var(--mc-radius-xl);
+  box-shadow: var(--mc-shadow-strong);
   overflow: hidden;
   animation: slideUp 0.2s ease;
 }
@@ -138,15 +138,15 @@ function handleSubmit() {
   margin: 0;
 }
 .modal-close {
-  width: 26px;
-  height: 26px;
+  width: var(--mc-icon-button-size);
+  height: var(--mc-icon-button-size);
   border: none;
   background: none;
   color: var(--mc-text-tertiary);
   font-size: 22px;
   line-height: 1;
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: var(--mc-radius-sm);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -157,6 +157,7 @@ function handleSubmit() {
   background: var(--mc-bg-muted);
   color: var(--mc-text-primary);
 }
+.modal-close:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 .modal-body {
   padding: 18px;
   display: flex;
@@ -175,23 +176,28 @@ function handleSubmit() {
 }
 .form-input {
   width: 100%;
-  padding: 9px 12px;
+  min-height: var(--mc-control-height);
+  padding: 0 12px;
   border: 1px solid var(--mc-border);
-  border-radius: 8px;
-  background: var(--mc-bg-sunken);
+  border-radius: var(--mc-radius-sm);
+  background: var(--mc-card-bg);
   color: var(--mc-text-primary);
   font-size: 13.5px;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition: border-color 0.15s;
   box-sizing: border-box;
   font-family: inherit;
 }
 .form-input:focus {
   outline: none;
   border-color: var(--mc-primary);
-  box-shadow: 0 0 0 3px rgba(217, 119, 87, 0.12);
+}
+.form-input:focus-visible {
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 1px;
 }
 .form-textarea {
   resize: vertical;
+  padding: 8px 12px;
   font-family: inherit;
 }
 .modal-footer {
@@ -200,37 +206,6 @@ function handleSubmit() {
   gap: 8px;
   padding: 12px 18px 16px;
   border-top: 1px solid var(--mc-border-light);
-}
-.btn-primary,
-.btn-secondary {
-  padding: 8px 16px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  border: 1px solid transparent;
-  transition: background 0.15s, border-color 0.15s;
-}
-.btn-primary {
-  background: var(--mc-primary);
-  color: var(--mc-text-inverse, #ffffff);
-  border-color: var(--mc-primary);
-}
-.btn-primary:hover:not(:disabled) {
-  background: var(--mc-primary-hover, var(--mc-primary));
-}
-.btn-primary:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-.btn-secondary {
-  background: transparent;
-  color: var(--mc-text-secondary);
-  border-color: var(--mc-border);
-}
-.btn-secondary:hover {
-  background: var(--mc-bg-muted);
-  color: var(--mc-text-primary);
 }
 
 @keyframes fadeIn {

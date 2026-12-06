@@ -13,6 +13,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *         enabled: true
  *         failure-threshold: 3      # consecutive failures before cooldown
  *         cooldown-ms: 300000       # 5 minutes
+ *         cooldown-jitter-ratio: 0.2    # additive jitter so providers don't all retry in lockstep
  *         billing-readmit-ms: 3600000   # auto-readmit a BILLING-evicted provider after 1h (0 = never)
  *         auth-readmit-ms: 1800000      # auto-readmit an AUTH-evicted provider after 30min (0 = never)
  * </pre>
@@ -28,6 +29,15 @@ public class ProviderHealthProperties {
 
     /** Cooldown window in milliseconds. */
     private long cooldownMs = 300_000L;
+
+    /**
+     * Extra random cooldown added on top of {@link #cooldownMs}, as a ratio of
+     * the base window. Prevents a fleet of nodes / conversations from probing
+     * a recovering provider at the same instant. Never applied to a
+     * provider-stated retry window (those are honoured as stated, only ever
+     * extended, never shortened). {@code 0} disables jitter.
+     */
+    private double cooldownJitterRatio = 0.2;
 
     /**
      * TTL after which a provider HARD-removed for BILLING is lazily readmitted
@@ -56,6 +66,11 @@ public class ProviderHealthProperties {
     public long getCooldownMs() { return cooldownMs; }
     public void setCooldownMs(long cooldownMs) {
         this.cooldownMs = Math.max(1000, cooldownMs);
+    }
+
+    public double getCooldownJitterRatio() { return cooldownJitterRatio; }
+    public void setCooldownJitterRatio(double cooldownJitterRatio) {
+        this.cooldownJitterRatio = Math.max(0.0, Math.min(1.0, cooldownJitterRatio));
     }
 
     public long getBillingReadmitMs() { return billingReadmitMs; }

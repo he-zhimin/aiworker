@@ -111,6 +111,19 @@ public class WikiPageTypeProfileService {
     }
 
     /**
+     * The OKF concept type declared for a pageType, or {@code null} when the
+     * profile does not override it. Callers fall back to the default
+     * pageType→OKF mapping.
+     */
+    public String resolveOkfType(Long kbId, String pageType) {
+        WikiPageTypeDef def = resolveProfile(kbId).get(pageType);
+        if (def == null || def.getOkfType() == null || def.getOkfType().isBlank()) {
+            return null;
+        }
+        return def.getOkfType().trim();
+    }
+
+    /**
      * The per-stage LLM instruction declared for a pageType, or empty string.
      * {@code stage} is {@code route} / {@code create} / {@code merge}. Used to
      * inject type-specific guidance into the corresponding stage prompt.

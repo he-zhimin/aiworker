@@ -1375,13 +1375,21 @@ public abstract class BaseAgent {
         if (relativePath == null || relativePath.isBlank()) {
             return null;
         }
+        // Remote URLs are not local files. Paths.get("https://…") throws
+        // InvalidPathException on Windows ('<colon>'), which used to abort the
+        // whole turn for channel messages that hadn't been downloaded yet.
+        // Returning null routes the part into the skip notice instead.
+        String trimmed = relativePath.trim();
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+            return null;
+        }
         // 1. 如果已经是绝对路径且存在，直接用
-        Path path = Paths.get(relativePath);
+        Path path = Paths.get(trimmed);
         if (path.isAbsolute() && Files.exists(path)) {
             return path;
         }
         // 2. 相对于 Spring Boot 工作目录解析
-        Path resolved = Paths.get(System.getProperty("user.dir")).resolve(relativePath);
+        Path resolved = Paths.get(System.getProperty("user.dir")).resolve(trimmed);
         if (Files.exists(resolved)) {
             return resolved;
         }

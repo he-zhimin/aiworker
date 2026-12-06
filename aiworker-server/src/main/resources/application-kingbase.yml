@@ -12,8 +12,8 @@ spring:
     #   loginTimeout=10    — 数据库登录超时（秒）
     url: jdbc:kingbase8://${DB_HOST:localhost}:${DB_PORT:54321}/${DB_NAME:aiworker}?currentSchema=aiworker&connectTimeout=10&socketTimeout=30&loginTimeout=10
     driver-class-name: com.kingbase8.Driver
-    username: ${DB_USERNAME:system}
-    password: ${DB_PASSWORD:Admin2026@123}
+    username: ${DB_USERNAME:}
+    password: ${DB_PASSWORD:}
     hikari:
       maximum-pool-size: 30
       minimum-idle: 5

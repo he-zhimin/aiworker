@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Runs a single {@link WikiTransformationEntity} against a source raw
@@ -148,7 +149,7 @@ public class WikiTransformationExecutor {
         // Global templates have a null workspace_id; the run row requires one, so
         // fall back to the default workspace for bookkeeping (run visibility is
         // gated by the KB's workspace, not this field).
-        run.setWorkspaceId(transformation.getWorkspaceId() != null ? transformation.getWorkspaceId() : 1L);
+        run.setWorkspaceId(WorkspaceDefaults.orDefault(transformation.getWorkspaceId()));
         run.setInputKind("page");
         run.setPageId(pageId);
         run.setStatus("running");
@@ -426,7 +427,7 @@ public class WikiTransformationExecutor {
         // Global templates have a null workspace_id; the run row requires one, so
         // fall back to the default workspace for bookkeeping (run visibility is
         // gated by the KB's workspace, not this field).
-        run.setWorkspaceId(transformation.getWorkspaceId() != null ? transformation.getWorkspaceId() : 1L);
+        run.setWorkspaceId(WorkspaceDefaults.orDefault(transformation.getWorkspaceId()));
         run.setInputKind("raw");
         run.setRawId(rawId);
         run.setStatus("running");

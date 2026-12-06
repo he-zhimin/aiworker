@@ -64,11 +64,16 @@ services:
   searxng:
     build:
       context: ./docker/searxng
+      args:
+        # Pin a release tag/digest in .env for reproducible builds.
+        SEARXNG_IMAGE: ${SEARXNG_IMAGE:-searxng/searxng:latest}
     container_name: aiworker-searxng
     restart: unless-stopped
     environment:
       - SEARXNG_BASE_URL=http://searxng:8080
-      - SEARXNG_SECRET=${SEARXNG_SECRET:-aiworker-dev-searxng-secret-change-me}
+      # Required, same policy as DB_PASSWORD / JWT_SECRET: an unset secret used
+      # to silently fall back to a publicly known dev string.
+      - SEARXNG_SECRET=${SEARXNG_SECRET:?SEARXNG_SECRET is required in .env; generate one with openssl rand -hex 32}
       - UWSGI_WORKERS=2
       - UWSGI_THREADS=4
     healthcheck:
@@ -95,9 +100,9 @@ services:
       searxng:
         condition: service_healthy
     environment:
-      SPRING_PROFILES_ACTIVE: postgres
-      DB_HOST: postgres
-      DB_PORT: 5432
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-postgres}
+      DB_HOST: ${AIWORKER_DB_HOST:-postgres}
+      DB_PORT: ${AIWORKER_DB_PORT:-5432}
       DB_NAME: ${DB_NAME:-aiworker}
       DB_USERNAME: ${DB_USERNAME:-aiworker}
       DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required in .env}
@@ -109,20 +114,34 @@ services:
       TAVILY_API_KEY: ${TAVILY_API_KEY:-}
       # 必填：留空会让容器用 application.yml 里的内置默认密钥（公开可知）签名 JWT。
       JWT_SECRET: "${JWT_SECRET:?Set JWT_SECRET in .env; generate one with openssl rand -base64 48}"
-      aiworker_CORS_ALLOWED_ORIGINS: ${aiworker_CORS_ALLOWED_ORIGINS:-}
+      # Container-side keys must be upper-case: Spring's relaxed binding maps
+      # AIWORKER_CORS_ALLOWED_ORIGINS -> aiworker.cors.allowed-origins, while a
+      # lower-case aiworker_ prefix is invisible to it.
+      AIWORKER_CORS_ALLOWED_ORIGINS: ${aiworker_CORS_ALLOWED_ORIGINS:-*}
+      aiworker_PUBLIC_BASE_URL: ${aiworker_PUBLIC_BASE_URL:-}
+      # Server-side display/scheduling timezone and on-disk data root.
+      # /app/data is the volume-backed directory (see the server_data mount).
+      AIWORKER_TIMEZONE: ${AIWORKER_TIMEZONE:-Asia/Shanghai}
+      AIWORKER_STORAGE_ROOT: ${AIWORKER_STORAGE_ROOT:-/app/data}
+      AIWORKER_WORKSPACE_DEFAULT_ID: ${AIWORKER_WORKSPACE_DEFAULT_ID:-1}
+      # Swagger UI / OpenAPI docs: false = admin-only (production default).
+      # The exact lower-case key matches the ${aiworker_OPENAPI_EXPOSE_UI}
+      # placeholder in application-*.yml.
+      aiworker_OPENAPI_EXPOSE_UI: ${aiworker_OPENAPI_EXPOSE_UI:-false}
       # SearXNG: tell the app where to reach the sidecar container
       SEARXNG_BASE_URL: ${SEARXNG_BASE_URL:-http://searxng:8080}
       # Browser automation: the runtime image (mcr.microsoft.com/playwright:*)
       # bakes Chromium + system libs + fonts in, so the tool works out of the box.
       # Override these if you want to attach to an external Chrome (CDP sidecar):
-      aiworker_BROWSER_CDP_URL: ${aiworker_BROWSER_CDP_URL:-}
-      aiworker_BROWSER_CHROME_PATH: ${aiworker_BROWSER_CHROME_PATH:-}
-      aiworker_BROWSER_CHANNEL: ${aiworker_BROWSER_CHANNEL:-}
+      AIWORKER_BROWSER_CDP_URL: ${aiworker_BROWSER_CDP_URL:-}
+      AIWORKER_BROWSER_CHROME_PATH: ${aiworker_BROWSER_CHROME_PATH:-}
+      AIWORKER_BROWSER_CHANNEL: ${aiworker_BROWSER_CHANNEL:-}
       # SSRF / TLS relaxations for isolated LAN / on-prem deployments.
       # Both default to false (strict mode, public-internet safe).
       # The .env file uses the PLAYWRIGHT_* prefix (component-oriented naming,
-      # not product-oriented) — here we translate to the aiworker_BROWSER_*
+      # not product-oriented) — here we translate to the AIWORKER_BROWSER_*
       # container env that Spring Boot relaxed-binding maps to BrowserProperties.
+      # Container-side names must stay upper-case for the binding to work.
       # - PLAYWRIGHT_ALLOW_PRIVATE_NETWORK=true: allow loopback / private / link-local
       #   addresses through the browser SSRF guard. Cloud-metadata endpoints stay
       #   blocked. Turn on when the agent must drive http://192.168.x.x:port style
@@ -131,17 +150,17 @@ services:
       #   Auto-enables --ignore-certificate-errors at the Chromium command line
       #   when ALLOW_PRIVATE_NETWORK is also true (so CDP-attached external
       #   browsers benefit too). Leave false on internet-facing deployments.
-      aiworker_BROWSER_ALLOW_PRIVATE_NETWORK: ${PLAYWRIGHT_ALLOW_PRIVATE_NETWORK:-false}
-      aiworker_BROWSER_IGNORE_HTTPS_ERRORS: ${PLAYWRIGHT_IGNORE_HTTPS_ERRORS:-false}
+      AIWORKER_BROWSER_ALLOW_PRIVATE_NETWORK: ${PLAYWRIGHT_ALLOW_PRIVATE_NETWORK:-false}
+      AIWORKER_BROWSER_IGNORE_HTTPS_ERRORS: ${PLAYWRIGHT_IGNORE_HTTPS_ERRORS:-false}
       # Playwright action / navigation timeouts (seconds). Increase for slow
       # LAN or large-page scenarios. Defaults match Playwright's own (30s).
-      aiworker_BROWSER_DEFAULT_TIMEOUT_SECONDS: ${PLAYWRIGHT_DEFAULT_TIMEOUT_SECONDS:-30}
-      aiworker_BROWSER_DEFAULT_NAVIGATION_TIMEOUT_SECONDS: ${PLAYWRIGHT_NAVIGATION_TIMEOUT_SECONDS:-30}
+      AIWORKER_BROWSER_DEFAULT_TIMEOUT_SECONDS: ${PLAYWRIGHT_DEFAULT_TIMEOUT_SECONDS:-30}
+      AIWORKER_BROWSER_DEFAULT_NAVIGATION_TIMEOUT_SECONDS: ${PLAYWRIGHT_NAVIGATION_TIMEOUT_SECONDS:-30}
       # Hard cap on the textual snapshot returned by action=snapshot. Content
       # beyond this length is dropped with a truncated:true flag and a hint to
       # retry with selector. Results > framework spill threshold (~8000 chars)
       # are further spilt to disk by ToolResultStorage.
-      aiworker_BROWSER_SNAPSHOT_MAX_LENGTH: ${PLAYWRIGHT_SNAPSHOT_MAX_LENGTH:-20000}
+      AIWORKER_BROWSER_SNAPSHOT_MAX_LENGTH: ${PLAYWRIGHT_SNAPSHOT_MAX_LENGTH:-20000}
       # OAuth 模式默认保持 auto：localhost 访问走 LOCAL，IP/域名访问走 DEVICE_CODE。
       # 本机 Docker 若要强制使用 localhost:1455 回调，可在 .env 显式设为 local。
       aiworker_OAUTH_OPENAI_DEPLOYMENT_MODE: ${aiworker_OAUTH_OPENAI_DEPLOYMENT_MODE:-}
@@ -176,8 +195,8 @@ services:
     # recommendation for Playwright / headless chrome.
     shm_size: 2gb
     ports:
-      - "18080:18088"   # host:container — app listens on 18088 inside the container
-      - "1455:1455"
+      - "${AIWORKER_HTTP_PORT:-18080}:18088"   # host:container — app listens on 18088 inside
+      - "${AIWORKER_OAUTH_CALLBACK_PORT:-1455}:1455"
     volumes:
       # server_data covers /app/data — wiki-uploads AND the skill workspace
       # (aiworker_SKILL_WORKSPACE_ROOT=/app/data/skills above), so a single

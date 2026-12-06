@@ -12,12 +12,14 @@ import com.aiworker.agent.context.ChatOrigin;
 import com.aiworker.cron.model.CronJobDTO;
 import com.aiworker.cron.model.DeliveryConfig;
 import com.aiworker.cron.service.CronJobService;
+import com.aiworker.config.AppTimeZone;
 import com.aiworker.tool.ConcurrencyUnsafe;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Built-in tool: scheduled task (cron job) management via chat.
@@ -59,7 +61,7 @@ public class CronJobTool {
             @ToolParam(description = "Task name, e.g. 'Daily AI News Summary'") String name,
             @ToolParam(description = "5-field cron expression: minute hour day month weekday") String cronExpression,
             @ToolParam(description = "Message to send when the task triggers, e.g. 'Search for the latest AI news and summarize'") String triggerMessage,
-            @ToolParam(description = "Timezone, default Asia/Shanghai. Examples: UTC, America/New_York", required = false) String timezone,
+            @ToolParam(description = "Timezone, default server timezone. Examples: UTC, America/New_York", required = false) String timezone,
             // RFC-063r §2.4: ToolContext is *not* exposed to the LLM —
             // JsonSchemaGenerator skips it (Spring AI 1.1 framework convention)
             @Nullable ToolContext ctx) {
@@ -88,7 +90,7 @@ public class CronJobTool {
             dto.setName(name);
             dto.setCronExpression(cronExpression);
             dto.setTriggerMessage(triggerMessage);
-            dto.setTimezone(timezone != null && !timezone.isBlank() ? timezone : "Asia/Shanghai");
+            dto.setTimezone(timezone != null && !timezone.isBlank() ? timezone : AppTimeZone.id());
             dto.setAgentId(agentId);
             dto.setTaskType("text");
             dto.setEnabled(true);
@@ -102,7 +104,7 @@ public class CronJobTool {
             // RFC-083: stamp workspace from the originating ChatOrigin so the
             // cron job is created in the agent's current workspace; fall back
             // to the default workspace when origin is unscoped (legacy paths).
-            Long workspaceId = origin.workspaceId() != null ? origin.workspaceId() : 1L;
+            Long workspaceId = WorkspaceDefaults.orDefault(origin.workspaceId());
             CronJobDTO created = cronJobService.create(dto, workspaceId);
 
             Map<String, Object> result = new LinkedHashMap<>();
@@ -136,7 +138,7 @@ public class CronJobTool {
             @ToolParam(description = "5-field cron expression: minute hour day month weekday") String cronExpression,
             @ToolParam(description = "The exact text to deliver to the user when the reminder fires, e.g. "
                     + "'⏰ It's time to leave for the meeting at Room 6.'") String reminderText,
-            @ToolParam(description = "Timezone, default Asia/Shanghai. Examples: UTC, America/New_York", required = false) String timezone,
+            @ToolParam(description = "Timezone, default server timezone. Examples: UTC, America/New_York", required = false) String timezone,
             @Nullable ToolContext ctx) {
 
         try {
@@ -155,14 +157,14 @@ public class CronJobTool {
             dto.setName(name);
             dto.setCronExpression(cronExpression);
             dto.setTriggerMessage(reminderText);
-            dto.setTimezone(timezone != null && !timezone.isBlank() ? timezone : "Asia/Shanghai");
+            dto.setTimezone(timezone != null && !timezone.isBlank() ? timezone : AppTimeZone.id());
             dto.setAgentId(agentId);
             dto.setTaskType("reminder");
             dto.setEnabled(true);
 
             propagateChannelBinding(dto, origin);
 
-            Long workspaceId = origin.workspaceId() != null ? origin.workspaceId() : 1L;
+            Long workspaceId = WorkspaceDefaults.orDefault(origin.workspaceId());
             CronJobDTO created = cronJobService.create(dto, workspaceId);
 
             Map<String, Object> result = new LinkedHashMap<>();
@@ -290,7 +292,7 @@ public class CronJobTool {
      */
     private Long workspaceFromContext(@Nullable ToolContext ctx) {
         ChatOrigin origin = ChatOrigin.from(ctx);
-        return origin != null && origin.workspaceId() != null ? origin.workspaceId() : 1L;
+        return WorkspaceDefaults.orDefault(origin != null ? origin.workspaceId() : null);
     }
 
     /**

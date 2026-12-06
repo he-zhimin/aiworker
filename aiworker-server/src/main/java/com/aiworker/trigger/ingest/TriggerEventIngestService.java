@@ -2,6 +2,7 @@ package com.aiworker.trigger.ingest;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -45,10 +46,12 @@ import java.util.List;
  *       is logged and dropped without dispatching.</li>
  * </ol>
  *
- * <p>Each accepted event is then handed to {@link TriggerDispatcher} which
- * runs the workflow synchronously. v0 does not queue dispatches; if the
- * sender's webhook holds the connection open, the trigger runs in the
- * caller's thread.
+ * <p>Each accepted event is then handed to {@link TriggerDispatcher}. In
+ * production the dispatch runs on a bounded worker pool so the caller
+ * returns quickly; tests pin the sync mode where the workflow runs on the
+ * caller's thread. A saturated pool back-pressures by running the task on
+ * the submitting thread, and a shut-down pool rejects the submission so
+ * the claim is released instead of being silently dropped.
  */
 @Slf4j
 @Service
@@ -56,9 +59,14 @@ public class TriggerEventIngestService {
 
     private final TriggerMapper triggerMapper;
     private final TriggerEventMapper eventMapper;
+    private final TriggerDispatchDedupService dispatchDedup;
     private final TriggerDispatcher dispatcher;
     private final BotSelfFilter botSelfFilter;
-    private final ObjectMapper objectMapper;
+    /** Envelope payloads are {@code Map.copyOf} results whose iteration
+     *  order depends on a JVM-wide SALT, so hashing the default
+     *  serialization would differ across instances/restarts and break
+     *  multi-node dedup. Sort map keys at every level before hashing. */
+    private final ObjectMapper canonicalObjectMapper;
     private final TriggerPatternMatcher patternMatcher;
     private final TriggerRateLimiter rateLimiter = new TriggerRateLimiter();
 
@@ -77,22 +85,26 @@ public class TriggerEventIngestService {
     private int dispatchQueueCapacity;
 
     /** Lazy-built bounded thread pool used when {@link #asyncDispatch} is
-     *  true. CallerRunsPolicy is the back-pressure: when the queue is full
-     *  the calling thread runs the dispatch itself, which guarantees no
-     *  silent drop while still capping in-flight work. */
+     *  true. When the queue is full the calling thread runs the dispatch
+     *  itself (CallerRuns back-pressure); once the executor is shut down the
+     *  submission is rejected so the caller can release the claim instead of
+     *  dropping the task silently. */
     private volatile java.util.concurrent.ThreadPoolExecutor dispatchExecutor;
 
     public TriggerEventIngestService(TriggerMapper triggerMapper,
                                      TriggerEventMapper eventMapper,
+                                     TriggerDispatchDedupService dispatchDedup,
                                      TriggerDispatcher dispatcher,
                                      BotSelfFilter botSelfFilter,
                                      ObjectMapper objectMapper,
                                      TriggerPatternMatcher patternMatcher) {
         this.triggerMapper = triggerMapper;
         this.eventMapper = eventMapper;
+        this.dispatchDedup = dispatchDedup;
         this.dispatcher = dispatcher;
         this.botSelfFilter = botSelfFilter;
-        this.objectMapper = objectMapper;
+        this.canonicalObjectMapper = objectMapper.copy()
+                .configure(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, true);
         this.patternMatcher = patternMatcher;
     }
 
@@ -112,7 +124,13 @@ public class TriggerEventIngestService {
                             t.setDaemon(true);
                             return t;
                         },
-                        new java.util.concurrent.ThreadPoolExecutor.CallerRunsPolicy());
+                        (r, executor) -> {
+                            if (executor.isShutdown()) {
+                                throw new java.util.concurrent.RejectedExecutionException(
+                                        "trigger dispatch executor is shut down");
+                            }
+                            r.run();
+                        });
             }
             return dispatchExecutor;
         }
@@ -173,25 +191,39 @@ public class TriggerEventIngestService {
                 && trigger.getFireCount() != null && trigger.getFireCount() >= trigger.getMaxFires()) {
             return IngestResult.dropped(trigger.getId(), Reason.EXHAUSTED);
         }
-        if (!recordDedupRow(trigger, envelope)) {
-            return IngestResult.dropped(trigger.getId(), Reason.DUPLICATE);
-        }
         int limit = trigger.getRateLimitPerMin() == null ? 0 : trigger.getRateLimitPerMin();
         if (!rateLimiter.tryAcquire(trigger.getId(), limit, Instant.now())) {
             return IngestResult.dropped(trigger.getId(), Reason.RATE_LIMITED);
         }
+        String eventId = resolveDedupKey(trigger, envelope);
+        try {
+            if (dispatchDedup.claim(eventId, envelope.workspaceId(), trigger.getId())
+                    == TriggerDispatchDedupService.DispatchClaim.DUPLICATE) {
+                return IngestResult.dropped(trigger.getId(), Reason.DUPLICATE);
+            }
+        } catch (IllegalStateException e) {
+            persistDispatchOutcome(trigger, DispatchResult.failed(e.getMessage()));
+            return IngestResult.dropped(trigger.getId(), Reason.DISPATCH_ERROR);
+        }
+        try {
+            recordDedupRow(trigger, eventId);
+        } catch (Exception e) {
+            releaseQuietly(eventId, envelope.workspaceId(), "dedup audit");
+            persistDispatchOutcome(trigger, DispatchResult.failed("dispatch dedup audit failed: " + e.getMessage()));
+            return IngestResult.dropped(trigger.getId(), Reason.DISPATCH_ERROR);
+        }
         if (asyncDispatch) {
-            // Async path — submit dispatch to the bounded pool so the
-            // caller (webhook / scheduler / runner thread) returns
-            // quickly. Bookkeeping happens inside the worker, so
-            // last_error / fireCount stay accurate. The IngestResult
-            // signals "accepted, fanning out" rather than "ran to
-            // completion"; that's the honest contract for an async
-            // pipeline. CallerRunsPolicy on the executor means we
-            // self-throttle instead of dropping under back-pressure.
             try {
-                dispatchExecutor().execute(() -> runDispatchAndPersist(trigger, envelope));
+                dispatchExecutor().execute(() -> {
+                    try {
+                        runDispatchAndPersist(trigger, envelope, eventId);
+                    } catch (RuntimeException e) {
+                        log.error("Trigger {} async task failed after submission for event {}: {}",
+                                trigger.getId(), eventId, e.getMessage(), e);
+                    }
+                });
             } catch (Exception e) {
+                releaseQuietly(eventId, envelope.workspaceId(), "async submit");
                 log.error("Trigger {} dispatch submit failed: {}",
                         trigger.getId(), e.getMessage(), e);
                 persistDispatchOutcome(trigger,
@@ -200,9 +232,7 @@ public class TriggerEventIngestService {
             }
             return IngestResult.fired(trigger.getId());
         }
-        // Synchronous path — used by tests and any deployment that
-        // explicitly opts out via aiworker.workflow.trigger.async-dispatch=false.
-        DispatchResult outcome = runDispatchAndPersist(trigger, envelope);
+        DispatchResult outcome = runDispatchAndPersist(trigger, envelope, eventId);
         return switch (outcome.kind()) {
             case FIRED -> IngestResult.fired(trigger.getId());
             case SKIPPED -> IngestResult.dropped(trigger.getId(), Reason.DISPATCH_SKIPPED);
@@ -210,10 +240,24 @@ public class TriggerEventIngestService {
         };
     }
 
+    /** Release a claim on a failure path without letting a dedup-store
+     *  error escape ingest and abort the remaining candidates. The original
+     *  failure is already recorded; a failed release leaves the row reserved
+     *  for the lease/outbox follow-up rather than swallowing the event. */
+    private void releaseQuietly(String eventId, long workspaceId, String stage) {
+        try {
+            dispatchDedup.release(eventId, workspaceId);
+        } catch (RuntimeException e) {
+            log.error("Trigger claim release failed at {} for event {}: {}",
+                    stage, eventId, e.getMessage(), e);
+        }
+    }
+
     /** Runs dispatch + bookkeeping on whatever thread invokes it (the
      *  caller in sync mode, a worker in async mode). Returns the
      *  outcome so sync callers can map it back to an IngestResult. */
-    private DispatchResult runDispatchAndPersist(TriggerEntity trigger, TriggerEventEnvelope envelope) {
+    private DispatchResult runDispatchAndPersist(TriggerEntity trigger, TriggerEventEnvelope envelope,
+                                                 String eventId) {
         DispatchResult outcome;
         try {
             outcome = dispatcher.dispatch(trigger, envelope.data());
@@ -221,6 +265,16 @@ public class TriggerEventIngestService {
             log.error("Trigger {} dispatch threw on event ingest: {}",
                     trigger.getId(), e.getMessage(), e);
             outcome = DispatchResult.failed("dispatch threw: " + e.getMessage());
+        }
+        try {
+            if (outcome.fired()) {
+                dispatchDedup.complete(eventId, envelope.workspaceId());
+            } else {
+                dispatchDedup.release(eventId, envelope.workspaceId());
+            }
+        } catch (RuntimeException e) {
+            log.error("Trigger {} claim settlement failed for event {} outcome {}: {}",
+                    trigger.getId(), eventId, outcome.kind(), e.getMessage(), e);
         }
         persistDispatchOutcome(trigger, outcome);
         return outcome;
@@ -252,10 +306,10 @@ public class TriggerEventIngestService {
         }
     }
 
-    private boolean recordDedupRow(TriggerEntity trigger, TriggerEventEnvelope envelope) {
+    private void recordDedupRow(TriggerEntity trigger, String eventId) {
         TriggerEventEntity row = new TriggerEventEntity();
         row.setTriggerId(trigger.getId());
-        row.setDedupKey(resolveDedupKey(envelope));
+        row.setDedupKey(boundedKey(eventId, 128));
         int windowSecs = trigger.getDedupWindowSecs() == null ? 60 : trigger.getDedupWindowSecs();
         Instant now = Instant.now();
         row.setReceivedAt(LocalDateTime.ofInstant(now, ZoneOffset.systemDefault()));
@@ -263,31 +317,39 @@ public class TriggerEventIngestService {
                 ZoneOffset.systemDefault()));
         try {
             eventMapper.insert(row);
-            return true;
         } catch (DuplicateKeyException e) {
-            // Within the dedup window — silently drop.
-            return false;
+            // The dispatch claim owns dedup; an existing audit row is retained for retries.
         }
     }
 
-    private String resolveDedupKey(TriggerEventEnvelope envelope) {
+    private String resolveDedupKey(TriggerEntity trigger, TriggerEventEnvelope envelope) {
         if (envelope.eventId() != null && !envelope.eventId().isBlank()) {
-            return truncate(envelope.eventId());
+            return boundedKey(envelope.eventId(), 255);
         }
+        return payloadDedupKey(envelope.workspaceId(), trigger.getId(), envelope.data());
+    }
+
+    String payloadDedupKey(long workspaceId, long triggerId, Object payload) {
+        String scope = "payload:" + workspaceId + ":" + triggerId + ":";
         try {
-            byte[] body = objectMapper.writeValueAsBytes(envelope.data());
+            byte[] body = canonicalObjectMapper.writeValueAsBytes(payload);
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return "sha256:" + HexFormat.of().formatHex(digest.digest(body));
+            return scope + HexFormat.of().formatHex(digest.digest(body));
         } catch (Exception e) {
             // Fall back to a per-call random so we never hard-fail ingest.
-            return "rand:" + java.util.UUID.randomUUID();
+            return scope + "rand:" + java.util.UUID.randomUUID();
         }
     }
 
-    private static String truncate(String s) {
-        if (s == null) return null;
-        // Column is VARCHAR(128) — keep some headroom for trigger-prefixed keys.
-        return s.length() <= 120 ? s : s.substring(0, 120);
+    private static String boundedKey(String value, int maxLength) {
+        if (value == null || value.length() <= maxLength) return value;
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8));
+            return "sha256:" + HexFormat.of().formatHex(digest);
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to bound event ID", e);
+        }
     }
 
     /** Cleanup tick for expired dedup rows. Run from a scheduler in production. */

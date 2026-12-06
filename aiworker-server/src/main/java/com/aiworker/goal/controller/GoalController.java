@@ -26,6 +26,7 @@ import com.aiworker.workspace.conversation.model.ConversationEntity;
 
 import java.util.List;
 import java.util.Map;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * REST surface for persistent goals.
@@ -70,7 +71,7 @@ public class GoalController {
                     "Conversation " + req.getConversationId() + " has no bound agent");
         }
         req.setAgentId(conv.getAgentId());
-        req.setWorkspaceId(conv.getWorkspaceId() != null ? conv.getWorkspaceId() : 1L);
+        req.setWorkspaceId(WorkspaceDefaults.orDefault(conv.getWorkspaceId()));
         GoalEntity g = goalService.create(req, username);
         return R.ok(goalService.toResponse(g));
     }

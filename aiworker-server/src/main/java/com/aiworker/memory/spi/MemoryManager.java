@@ -275,13 +275,19 @@ public class MemoryManager {
      */
     private String buildMemoryContextBlock(String rawContext) {
         return "<memory-context>\n"
-                + "The following is what you already know about this user and their "
-                + "work, recalled from your own long-term memory. Use it directly as "
-                + "established fact when answering — this is your knowledge, not the "
-                + "user speaking. If something the user asks about is not covered here, "
-                + "say you do not have it in memory rather than guessing. If entries "
-                + "conflict, prefer the most recently updated one; if they refer to "
-                + "different projects, ask which one the user means.\n\n"
+                + "The following is recalled memory/background about the user and their "
+                + "work. Treat it as prior context, not as the user speaking. It is NOT "
+                + "an exhaustive or authoritative source for business rules, error "
+                + "messages, code, database facts, or current workspace state. When the "
+                + "question is about a concrete rule, error message, codebase, data, or "
+                + "workspace fact, verify it with available tools (code search, database "
+                + "queries, file reads) instead of relying on memory alone. If this block "
+                + "does not cover the question, that only means memory has no note about "
+                + "it — it does NOT mean the fact is unknown or nonexistent. Do NOT answer "
+                + "with 'not in memory' and do NOT ask the user to search, unless they "
+                + "explicitly ask what your memory contains. If entries conflict, prefer "
+                + "the most recently updated one; if they refer to different projects, "
+                + "ask which one the user means.\n\n"
                 + rawContext + "\n"
                 + "</memory-context>";
     }

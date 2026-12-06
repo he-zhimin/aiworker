@@ -1,6 +1,6 @@
 <template>
   <div class="cron-panel">
-    <div class="table-wrap">
+    <div class="table-wrap mc-table-container">
       <table class="data-table">
         <colgroup>
           <col style="width: 22%; min-width: 160px" />
@@ -103,7 +103,7 @@
               <div class="empty-state">
                 <span class="empty-icon">&#9201;</span>
                 <p>{{ t('cronJobs.noJobs') }}</p>
-                <button class="btn-primary btn-sm" @click="openCreateModal">{{ t('cronJobs.createFirst') }}</button>
+                <button class="mc-btn mc-btn--primary btn-sm" @click="openCreateModal">{{ t('cronJobs.createFirst') }}</button>
               </div>
             </td>
           </tr>
@@ -162,7 +162,7 @@
               <span class="delivery-badge" :class="'delivery-' + detailJob.lastDeliveryStatus.toLowerCase()">
                 {{ t('cronJobs.lastDelivery.' + detailJob.lastDeliveryStatus.toLowerCase()) }}
               </span>
-              <div v-if="detailJob.lastDeliveryError" class="detail-subvalue" style="color: rgb(239,68,68);">
+              <div v-if="detailJob.lastDeliveryError" class="detail-subvalue" style="color: var(--mc-danger);">
                 {{ detailJob.lastDeliveryError }}
               </div>
             </div>
@@ -339,8 +339,8 @@
           </div>
         </div>
         <div class="modal-footer">
-          <button class="btn-secondary" @click="closeModal">{{ t('common.cancel') }}</button>
-          <button class="btn-primary" @click="saveJob" :disabled="!canSave">{{ t('common.save') }}</button>
+          <button class="mc-btn mc-btn--secondary" @click="closeModal">{{ t('common.cancel') }}</button>
+          <button class="mc-btn mc-btn--primary" @click="saveJob" :disabled="!canSave">{{ t('common.save') }}</button>
         </div>
       </div>
     </div>
@@ -788,26 +788,16 @@ defineExpose({ openCreate: openCreateModal })
   gap: 16px;
 }
 
-.btn-primary { display: flex; align-items: center; gap: 6px; padding: 10px 16px; background: var(--mc-primary); color: white; border: none; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-.btn-primary:hover { background: var(--mc-primary-hover); }
-.btn-primary:disabled { background: var(--mc-border); cursor: not-allowed; }
-.btn-primary.btn-sm { padding: 6px 14px; font-size: 13px; }
-.btn-secondary { padding: 8px 16px; background: var(--mc-bg-elevated); color: var(--mc-text-primary); border: 1px solid var(--mc-border); border-radius: 8px; font-size: 14px; cursor: pointer; }
-.btn-secondary:hover { background: var(--mc-bg-sunken); }
+.btn-sm { min-height: 32px; padding: 0 12px; font-size: 13px; }
 
 .table-wrap {
   width: 100%;
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--mc-bg-elevated) 96%, white 4%) 0%, var(--mc-bg-elevated) 100%);
-  border: 1px solid var(--mc-border);
-  border-radius: 24px;
   overflow-x: auto;
   overflow-y: hidden;
-  box-shadow: 0 20px 48px rgba(128, 84, 60, 0.08);
 }
 
 .data-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
-.data-table th { position: sticky; top: 0; z-index: 1; padding: 12px 16px; text-align: left; font-size: 11px; font-weight: 700; color: var(--mc-text-secondary); text-transform: uppercase; letter-spacing: 0.08em; background: color-mix(in srgb, var(--mc-bg-sunken) 86%, white 14%); border-bottom: 1px solid var(--mc-border); white-space: nowrap; }
+.data-table th { position: sticky; top: 0; z-index: 1; padding: 12px 16px; text-align: left; font-size: 11px; font-weight: 700; color: var(--mc-text-secondary); text-transform: uppercase; letter-spacing: 0.08em; background: var(--mc-bg-muted); border-bottom: 1px solid var(--mc-border); white-space: nowrap; }
 .data-row { border-bottom: 1px solid var(--mc-border-light); transition: background 0.1s; }
 .data-row:hover { background: var(--mc-bg-sunken); }
 .data-row:last-child { border-bottom: none; }
@@ -853,7 +843,7 @@ defineExpose({ openCreate: openCreateModal })
 .type-text { background: var(--mc-primary-bg); color: var(--mc-primary); }
 .type-reminder { background: var(--mc-warning-bg, var(--mc-primary-bg)); color: var(--mc-warning, var(--mc-primary-hover)); }
 .type-agent { background: var(--mc-success-bg, var(--mc-primary-bg)); color: var(--mc-success, var(--mc-primary-hover)); }
-.type-wiki_process { background: rgba(99, 102, 241, 0.12); color: rgb(99, 102, 241); }
+.type-wiki_process { background: var(--cron-jobs-panel-type-wiki-process-bg); color: var(--cron-jobs-panel-type-wiki-process-text); }
 .cron-code { display: inline-flex; background: var(--mc-bg-sunken); padding: 4px 8px; border-radius: 8px; font-size: 12px; color: var(--mc-text-primary); font-family: monospace; }
 .cron-readable { font-size: 12px; line-height: 1.45; color: var(--mc-text-tertiary); margin-top: 6px; }
 .runtime-stack { display: flex; flex-direction: column; gap: 6px; }
@@ -888,9 +878,9 @@ defineExpose({ openCreate: openCreateModal })
   white-space: nowrap;
 }
 .delivery-none { background: var(--mc-bg-sunken); color: var(--mc-text-tertiary); }
-.delivery-pending { background: rgba(59, 130, 246, 0.12); color: rgb(59, 130, 246); }
-.delivery-delivered { background: rgba(34, 197, 94, 0.12); color: rgb(34, 197, 94); }
-.delivery-not_delivered { background: rgba(239, 68, 68, 0.12); color: rgb(239, 68, 68); }
+.delivery-pending { background: var(--cron-jobs-panel-delivery-pending-bg); color: var(--cron-jobs-panel-delivery-pending-text); }
+.delivery-delivered { background: var(--cron-jobs-panel-delivery-delivered-bg); color: var(--cron-jobs-panel-delivery-delivered-text); }
+.delivery-not_delivered { background: var(--cron-jobs-panel-delivery-not-delivered-bg); color: var(--cron-jobs-panel-delivery-not-delivered-text); }
 
 /* Channel binding pill — surfaces which IM channel a cron is bound to. */
 .channel-binding {
@@ -915,15 +905,17 @@ defineExpose({ openCreate: openCreateModal })
 .row-actions { display: flex; gap: 6px; }
 .row-btn { width: 30px; height: 30px; border: 1px solid var(--mc-border); background: var(--mc-bg-elevated); border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--mc-text-secondary); transition: all 0.15s; }
 .row-btn:hover { background: var(--mc-bg-sunken); color: var(--mc-primary); }
+.row-btn:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 .row-btn.danger:hover { background: var(--mc-danger-bg); border-color: var(--mc-danger); color: var(--mc-danger); }
 
-.empty-row { padding: 40px !important; }
+.empty-row { padding: 40px; }
+.data-table td.empty-row { padding: 40px; }
 .empty-state { display: flex; flex-direction: column; align-items: center; gap: 12px; color: var(--mc-text-tertiary); }
 .empty-icon { font-size: 32px; }
 .empty-state p { font-size: 14px; margin: 0; }
 
-.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
-.modal { background: var(--mc-bg-elevated); border: 1px solid var(--mc-border); border-radius: 16px; width: 100%; max-width: 520px; max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0,0,0,0.15); }
+.modal-overlay { position: fixed; inset: 0; background: var(--cron-jobs-panel-modal-overlay-bg); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
+.modal { background: var(--mc-bg-elevated); border: 1px solid var(--mc-border); border-radius: var(--mc-radius-lg); width: 100%; max-width: 520px; max-height: 90vh; display: flex; flex-direction: column; box-shadow: var(--mc-shadow-medium); }
 .modal.modal-lg { max-width: 600px; }
 .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px; border-bottom: 1px solid var(--mc-border-light); }
 .modal-header h2 { font-size: 18px; font-weight: 600; color: var(--mc-text-primary); margin: 0; }
@@ -973,10 +965,10 @@ defineExpose({ openCreate: openCreateModal })
 .form-label { font-size: 13px; font-weight: 500; color: var(--mc-text-secondary); }
 .form-hint { font-size: 12px; color: var(--mc-text-tertiary); margin: 0; line-height: 1.45; }
 .form-input { padding: 8px 12px; border: 1px solid var(--mc-border); border-radius: 8px; font-size: 14px; color: var(--mc-text-primary); outline: none; background: var(--mc-bg-sunken); width: 100%; }
-.form-input:focus { border-color: var(--mc-primary); box-shadow: 0 0 0 2px rgba(217,119,87,0.1); }
+.form-input:focus { border-color: var(--mc-primary); box-shadow: 0 0 0 2px var(--cron-jobs-panel-form-input-focus-shadow); }
 .form-input.mono { font-family: monospace; }
 .form-textarea { padding: 8px 12px; border: 1px solid var(--mc-border); border-radius: 8px; font-size: 14px; color: var(--mc-text-primary); outline: none; background: var(--mc-bg-sunken); width: 100%; resize: vertical; font-family: inherit; }
-.form-textarea:focus { border-color: var(--mc-primary); box-shadow: 0 0 0 2px rgba(217,119,87,0.1); }
+.form-textarea:focus { border-color: var(--mc-primary); box-shadow: 0 0 0 2px var(--cron-jobs-panel-form-textarea-focus-shadow); }
 
 .radio-group { display: flex; gap: 8px; flex-wrap: wrap; }
 .radio-option { display: flex; align-items: center; gap: 4px; padding: 6px 14px; border: 1px solid var(--mc-border); border-radius: 8px; font-size: 13px; color: var(--mc-text-secondary); cursor: pointer; transition: all 0.15s; }

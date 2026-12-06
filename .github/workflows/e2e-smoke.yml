@@ -1,0 +1,45 @@
+name: e2e-smoke
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: e2e-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SPRING_DATASOURCE_URL: jdbc:h2:mem:ci;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE;DB_CLOSE_DELAY=-1
+      DASHSCOPE_API_KEY: test-key
+      JWT_SECRET: ci-only-jwt-secret-0123456789
+      MAVEN_OPTS: -Xmx3g
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      # Login → create agent → point a custom provider at the in-test
+      # OpenAI-compatible stub → chat stream must reach `done`/`completed`.
+      - name: E2E smoke
+        run: >
+          mvn -B -ntp -pl aiworker-server -am
+          -Dtest=E2ESmokeTest -Dsurefire.failIfNoSpecifiedTests=false
+          test
+
+      - name: Upload surefire reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-surefire-reports
+          path: aiworker-server/target/surefire-reports
+          if-no-files-found: ignore

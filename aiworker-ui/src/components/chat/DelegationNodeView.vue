@@ -171,7 +171,7 @@ function stepStatus(i: number): 'pending' | 'running' | 'completed' {
 }
 .deleg-node__stale {
   flex-shrink: 0;
-  color: var(--mc-warning, #e6a23c);
+  color: var(--mc-warning);
 }
 .deleg-node__async {
   flex-shrink: 0;
@@ -209,7 +209,7 @@ function stepStatus(i: number): 'pending' | 'running' | 'completed' {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--mc-text-quaternary, #c0c0c0);
+  background: var(--mc-text-quaternary);
   flex-shrink: 0;
   margin: 0 3px;
 }

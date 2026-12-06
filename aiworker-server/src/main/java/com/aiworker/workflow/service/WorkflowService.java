@@ -169,46 +169,13 @@ public class WorkflowService {
      */
     @Transactional
     public PublishOutcome publish(long workflowId, long workspaceId, Long publisherId, String publishedNote) {
-        // Row-lock the workflow for the entire publish transaction so two
-        // concurrent publishes serialize on the same monotonic next revision
-        // — without this, both compute max+1 and the second one trips
-        // uk_workflow_revision while leaving the latest_revision_id pointer
-        // ambiguous.
-        WorkflowEntity workflow = workflowMapper.selectByIdForUpdate(workflowId);
-        if (workflow == null) {
-            throw new IllegalArgumentException("workflow not found: " + workflowId);
-        }
-        if (workflow.getWorkspaceId() == null || workflow.getWorkspaceId() != workspaceId) {
-            // Cross-workspace publish attempt — same surface as "not found"
-            // so the caller can't probe id existence by error message.
-            throw new IllegalArgumentException("workflow not found: " + workflowId);
-        }
+        WorkflowEntity workflow = lockForPublish(workflowId, workspaceId);
         String draft = workflow.getDraftJson();
         if (draft == null || draft.isBlank()) {
             throw new IllegalStateException("cannot publish workflow " + workflowId
                     + " without a draft");
         }
-        // PublishContext is (workspaceId, publisherId) — mind the order.
-        // ACL validators read ctx.workspaceId() to scope agent / channel /
-        // employee resolution; passing the publisherId in that slot
-        // would silently let cross-workspace references through.
-        PublishContext ctx = new PublishContext(workflow.getWorkspaceId(),
-                publisherId == null ? 0L : publisherId);
-        WorkflowCompiler.Result compileResult = compiler.compile(draft, ctx, aclPort);
-        compileResult.requireOk();
-
-        int nextRevision = nextRevisionNumber(workflowId);
-        WorkflowRevisionEntity revision = new WorkflowRevisionEntity();
-        revision.setWorkflowId(workflowId);
-        revision.setRevision(nextRevision);
-        revision.setGraphJson(draft);
-        revision.setSchemaVersion(compileResult.graph().schemaVersion() == null
-                ? "1.0" : compileResult.graph().schemaVersion());
-        revision.setPublishedNote(publishedNote);
-        revision.setPublishedBy(publisherId);
-        revisionMapper.insert(revision);
-
-        workflow.setLatestRevisionId(revision.getId());
+        PublishOutcome outcome = persistRevision(workflow, workspaceId, publisherId, draft, publishedNote);
         // RFC v0 contract: publishing clears the inline draft on the
         // workflow row. The published revision is now the canonical
         // graph; keeping the draft would let the UI show "draft + v3"
@@ -220,6 +187,66 @@ public class WorkflowService {
         workflow.setDraftSchemaVersion(null);
         workflow.setDraftUpdatedBy(null);
         workflow.setDraftUpdatedAt(null);
+        workflowMapper.updateById(workflow);
+        return outcome;
+    }
+
+    /**
+     * Publish an explicit graph (used when a run-suggestion patches the
+     * latest published revision instead of the inline draft). The draft is
+     * left untouched: suggestion application never consumes unsaved work.
+     */
+    @Transactional
+    public PublishOutcome publishGraph(long workflowId, long workspaceId, Long publisherId,
+                                       String graphJson, String publishedNote) {
+        if (graphJson == null || graphJson.isBlank()) {
+            throw new IllegalStateException("cannot publish workflow " + workflowId
+                    + " with an empty graph");
+        }
+        WorkflowEntity workflow = lockForPublish(workflowId, workspaceId);
+        return persistRevision(workflow, workspaceId, publisherId, graphJson, publishedNote);
+    }
+
+    /**
+     * Row-lock the workflow for the entire publish transaction so two
+     * concurrent publishes serialize on the same monotonic next revision
+     * — without this, both compute max+1 and the second one trips
+     * uk_workflow_revision while leaving the latest_revision_id pointer
+     * ambiguous. Cross-workspace attempts get the same surface as
+     * "not found" so callers can't probe id existence by error message.
+     */
+    private WorkflowEntity lockForPublish(long workflowId, long workspaceId) {
+        WorkflowEntity workflow = workflowMapper.selectByIdForUpdate(workflowId);
+        if (workflow == null || workflow.getWorkspaceId() == null
+                || workflow.getWorkspaceId() != workspaceId) {
+            throw new IllegalArgumentException("workflow not found: " + workflowId);
+        }
+        return workflow;
+    }
+
+    private PublishOutcome persistRevision(WorkflowEntity workflow, long workspaceId,
+                                           Long publisherId, String graphJson, String publishedNote) {
+        // PublishContext is (workspaceId, publisherId) — mind the order.
+        // ACL validators read ctx.workspaceId() to scope agent / channel /
+        // employee resolution; passing the publisherId in that slot
+        // would silently let cross-workspace references through.
+        PublishContext ctx = new PublishContext(workspaceId,
+                publisherId == null ? 0L : publisherId);
+        WorkflowCompiler.Result compileResult = compiler.compile(graphJson, ctx, aclPort);
+        compileResult.requireOk();
+
+        int nextRevision = nextRevisionNumber(workflow.getId());
+        WorkflowRevisionEntity revision = new WorkflowRevisionEntity();
+        revision.setWorkflowId(workflow.getId());
+        revision.setRevision(nextRevision);
+        revision.setGraphJson(graphJson);
+        revision.setSchemaVersion(compileResult.graph().schemaVersion() == null
+                ? "1.0" : compileResult.graph().schemaVersion());
+        revision.setPublishedNote(publishedNote);
+        revision.setPublishedBy(publisherId);
+        revisionMapper.insert(revision);
+
+        workflow.setLatestRevisionId(revision.getId());
         workflowMapper.updateById(workflow);
         return new PublishOutcome(workflow, revision);
     }

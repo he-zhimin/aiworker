@@ -13,6 +13,30 @@ public final class MemberFileAccess {
         return withParent(root, file, false, (parent, name) -> readFile(parent, name, limit));
     }
 
+    public static byte[] readExact(Path root, Path file, int expectedSize) throws IOException {
+        if (expectedSize < 0) throw new IllegalArgumentException("Invalid expected read size");
+        return withParent(root, file, false, (parent, name) -> readExactFile(parent, name, expectedSize));
+    }
+
+    static byte[] readExactFile(SecureDirectoryStream<Path> parent, Path name, int expectedSize) throws IOException {
+        var attrs = parent.getFileAttributeView(name, java.nio.file.attribute.BasicFileAttributeView.class,
+                LinkOption.NOFOLLOW_LINKS).readAttributes();
+        if (!attrs.isRegularFile() || attrs.size() != expectedSize) {
+            throw new IOException("File size changed or file is not regular");
+        }
+        try (var channel = parent.newByteChannel(name, Set.of(StandardOpenOption.READ,
+                StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS))) {
+            if (channel.size() != expectedSize) throw new IOException("File changed while being opened");
+            var bytes = new byte[expectedSize];
+            ByteBuffer buffer = ByteBuffer.wrap(bytes);
+            while (buffer.hasRemaining()) {
+                int count = channel.read(buffer);
+                if (count <= 0) throw new IOException("File changed while being read");
+            }
+            return bytes;
+        }
+    }
+
     static byte[] readFile(SecureDirectoryStream<Path> parent, Path name, int limit) throws IOException {
         var attrs = parent.getFileAttributeView(name, java.nio.file.attribute.BasicFileAttributeView.class,
                 LinkOption.NOFOLLOW_LINKS).readAttributes();

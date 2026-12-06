@@ -65,7 +65,7 @@ function buildPrompt(row) {
 PROJECT CONVENTION: This Spring Boot repo has lombok.config with \`lombok.getter.noIsPrefix=true\` (in the repo root AND in aiworker-server/). Lombok therefore generates \`getX()\` for a boolean field \`x\` — it does NOT generate \`isX()\`. The Java compiler currently reports "cannot find symbol method isX()" at the listed lines in a TEST file; the correct accessor is \`getX()\`.
 
 FILE TO FIX (absolute path — use this exact path for Edit/Read):
-D:\\\\projectFile\\\\myProject\\\\AIWorker\\\\{row.path}
+${process.cwd()}\\{row.path}
 
 COMPILER-REPORTED CALL SITES (line<tab>method to rename):
 ${sites}

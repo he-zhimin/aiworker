@@ -56,21 +56,30 @@ public class DatasourceTool {
     @Tool(description = """
             查询外部数据源的元数据。支持三种动作：
             1. action='list_datasources' — 列出所有可用数据源（无需其他参数）
-            2. action='list_tables' — 列出指定数据源中的所有表（需要 datasourceId）
+            2. action='list_tables' — 列出指定数据源中的表（需要 datasourceId；tableName 可选，作为表名子串过滤，避免结果过大被截断）
             3. action='describe_table' — 查看指定表的列详情（需要 datasourceId 和 tableName）
+
+            事实纪律：
+            - 任何来自前端、配置、文档或记忆的标识符都不能直接当作数据库表名；必须先用 list_tables/describe_table 核实真实表。
+            - 数据源连接是只读的，这是安全策略；只读不等于数据库账号没有 SELECT 权限。
+            - 如果 list_tables/describe_table 返回为空，不要直接断言“无权限”；先检查 list_datasources 返回的 schemaName/currentSchema 是否与目标表所在 schema 一致。
             """)
     public String query_datasource(
             @ToolParam(description = "动作：list_datasources / list_tables / describe_table") String action,
             @ToolParam(description = "数据源 ID（list_tables 和 describe_table 时必填）", required = false) Long datasourceId,
-            @ToolParam(description = "表名（describe_table 时必填）", required = false) String tableName) {
+            @ToolParam(description = "describe_table 时必填；list_tables 时可选，作为表名子串过滤", required = false) String tableName) {
 
         try {
             return switch (action) {
                 case "list_datasources" -> listDatasources();
-                case "list_tables" -> listTables(datasourceId);
+                case "list_tables" -> listTables(datasourceId, tableName);
                 case "describe_table" -> describeTable(datasourceId, tableName);
                 default -> error("未知动作: " + action + "，支持: list_datasources / list_tables / describe_table");
             };
+        } catch (IllegalArgumentException e) {
+            // Bad model-supplied identifiers are expected validation failures;
+            // returning a clean tool error is enough, no stack trace in logs.
+            return error(e.getMessage());
         } catch (Exception e) {
             log.error("数据源查询失败: {}", e.getMessage(), e);
             return error(e.getMessage());
@@ -89,7 +98,11 @@ public class DatasourceTool {
             obj.put("name", ds.getName());
             obj.put("dbType", ds.getDbType());
             obj.put("databaseName", ds.getDatabaseName());
+            if (ds.getSchemaName() != null && !ds.getSchemaName().isBlank()) {
+                obj.put("schemaName", ds.getSchemaName());
+            }
             obj.put("description", ds.getDescription());
+            obj.put("readOnly", true);
             rows.add(obj);
         }
         Map<String, Object> result = new LinkedHashMap<>();
@@ -98,25 +111,40 @@ public class DatasourceTool {
         return objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(result);
     }
 
-    private String listTables(Long datasourceId) throws SQLException {
+    public String listTables(Long datasourceId, String tableNameFilter) throws SQLException {
         if (datasourceId == null) {
             return error("list_tables 需要 datasourceId 参数");
         }
         DatasourceEntity entity = datasourceService.getDecrypted(datasourceId);
         String dbType = entity.getDbType().toLowerCase();
+        String filter = tableNameFilter == null || tableNameFilter.isBlank()
+                ? null : sanitizeIdentifier(tableNameFilter.trim());
 
         String sql = switch (dbType) {
-            case "mysql", "mariadb" -> String.format(
-                    "SELECT TABLE_NAME, TABLE_COMMENT, TABLE_ROWS FROM information_schema.TABLES WHERE TABLE_SCHEMA = '%s' ORDER BY TABLE_NAME",
-                    sanitizeIdentifier(entity.getDatabaseName()));
-            case "postgresql" -> String.format(
-                    "SELECT t.table_name, obj_description(c.oid) AS table_comment " +
-                    "FROM information_schema.tables t " +
-                    "LEFT JOIN pg_namespace n ON n.nspname = t.table_schema " +
-                    "LEFT JOIN pg_class c ON c.relnamespace = n.oid AND c.relname = t.table_name " +
-                    "WHERE t.table_schema = '%s' ORDER BY t.table_name",
-                    sanitizeIdentifier(entity.getSchemaName() != null ? entity.getSchemaName() : "public"));
-            case "clickhouse" -> "SHOW TABLES";
+            case "mysql", "mariadb" -> {
+                String where = "TABLE_SCHEMA = '" + sanitizeIdentifier(entity.getDatabaseName()) + "'";
+                if (filter != null) {
+                    where += " AND INSTR(LOWER(TABLE_NAME), LOWER('" + filter + "')) > 0";
+                }
+                yield "SELECT TABLE_NAME, TABLE_COMMENT, TABLE_ROWS FROM information_schema.TABLES WHERE "
+                        + where + " ORDER BY TABLE_NAME";
+            }
+            case "postgresql" -> {
+                String schema = sanitizeIdentifier(entity.getSchemaName() != null ? entity.getSchemaName() : "public");
+                String where = "t.table_schema = '" + schema + "'";
+                if (filter != null) {
+                    where += " AND POSITION(LOWER('" + filter + "') IN LOWER(t.table_name)) > 0";
+                }
+                yield "SELECT t.table_name, obj_description(c.oid) AS table_comment "
+                        + "FROM information_schema.tables t "
+                        + "LEFT JOIN pg_namespace n ON n.nspname = t.table_schema "
+                        + "LEFT JOIN pg_class c ON c.relnamespace = n.oid AND c.relname = t.table_name "
+                        + "WHERE " + where + " ORDER BY t.table_name";
+            }
+            case "clickhouse" -> filter == null
+                    ? "SHOW TABLES"
+                    : "SELECT name FROM system.tables WHERE database = currentDatabase() "
+                    + "AND positionCaseInsensitive(name, '" + filter + "') > 0 ORDER BY name";
             default -> throw new IllegalArgumentException("不支持的数据库类型: " + dbType);
         };
 
@@ -128,7 +156,7 @@ public class DatasourceTool {
         }
     }
 
-    private String describeTable(Long datasourceId, String tableName) throws SQLException {
+    public String describeTable(Long datasourceId, String tableName) throws SQLException {
         if (datasourceId == null || tableName == null || tableName.isBlank()) {
             return error("describe_table 需要 datasourceId 和 tableName 参数");
         }

@@ -1,3 +1,5 @@
+import { STORAGE_KEYS } from '@/utils/storageKeys'
+
 /**
  * Team board event subscription over SSE.
  *
@@ -19,8 +21,8 @@ export function subscribeTeamEvents(
 
   const run = async () => {
     const headers: Record<string, string> = { Accept: 'text/event-stream' }
-    const token = localStorage.getItem('token')
-    const workspaceId = localStorage.getItem('mc-workspace-id')
+    const token = localStorage.getItem(STORAGE_KEYS.token)
+    const workspaceId = localStorage.getItem(STORAGE_KEYS.workspaceId)
     if (token) headers.Authorization = `Bearer ${token}`
     if (workspaceId) headers['X-Workspace-Id'] = workspaceId
 

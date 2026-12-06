@@ -5,6 +5,7 @@
 import { ref, computed } from 'vue'
 import { handleAuthFailure, updateTokenFromHeader } from '@/utils/auth'
 import { classifyHttpError, classifyNetworkError, type ChatErrorInfo } from '@/types/chatError'
+import { STORAGE_KEYS } from '@/utils/storageKeys'
 
 export type SSEEventType =
   | 'content_delta'
@@ -69,6 +70,7 @@ export type SSEEventType =
   // exist in the union purely so TypeScript callers can register handlers
   // with a typed `on(event, handler)` signature.
   | 'stream_started'
+  | 'queued'
   | 'context_prepared'
   | 'llm_request_sent'
   | 'thinking_start'
@@ -348,7 +350,7 @@ export function useStream(options: UseStreamOptions): UseStreamReturn {
       
       // 自动从 localStorage 读取 token（与 http.ts 拦截器保持一致）
       const authHeaders: Record<string, string> = {}
-      const token = localStorage.getItem('token')
+      const token = localStorage.getItem(STORAGE_KEYS.token)
       if (token) {
         authHeaders['Authorization'] = `Bearer ${token}`
       }

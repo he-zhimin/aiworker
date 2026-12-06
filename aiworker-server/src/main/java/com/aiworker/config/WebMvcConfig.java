@@ -10,6 +10,7 @@ import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import com.aiworker.auth.interceptor.AgentAccessInterceptor;
 import com.aiworker.kbopen.auth.KbScopeInterceptor;
+import com.aiworker.sop.SopProperties;
 
 /**
  * Web MVC 配置（跨域、拦截器等）
@@ -19,7 +20,7 @@ import com.aiworker.kbopen.auth.KbScopeInterceptor;
 @Configuration
 @RequiredArgsConstructor
 @EnableConfigurationProperties({GraphObservationProperties.class, ConversationWindowProperties.class, ToolTimeoutProperties.class,
-        ReasoningRetentionProperties.class})
+        ReasoningRetentionProperties.class, SopProperties.class})
 public class WebMvcConfig implements WebMvcConfigurer {
 
     private final WorkspaceAccessInterceptor workspaceAccessInterceptor;
@@ -69,11 +70,11 @@ public class WebMvcConfig implements WebMvcConfigurer {
                 .setCachePeriod(86400);
         // 用户上传的员工头像。文件名是随机 UUID，URL 保存到 aiworker_agent.icon。
         registry.addResourceHandler("/agent-avatars/**")
-                .addResourceLocations("file:./data/agent-avatars/")
+                .addResourceLocations(StorageLocations.resourceLocation("agent-avatars"))
                 .setCachePeriod(86400);
         // 当前登录账号的自定义头像，URL 保存到 aiworker_user.avatar。
         registry.addResourceHandler("/user-avatars/**")
-                .addResourceLocations("file:./data/user-avatars/")
+                .addResourceLocations(StorageLocations.resourceLocation("user-avatars"))
                 .setCachePeriod(86400);
     }
 }

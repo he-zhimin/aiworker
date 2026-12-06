@@ -385,7 +385,7 @@ onBeforeUnmount(() => {
   justify-content: center;
   border-radius: 50%;
   overflow: hidden;
-  background: #fff;
+  background: var(--agent-picker-dialog-mc-agent-picker-trigger-icon-bg);
 }
 .mc-agent-picker__trigger.is-compact .mc-agent-picker__trigger-icon {
   width: 24px;
@@ -406,7 +406,7 @@ onBeforeUnmount(() => {
   color: var(--mc-text-tertiary);
 }
 .mc-agent-picker__trigger.is-unknown .mc-agent-picker__trigger-name {
-  color: var(--mc-warning, #f59e0b);
+  color: var(--mc-warning);
 }
 .mc-agent-picker__clear {
   flex-shrink: 0;
@@ -437,7 +437,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: rgba(0, 0, 0, 0.4);
+  background: var(--agent-picker-dialog-mc-agent-picker-overlay-bg);
 }
 
 .mc-agent-picker__panel {
@@ -449,7 +449,7 @@ onBeforeUnmount(() => {
   background: var(--mc-bg-elevated);
   border: 1px solid var(--mc-border);
   border-radius: 18px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 24px 60px var(--agent-picker-dialog-mc-agent-picker-panel-shadow);
   animation: mc-agent-picker-pop 0.26s cubic-bezier(0.32, 0.72, 0, 1.2);
 }
 @keyframes mc-agent-picker-pop {
@@ -550,7 +550,7 @@ onBeforeUnmount(() => {
   justify-content: center;
   border-radius: 50%;
   overflow: hidden;
-  background: #fff;
+  background: var(--agent-picker-dialog-mc-agent-picker-item-icon-bg);
 }
 .mc-agent-picker__item-icon--all {
   background: var(--mc-primary-bg);

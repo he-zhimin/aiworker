@@ -1,10 +1,15 @@
 <template>
   <Teleport to="body">
     <div v-if="visible" class="modal-overlay" @click.self="close">
-      <div class="modal">
+      <div class="modal" role="dialog" aria-modal="true" :aria-label="t('auth.changePassword')">
         <div class="modal-header">
           <h3>{{ t('auth.changePassword') }}</h3>
-          <button class="modal-close" @click="close">&times;</button>
+          <button
+            class="modal-close"
+            :aria-label="t('common.cancel')"
+            :title="t('common.cancel')"
+            @click="close"
+          >&times;</button>
         </div>
         <div class="modal-body">
           <div class="form-group">
@@ -16,7 +21,13 @@
                 class="form-input"
                 autocomplete="current-password"
               />
-              <button type="button" class="toggle-eye" @click="showOld = !showOld">
+              <button
+                type="button"
+                class="toggle-eye"
+                :title="showOld ? t('common.hide') : t('common.show')"
+                :aria-label="showOld ? t('common.hide') : t('common.show')"
+                @click="showOld = !showOld"
+              >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <path v-if="showOld" d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
                   <line v-if="showOld" x1="1" y1="1" x2="23" y2="23"/>
@@ -35,7 +46,13 @@
                 class="form-input"
                 autocomplete="new-password"
               />
-              <button type="button" class="toggle-eye" @click="showNew = !showNew">
+              <button
+                type="button"
+                class="toggle-eye"
+                :title="showNew ? t('common.hide') : t('common.show')"
+                :aria-label="showNew ? t('common.hide') : t('common.show')"
+                @click="showNew = !showNew"
+              >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <path v-if="showNew" d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
                   <line v-if="showNew" x1="1" y1="1" x2="23" y2="23"/>
@@ -57,8 +74,8 @@
           </div>
         </div>
         <div class="modal-footer">
-          <button class="btn-secondary" @click="close">{{ t('common.cancel') }}</button>
-          <button class="btn-primary" :disabled="submitting" @click="handleSubmit">
+          <button class="mc-btn mc-btn--ghost" @click="close">{{ t('common.cancel') }}</button>
+          <button class="mc-btn mc-btn--primary" :disabled="submitting" @click="handleSubmit">
             {{ submitting ? t('common.loading') : t('common.confirm') }}
           </button>
         </div>
@@ -107,8 +124,7 @@ async function handleSubmit() {
   }
   submitting.value = true
   try {
-    const userId = localStorage.getItem('userId') || '1'
-    await authApi.changePassword(userId, form.oldPassword, form.newPassword)
+    await authApi.changePassword(form.oldPassword, form.newPassword)
     mcToast.success(t('auth.passwordChanged'))
     close()
   } catch (error: any) {
@@ -123,7 +139,8 @@ async function handleSubmit() {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(124, 63, 30, 0.45);
+  /* Neutral low-contrast scrim (matches the shared dialog scrim value). */
+  background: rgba(0, 0, 0, 0.4);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -135,10 +152,10 @@ async function handleSubmit() {
 .modal {
   width: 420px;
   max-width: 100%;
-  background: var(--mc-bg-elevated);
+  background: var(--mc-card-bg);
   border: 1px solid var(--mc-border);
-  border-radius: 16px;
-  box-shadow: 0 16px 48px rgba(25, 14, 8, 0.18);
+  border-radius: var(--mc-radius-xl);
+  box-shadow: var(--mc-shadow-strong);
   overflow: hidden;
   animation: slideUp 0.2s ease;
 }
@@ -159,15 +176,15 @@ async function handleSubmit() {
 }
 
 .modal-close {
-  width: 28px;
-  height: 28px;
+  width: var(--mc-icon-button-size);
+  height: var(--mc-icon-button-size);
   border: none;
   background: none;
   color: var(--mc-text-tertiary);
   font-size: 20px;
   line-height: 1;
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: var(--mc-radius-sm);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -178,6 +195,12 @@ async function handleSubmit() {
 .modal-close:hover {
   background: var(--mc-bg-muted);
   color: var(--mc-text-primary);
+}
+
+.modal-close:focus-visible,
+.toggle-eye:focus-visible {
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 2px;
 }
 
 .modal-body {
@@ -201,20 +224,25 @@ async function handleSubmit() {
 
 .form-input {
   width: 100%;
-  padding: 9px 12px;
+  min-height: var(--mc-control-height);
+  padding: 0 12px;
   border: 1px solid var(--mc-border);
-  border-radius: 8px;
+  border-radius: var(--mc-radius-sm);
   background: var(--mc-bg-sunken);
   color: var(--mc-text-primary);
   font-size: 14px;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition: border-color 0.15s;
   box-sizing: border-box;
 }
 
 .form-input:focus {
   outline: none;
   border-color: var(--mc-primary);
-  box-shadow: 0 0 0 3px rgba(217, 119, 87, 0.12);
+}
+
+.form-input:focus-visible {
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 2px;
 }
 
 .password-wrapper {
@@ -227,7 +255,7 @@ async function handleSubmit() {
 
 .toggle-eye {
   position: absolute;
-  right: 8px;
+  right: 6px;
   top: 50%;
   transform: translateY(-50%);
   width: 26px;
@@ -239,7 +267,7 @@ async function handleSubmit() {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 4px;
+  border-radius: var(--mc-radius-sm);
   padding: 0;
 }
 
@@ -254,43 +282,6 @@ async function handleSubmit() {
   gap: 8px;
   padding: 12px 20px 16px;
   border-top: 1px solid var(--mc-border-light);
-}
-
-.btn-primary,
-.btn-secondary {
-  padding: 8px 16px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.15s;
-  border: 1px solid transparent;
-}
-
-.btn-primary {
-  background: var(--mc-primary);
-  color: white;
-  border-color: var(--mc-primary);
-}
-
-.btn-primary:hover:not(:disabled) {
-  background: var(--mc-primary-hover);
-  border-color: var(--mc-primary-hover);
-}
-
-.btn-primary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.btn-secondary {
-  background: var(--mc-bg);
-  color: var(--mc-text-primary);
-  border-color: var(--mc-border);
-}
-
-.btn-secondary:hover {
-  background: var(--mc-bg-muted);
 }
 
 @keyframes fadeIn {

@@ -11,6 +11,7 @@ import com.aiworker.skill.service.SkillFileService;
 import com.aiworker.skill.service.SkillService;
 import com.aiworker.skill.workspace.SkillWorkspaceEvent;
 import com.aiworker.skill.workspace.SkillWorkspaceManager;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.LocalDateTime;
@@ -95,10 +96,8 @@ public class SkillInstaller {
             // A workspace may only uninstall the skills it owns. Builtin
             // skills are global and rejected by uninstallSkill itself.
             if (!Boolean.TRUE.equals(target.getBuiltin())) {
-                long requested = workspaceId != null
-                        ? workspaceId : SkillService.DEFAULT_WORKSPACE_ID;
-                long owner = target.getWorkspaceId() != null
-                        ? target.getWorkspaceId() : SkillService.DEFAULT_WORKSPACE_ID;
+                long requested = WorkspaceDefaults.orDefault(workspaceId);
+                long owner = WorkspaceDefaults.orDefault(target.getWorkspaceId());
                 if (owner != requested) {
                     throw new com.aiworker.exception.aiworkerException("err.common.wrong_workspace", 403,
                             "Skill '" + skillName + "' does not belong to the current workspace");

@@ -1,11 +1,13 @@
 <template>
   <div class="settings-section">
-    <div class="section-header">
-      <h2 class="section-title">{{ t('settings.proxyTitle') }}</h2>
-      <p class="section-desc">{{ t('settings.proxyDesc') }}</p>
+    <div class="mc-page-header">
+      <div class="mc-page-header__main">
+        <h2 class="mc-page-title">{{ t('settings.proxyTitle') }}</h2>
+        <p class="mc-page-desc">{{ t('settings.proxyDesc') }}</p>
+      </div>
     </div>
 
-    <div class="settings-card">
+    <div class="settings-card mc-surface-card">
       <div class="setting-item">
         <div class="setting-info">
           <div class="setting-label">{{ t('settings.proxy.enableLabel') }}</div>
@@ -51,7 +53,7 @@
 
     <!-- Coverage transparency, replaces fake per-tool toggles: the single
          switch routes every JVM-level egress through the proxy. -->
-    <div class="coverage-card">
+    <div class="coverage-card mc-surface-card">
       <div class="coverage-title">{{ t('settings.proxy.coverageTitle') }}</div>
       <div class="coverage-list">
         <span v-for="item in coverage" :key="item" class="coverage-chip">{{ item }}</span>
@@ -59,11 +61,11 @@
     </div>
 
     <div class="save-bar">
-      <button class="btn-secondary" :disabled="testing || !form.url" @click="onTest">
+      <button class="mc-btn mc-btn--secondary" :disabled="testing || !form.url" @click="onTest">
         {{ testing ? t('settings.proxy.testing') : t('settings.proxy.test') }}
       </button>
-      <button class="btn-secondary" @click="load">{{ t('common.reset') }}</button>
-      <button class="btn-primary" :disabled="saving" @click="onSave">{{ t('common.save') }}</button>
+      <button class="mc-btn mc-btn--secondary" @click="load">{{ t('common.reset') }}</button>
+      <button class="mc-btn mc-btn--primary" :disabled="saving" @click="onSave">{{ t('common.save') }}</button>
     </div>
 
     <div v-if="testResult" class="test-result" :class="{ ok: testResult.ok }">
@@ -153,11 +155,8 @@ async function onTest() {
 
 <style scoped>
 .settings-section { width: 100%; }
-.section-header { display: flex; flex-direction: column; gap: 6px; margin-bottom: 20px; }
-.section-title { margin: 0; font-size: 22px; font-weight: 700; color: var(--mc-text-primary); }
-.section-desc { margin: 0; font-size: 14px; color: var(--mc-text-secondary); }
 
-.settings-card { background: var(--mc-bg-elevated); border: 1px solid var(--mc-border); border-radius: 16px; padding: 18px; box-shadow: 0 8px 24px rgba(124,63,30,0.04); width: 100%; }
+.settings-card { padding: 18px; width: 100%; }
 .setting-item { display: flex; justify-content: space-between; gap: 20px; padding: 16px 0; border-bottom: 1px solid var(--mc-border-light); }
 .setting-item:last-child { border-bottom: none; }
 .setting-item.column { flex-direction: column; gap: 12px; }
@@ -167,19 +166,19 @@ async function onTest() {
 .setting-hint :deep(code) { font-family: var(--mc-font-mono); background: var(--mc-inline-code-bg); color: var(--mc-inline-code-color); padding: 1px 6px; border-radius: 5px; font-size: 0.92em; }
 .setting-control { width: 220px; display: flex; align-items: center; justify-content: flex-end; }
 
-.form-input { border: 1px solid var(--mc-border); border-radius: 10px; padding: 10px 12px; font-size: 14px; background: var(--mc-bg-sunken); color: var(--mc-text-primary); outline: none; transition: border-color .15s, box-shadow .15s; }
+.form-input { border: 1px solid var(--mc-border); border-radius: var(--mc-radius-md); padding: 10px 12px; font-size: 14px; background: var(--mc-bg-sunken); color: var(--mc-text-primary); outline: none; transition: border-color .15s, box-shadow .15s; }
 .form-input:focus { border-color: var(--mc-primary); box-shadow: 0 0 0 3px var(--mc-primary-bg); }
 .form-input:disabled { opacity: 0.5; cursor: not-allowed; }
 .form-input.full { width: 100%; }
 .form-input.mono { font-family: var(--mc-font-mono); }
 
 .proxy-warn {
-  margin-top: 4px; padding: 10px 14px; border-radius: 10px;
+  margin-top: 4px; padding: 10px 14px; border-radius: var(--mc-radius-md);
   background: var(--mc-tool-call-bg); border: 1px solid var(--mc-tool-call-border);
   color: var(--mc-tool-call-color); font-size: 13px; line-height: 1.6;
 }
 
-.coverage-card { margin-top: 16px; background: var(--mc-bg-muted); border: 1px solid var(--mc-border-light); border-radius: 14px; padding: 16px 18px; }
+.coverage-card { margin-top: 16px; border-radius: var(--mc-radius-lg); padding: 16px 18px; }
 .coverage-title { font-size: 13px; font-weight: 600; color: var(--mc-text-secondary); margin-bottom: 10px; }
 .coverage-list { display: flex; flex-wrap: wrap; gap: 8px; }
 .coverage-chip { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: var(--mc-accent-soft); color: var(--mc-accent); font-weight: 500; }
@@ -192,11 +191,6 @@ async function onTest() {
 .toggle-switch input:checked + .toggle-slider::before { transform: translateX(20px); }
 
 .save-bar { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
-.btn-primary, .btn-secondary { border: none; border-radius: 10px; padding: 9px 16px; font-size: 14px; cursor: pointer; transition: all 0.15s; }
-.btn-primary { background: var(--mc-primary); color: white; }
-.btn-primary:hover { background: var(--mc-primary-hover); }
-.btn-primary:disabled, .btn-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
-.btn-secondary { background: var(--mc-bg-elevated); color: var(--mc-text-primary); border: 1px solid var(--mc-border); }
 
 .test-result { display: flex; align-items: center; gap: 8px; justify-content: flex-end; margin-top: 12px; font-size: 13px; color: var(--mc-danger); }
 .test-result.ok { color: var(--mc-success); }

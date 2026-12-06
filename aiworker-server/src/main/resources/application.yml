@@ -1,5 +1,5 @@
 server:
-  port: 18088
+  port: ${SERVER_PORT:18088}
   servlet:
     context-path: /
 
@@ -21,7 +21,7 @@ spring:
 
   # 数据源（默认 H2，生产切换为 mysql 或 kingbase profile）
   datasource:
-    url: jdbc:h2:file:./data/aiworker;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE
+    url: ${AIWORKER_DB_URL:jdbc:h2:file:./data/aiworker;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE}
     driver-class-name: org.h2.Driver
     username: sa
     password:
@@ -129,11 +129,72 @@ springdoc:
 
 # aiworker 自定义配置
 aiworker:
+  # 服务器展示/调度时区（IANA id）。影响 cron 默认时区、日期时间工具与
+  # 注入给模型的当前时间提示。环境变量：AIWORKER_TIMEZONE
+  timezone: ${AIWORKER_TIMEZONE:Asia/Shanghai}
+  # AES key used for external datasource passwords. No default is compiled in.
+  datasource:
+    encrypt-key: ${AIWORKER_DATASOURCE_ENCRYPT_KEY:}
+  storage:
+    # 服务端落盘数据根目录（头像、生成的文档、TTS 音频、通道暂存）。
+    # 相对路径按进程工作目录解析；Docker 部署建议指向持久化卷。
+    # 环境变量：AIWORKER_STORAGE_ROOT
+    root: ${AIWORKER_STORAGE_ROOT:data}
+  db:
+    # 慢 SQL 日志阈值（毫秒）：查询耗时超过该值打一条 warn（语句 id + 单行 SQL，不含参数）。
+    # <=0 关闭。环境变量：AIWORKER_DB_SLOW_QUERY_MS
+    slow-query-ms: ${AIWORKER_DB_SLOW_QUERY_MS:500}
+  workflow:
+    # Run 级文件 workspace：{root}/{workspaceId}/{runId}，脚本/产物/checkpoint/预览共用。
+    run-workspace:
+      enabled: ${AIWORKER_RUN_WORKSPACE_ENABLED:true}
+      root: ${AIWORKER_RUN_WORKSPACE_ROOT:${aiworker.workflow.dag-runtime.run-workspace-root}}
+      # 终态 run 的目录保留期；无 run 行的孤儿目录按 mtime 宽限期回收。
+      retention-hours: ${AIWORKER_RUN_WORKSPACE_RETENTION_HOURS:168}
+      orphan-grace-hours: ${AIWORKER_RUN_WORKSPACE_ORPHAN_GRACE_HOURS:24}
+      cleanup-interval-ms: ${AIWORKER_RUN_WORKSPACE_CLEANUP_INTERVAL_MS:3600000}
+      cleanup-initial-delay-ms: ${AIWORKER_RUN_WORKSPACE_CLEANUP_INITIAL_DELAY_MS:3600000}
+    # Run workspace 快照：off 关闭；pause 仅在暂停时；node 每批成功后也创建。
+    checkpoint:
+      mode: ${AIWORKER_WORKFLOW_CHECKPOINT_MODE:pause}
+      max-total-bytes: ${AIWORKER_WORKFLOW_CHECKPOINT_MAX_TOTAL_BYTES:268435456}
+      retention-hours: ${AIWORKER_WORKFLOW_CHECKPOINT_RETENTION_HOURS:72}
+    # 多仓库 checkout：默认只允许 https，file:// 仅供测试/离线部署显式开启。
+    git:
+      allow-local-repos: ${AIWORKER_GIT_ALLOW_LOCAL_REPOS:false}
+      timeout-seconds: ${AIWORKER_GIT_TIMEOUT_SECONDS:120}
+    # 静态预览：默认关闭；开启后按 TTL 过期并删除目录与行。
+    preview:
+      enabled: ${AIWORKER_WORKFLOW_PREVIEW_ENABLED:false}
+      ttl-hours: ${AIWORKER_WORKFLOW_PREVIEW_TTL_HOURS:24}
+      max-bytes: ${AIWORKER_WORKFLOW_PREVIEW_MAX_BYTES:134217728}
+    dag-runtime:
+      # v2 DAG 执行器默认关闭；关闭时 schemaVersion=2.0 必须拒绝执行，绝不降级到线性运行时。
+      enabled: ${AIWORKER_WORKFLOW_DAG_RUNTIME_ENABLED:false}
+      lease-seconds: 30
+      recovery-batch-size: 50
+      team-timeout-seconds: 300
+      script-max-timeout-seconds: 300
+      run-workspace-root: ${AIWORKER_RUN_WORKSPACE_ROOT:${java.io.tmpdir}/aiworker-runs}
   flyway:
     # 默认 false：已应用迁移的 checksum 漂移必须让启动失败，不能被自动 repair 悄悄改写。
     # 确认漂移符合预期时（例如刻意改过脚本），临时改成 true 跑一次恢复，然后改回 false。
     # 环境变量：AIWORKER_FLYWAY_AUTO_REPAIR=true
     auto-repair: false
+  business-domain:
+    # 一键建域（POST /api/v1/business-domains/provision）默认创建的员工清单。
+    # 新增/删除员工只改这里，不需要改代码；单次请求也可用 agents 字段覆盖。
+    # agent-type: react（单环推理，默认）| plan_execute（先拆解再执行）
+    # 业务域本身不在启动时播种（与上游一致：演示数据只放在 db/data-*.sql）。
+    agents:
+      - role: 需求梳理员工
+        agent-type: plan_execute
+      - role: 方案设计员工
+        agent-type: plan_execute
+      - role: AI编码员工
+        agent-type: react
+      - role: 代码评审员工
+        agent-type: react
   server:
     # Public base URL used to build absolute download links for tool-generated
     # files (e.g. https://aiworker.example.com). Leave empty to fall back to the
@@ -156,8 +217,15 @@ aiworker:
     # 生产数据库 profile（mysql/kingbase/postgres）默认覆盖为 false。
     expose-ui: ${aiworker_OPENAPI_EXPOSE_UI:true}
   jwt:
-    secret: ${JWT_SECRET:aiworker-JWT-Secret-Key-2024-Please-Change-In-Production}
+    secret: ${JWT_SECRET:}
     expiration: 86400000
+  # 账号查询短缓存（按 username）。鉴权链路一次请求会解析多次用户，走高并发
+  # SSE 时这部分点查会占满连接池空转；60s TTL + 写入口主动失效，禁用/降权
+  # 在下一次请求即生效，正常情况不会观察到缓存。
+  user-cache:
+    enabled: ${AIWORKER_AUTH_USER_CACHE_ENABLED:true}
+    ttl-seconds: 60
+    max-size: 5000
   sso:
     # 全局开关（默认关闭，不影响现有部署）
     enabled: ${SSO_ENABLED:false}
@@ -189,7 +257,29 @@ aiworker:
       # Ratio remains useful for small contexts; this hard ceiling is what keeps
       # a provider-declared 1M window from advertising ~30k schema tokens forever.
       tool-schema-max-tokens: ${aiworker_TOOL_SCHEMA_MAX_TOKENS:12000}
+  sandbox:
+    # Isolated Docker execution for shell commands. Disabled by default; enabling
+    # fails closed when Docker is unavailable instead of falling back to the host.
+    enabled: ${AIWORKER_SANDBOX_ENABLED:false}
+    image: ${AIWORKER_SANDBOX_IMAGE:aiworker-sandbox:21}
+    memory-bytes: ${AIWORKER_SANDBOX_MEMORY_BYTES:1073741824}
+    disk-quota-bytes: ${AIWORKER_SANDBOX_DISK_QUOTA_BYTES:1073741824}
+    cpu-quota: ${AIWORKER_SANDBOX_CPU_QUOTA:100000}
+    pids-limit: ${AIWORKER_SANDBOX_PIDS_LIMIT:256}
+    user: ${AIWORKER_SANDBOX_USER:auto}
+    max-output-bytes: ${AIWORKER_SANDBOX_MAX_OUTPUT_BYTES:10000}
+    # Trust posture for code execution: local (host fallback allowed when the
+    # sandbox is off) or sandbox-only (fail closed instead of touching the host).
+    trust-mode: ${AIWORKER_SANDBOX_TRUST_MODE:local}
   workspace:
+    # 单租户/无 X-Workspace-Id 请求的回退工作区 id。必须与启动时
+    # WorkspaceSchemaMigration 创建/查找的默认工作区一致。
+    # 环境变量：AIWORKER_WORKSPACE_DEFAULT_ID
+    default-id: ${AIWORKER_WORKSPACE_DEFAULT_ID:1}
+    rbac:
+      # 打开后按 aiworker_workspace_member 角色校验 @RequireWorkspaceRole：
+      # viewer 不能调用 member 写接口。默认关闭以保持旧行为。
+      enabled: ${AIWORKER_WORKSPACE_RBAC_ENABLED:false}
     sandbox:
       # Global fallback filesystem boundary for file/shell tools. When a
       # conversation has no per-workspace base path configured, operations are
@@ -205,7 +295,8 @@ aiworker:
       # {baseDir}/{conversationId}/{storedName}. When a workspace/agent base path
       # IS configured, attachments land under {basePath}/chat-uploads/{convId}/
       # instead; reads and cleanup still check this default dir so legacy uploads
-      # remain resolvable. Defaults to the legacy location for zero-config parity.
+      # remain resolvable. Defaults to the legacy location; independent of
+      # aiworker.storage.root by design.
       base-dir: ${aiworker_CHAT_UPLOAD_BASE_DIR:data/chat-uploads}
       # Organize new attachments/generated media into per-day sub-directories:
       # {convDir}/yyyy-MM-dd/{storedName}. Serving URLs stay flat and reads
@@ -213,6 +304,15 @@ aiworker:
       # under the previous layout remain resolvable either way. The day is the
       # server's local date (a UTC container groups by UTC days).
       date-folders: ${aiworker_CHAT_UPLOAD_DATE_FOLDERS:true}
+    # 对话准入：全局/单用户并发上限之外，Web 入口允许在全局满员时短暂排队，
+    # 通过 SSE `queued` 事件回传队首位置与预计等待；超时仍转明确拒绝。
+    # IM/飞书通道保持 fail-fast（不排队）。
+    concurrency:
+      max-concurrent: ${AIWORKER_CHAT_MAX_CONCURRENT:64}
+      max-per-owner: ${AIWORKER_CHAT_MAX_PER_OWNER:4}
+      queue-wait-ms: ${AIWORKER_CHAT_QUEUE_WAIT_MS:3000}
+      queue-capacity: ${AIWORKER_CHAT_QUEUE_CAPACITY:256}
+      queue-poll-ms: ${AIWORKER_CHAT_QUEUE_POLL_MS:500}
   skill:
     reflection:
       # Out-of-band skill reflection: after a conversation reaches the cadence
@@ -321,7 +421,7 @@ aiworker:
       backup-enabled: ${aiworker_SKILL_CURATOR_BACKUP_ENABLED:true}
       backup-keep: ${aiworker_SKILL_CURATOR_BACKUP_KEEP:5}
     hub:
-      base-url: https://clawhub.ai
+      base-url: ${AIWORKER_SKILL_HUB_BASE_URL:https://clawhub.ai}
       search-path: /api/v1/search
       skills-path: /api/v1/skills
       download-path: /api/v1/download
@@ -344,10 +444,14 @@ aiworker:
       enabled: true              # 每次派发写 aiworker_hook_run
       retain-days: 7
   security:
+    # 出厂 admin 口令保护：种子脚本写入的默认口令只用于本地试用。启动时若
+    # admin 仍是默认口令，此项非空则自动替换（BCrypt），为空则仅 WARN。
+    # 环境变量：AIWORKER_ADMIN_INITIAL_PASSWORD
+    admin-initial-password: ${AIWORKER_ADMIN_INITIAL_PASSWORD:}
     # Hosts/IPs/CIDR blocks allowed through the SSRF guards (browser, hooks, image
     # download) even though they are loopback/private/link-local/metadata. Each
     # entry is a literal hostname, a literal IP, or an IPv4 CIDR block. Keep narrow.
-    # Example: [192.168.100.100, 192.168.100.0/24, internal.corp]
+    # Example: [203.0.113.10, 203.0.113.0/24, allowlist.example.com]
     ssrf-allowlist: []
   # RFC-014: Anthropic prompt cache 标记
   llm:
@@ -370,6 +474,15 @@ aiworker:
         enabled: true
         failure-threshold: 3
         cooldown-ms: 300000
+        # 冷却随机延长比例：避免多节点/多会话在同一时刻集中重新试探恢复中的供应商。
+        cooldown-jitter-ratio: 0.2
+    # 供应商隔舱：单 provider 的并发 + 每分钟请求/Token 预算。拿不到配额时
+    # 在 queue-wait-ms 内等一个空位，仍失败就直接交给备选模型链。
+    bulkhead:
+      max-concurrent-per-provider: ${AIWORKER_LLM_BULKHEAD_MAX_CONCURRENT:8}
+      queue-wait-ms: ${AIWORKER_LLM_BULKHEAD_QUEUE_WAIT_MS:500}
+      requests-per-minute: ${AIWORKER_LLM_BULKHEAD_RPM:0}
+      tokens-per-minute: ${AIWORKER_LLM_BULKHEAD_TPM:0}
   # Multi-agent delegation (DelegateAgentTool).
   delegation:
     # Wall-clock budget for one delegateParallel batch (shared across all
@@ -379,8 +492,44 @@ aiworker:
     # when the child must produce multi-section structured output.
     parallel-timeout-seconds: 300
 
+    # 委派边界：默认只允许同团队员工互相委派（团队执行体验不变）。
+    # deny = 跨团队默认拦截（推荐）；allow = 恢复旧的全员互调行为。
+    cross-team-policy: ${AIWORKER_DELEGATION_CROSS_TEAM_POLICY:deny}
+    # 跨团队白名单，逗号分隔，每项形如 源员工名->目标员工名。
+    cross-team-allowlist: ${AIWORKER_DELEGATION_CROSS_TEAM_ALLOWLIST:}
+
+  # SSE 广播：每个订阅者独立的有界队列 + 单 drain 线程。广播侧只入队，
+  # 慢客户端不会阻塞同一会话的其他订阅者。enabled=false 回退旧的同步直发。
+  stream:
+    subscriber-queue:
+      enabled: ${AIWORKER_STREAM_SUBSCRIBER_QUEUE_ENABLED:true}
+      capacity: ${AIWORKER_STREAM_SUBSCRIBER_QUEUE_CAPACITY:2048}
+    # SSE 事件落库：多实例部署且 LB 无法按 conversationId 粘性时打开，让
+    # 重连（落到任何节点）按 seq 从 aiworker_chat_event 续传。单实例保持
+    # false，重连走内存 buffer（5 分钟窗口）。
+    event-store:
+      enabled: ${AIWORKER_STREAM_EVENT_STORE_ENABLED:false}
+      retention-hours: 24
+      batch-size: 256
+      cleanup-interval-ms: 3600000
+    # 运行租约：同一条消息被 LB 重试 / 多标签页 / webhook 重投送到不同节点时，
+    # 只允许一个节点真正跑 Agent 回合。单实例无收益，默认 false；多实例建议
+    # 与 event-store 一起打开。抢锁/续约失败一律放行（重复答复可恢复，丢消息
+    # 不可恢复），节点崩溃后租约在 ttl-seconds 后失效、可被他节点接管。
+    run-lease:
+      enabled: ${AIWORKER_STREAM_RUN_LEASE_ENABLED:false}
+      ttl-seconds: 60
+      # 未配置时每个进程随机 UUID；如需在日志里对应到具体实例，部署时显式注入。
+      instance-id: ${AIWORKER_STREAM_RUN_LEASE_INSTANCE_ID:}
+      cleanup-interval-ms: 600000
+
 # aiworker Agent 配置
   channel:
+    # 渠道会话空闲自动新会话：同一会话超过该小时数没有新消息时，下一条消息
+    # 自动开启新对话（旧对话保留，可在 Web 历史中查看；长期记忆不受影响）。
+    # 0 关闭自动轮转（/new 命令仍可用）。
+    # 环境变量：AIWORKER_CHANNEL_AUTO_NEW_SESSION_IDLE_HOURS
+    auto-new-session-idle-hours: ${AIWORKER_CHANNEL_AUTO_NEW_SESSION_IDLE_HOURS:12}
     # 入站消息去重：IM 平台在 ack 迟到 / 丢失 / 非 200 时会重投同一条消息，
     # 不去重则每次重投都会跑一轮完整 Agent 回合，用户看到重复答复。
     dedup:
@@ -388,6 +537,10 @@ aiworker:
       # 需明显长于各平台重投窗口（秒级到分钟级）
       ttl: 5m
       max-size: 2000
+      # memory（默认，单实例）| db（多实例共享）。webhook 接入的渠道
+      # 会被强制走 db，无需在此配置。
+      store: ${AIWORKER_CHANNEL_DEDUP_STORE:memory}
+      cleanup-interval-ms: 600000
   agent:
     # Deterministic Markdown cleanup of the final answer (heading spaces, glued
     # ---, table pipe alignment) before persistence / channel delivery. Set to
@@ -511,19 +664,20 @@ aiworker:
     # Always-on file ceilings — deterministic backstop so PROFILE.md / MEMORY.md (LLM-rewritten) cannot grow per-turn context without bound
     profile-max-chars: 4000                            # PROFILE.md hard cap; truncates at a section boundary if the rewrite overruns; 0 = unlimited
     memory-md-max-chars: 8000                          # MEMORY.md hard cap; 0 = unlimited
+  # 公共操作目录的 MCP 服务端（默认关闭，保持旧行为）
+  operations:
+    mcp:
+      enabled: ${AIWORKER_MCP_SERVER_ENABLED:false}
+      path: ${AIWORKER_MCP_SERVER_PATH:/api/v1/mcp}
+      server-name: aiworker
+      server-version: 1.0.0
+      stdio-token-file: ${AIWORKER_MCP_STDIO_TOKEN_FILE:}
 
 # AI Coding 全链路研发平台配置
+# 仓库路径、构建系统、工具链、PR 平台等场景事实不再放在全局配置：
+# 一律通过「业务域 → 代码项目档案」（aiworker_code_project，/api/v1/code-projects）配置。
+# 未配置时 git_ops / build_check 返回可读错误，不会回落到任何内置主机或路径。
 ai-coding:
-  srm:
-    gitlab-url: http://10.1.3.232
-    repo-dir: D:/repos/srm/sdk-project-impl-extend
-    base-branch: dev
-    project-id: ""  # GitLab project numeric ID
-    mvn:
-      home: D:/Software Install Package/maven/apache-maven-3.9.8
-      jdk8-home: D:/Software Install Package/Java/jdk1.8.0_77
-    build-tool-timeout-secs: 600
   acp-delegation:
-    session-timeout-secs: 1800    # 30 min per prompt
+    prompt-timeout-secs: 600      # per prompt; each prompt spawns a fresh process
     handshake-timeout-secs: 60    # initialize + session/new
-    idle-ttl-secs: 600            # 10 min idle TTL for session reuse

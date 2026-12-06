@@ -21,6 +21,7 @@ import com.aiworker.workspace.core.annotation.RequireWorkspaceRole;
 
 import java.util.List;
 import java.util.Map;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Read and manual-trigger endpoints for the entity-level knowledge graph.
@@ -99,7 +100,7 @@ public class WikiEntityController {
         if (kb == null) {
             throw new aiworkerException(404, "Knowledge base not found");
         }
-        long wsId = headerWorkspaceId != null ? headerWorkspaceId : 1L;
+        long wsId = WorkspaceDefaults.orDefault(headerWorkspaceId);
         if (kb.getWorkspaceId() != null && !kb.getWorkspaceId().equals(wsId)) {
             throw new aiworkerException("err.common.wrong_workspace", 403, "资源不属于当前工作区");
         }

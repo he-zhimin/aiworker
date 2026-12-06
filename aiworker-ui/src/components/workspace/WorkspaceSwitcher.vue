@@ -161,7 +161,7 @@ function onManage() {
   padding: 7px 10px;
   border: 1px solid var(--mc-sidebar-border, var(--mc-border-light));
   border-radius: 12px;
-  background: var(--mc-sidebar-hover, rgba(0,0,0,0.04));
+  background: var(--mc-sidebar-hover);
   color: var(--mc-sidebar-text, var(--mc-text-primary));
   cursor: pointer;
   font-size: 13px;
@@ -170,8 +170,8 @@ function onManage() {
 }
 
 .ws-trigger:hover {
-  background: var(--mc-sidebar-active, rgba(0,0,0,0.06));
-  border-color: var(--mc-primary, #3370ff);
+  background: var(--mc-sidebar-active);
+  border-color: var(--mc-primary);
 }
 
 .collapsed .ws-trigger {
@@ -202,8 +202,8 @@ function onManage() {
   flex-shrink: 0;
   padding: 1px 6px;
   border-radius: 8px;
-  background: var(--mc-primary-bg, rgba(51, 112, 255, 0.10));
-  color: var(--mc-primary, #3370ff);
+  background: var(--mc-primary-bg);
+  color: var(--mc-primary);
   font-size: 10px;
   font-weight: 600;
   text-transform: uppercase;
@@ -241,7 +241,7 @@ function onManage() {
   border: 1px solid var(--mc-border);
   border-radius: 14px;
   padding: 6px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 8px 32px var(--workspace-switcher-ws-dropdown-shadow);
   max-height: 280px;
   overflow-y: auto;
 }

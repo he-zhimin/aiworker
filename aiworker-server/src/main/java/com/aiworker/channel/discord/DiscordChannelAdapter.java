@@ -523,4 +523,13 @@ public class DiscordChannelAdapter extends AbstractChannelAdapter {
 
         onMessage(channelMessage);
     }
+
+    @Override
+    protected Boolean detectBotMention(ChannelMessage message) {
+        if (message.getRawPayload() instanceof Map<?, ?> payload
+                && payload.get("bot_mentioned") instanceof Boolean mentioned) {
+            return mentioned;
+        }
+        return null;
+    }
 }

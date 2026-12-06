@@ -10,7 +10,6 @@
         <slot name="empty" :title="title" :subtitle="subtitle" :suggestions="suggestions">
           <div class="welcome-screen">
             <div class="welcome-logo">
-              <div class="welcome-logo__glow"></div>
               <img class="welcome-logo__wordmark" src="/logo/aiworker_wordmark_black.png" alt="AIWorker" />
             </div>
             <p class="welcome-subtitle">{{ subtitle }}</p>
@@ -48,7 +47,13 @@
           </button>
         </div>
 
-        <template v-for="(msg, index) in messages" :key="msg.id || index">
+        <div
+          v-for="(msg, index) in messages"
+          :key="msg.id || index"
+          class="message-row"
+          :class="{ 'is-message-highlighted': msg.id != null && String(msg.id) === highlightedMessageId }"
+          :data-message-id="msg.id != null ? String(msg.id) : null"
+        >
           <!-- 压缩摘要消息特殊渲染 -->
           <CompressionSummary
             v-if="isCompressionSummary(msg)"
@@ -84,7 +89,7 @@
             @approve="(pendingId) => $emit('approve', pendingId)"
             @deny="(pendingId) => $emit('deny', pendingId)"
           />
-        </template>
+        </div>
       </template>
 
       <!-- 加载指示器：只在无消息时显示（有消息时由输入框显示停止按钮） -->
@@ -215,7 +220,7 @@ const isTeamAnnounce = (msg: Message) => {
 }
 
 // 智能滚动
-const { scrollRef, contentRef, isAtBottom, escapedFromLock, scrollToBottom, resetLock } = useStickToBottom({
+const { scrollRef, contentRef, isAtBottom, escapedFromLock, scrollToBottom, resetLock, stopScroll } = useStickToBottom({
   enabled: props.autoScroll,
   offset: 70,
   smooth: true,
@@ -229,12 +234,31 @@ const showCursorForMessage = (msg: Message) => {
   return isLastAssistant && msg.status === 'generating'
 }
 
-// 监听消息变化，自动滚动。流式生成时 token 逐字变更会高频触发本 watcher，
+// 监听消息变化，自动滚动。流式生成时 token 逐字变更会高频触发，
 // 用一个 rAF 合并同一帧内的多次变更为一次即时滚动，避免每 token 动画抖动；
 // 用户上滚脱离贴底后（escapedFromLock）完全不滚动，读历史不被打断。
+//
+// 只看"尾部指纹"而非 deep watch 整个列表：长会话里 deep 遍历上千条消息
+// 会在每个 token 上白烧 CPU，而贴底滚动只关心条数和最后一条的增量。
+const tailSignature = computed(() => {
+  const list = props.messages
+  const last: any = list[list.length - 1]
+  if (!last) return '0'
+  const parts = Array.isArray(last.contentParts) ? last.contentParts : []
+  const lastPart: any = parts[parts.length - 1]
+  return [
+    list.length,
+    last.id,
+    last.status,
+    last.content?.length ?? 0,
+    parts.length,
+    lastPart?.text?.length ?? 0,
+  ].join(':')
+})
+
 let scrollRaf = 0
 watch(
-  () => props.messages,
+  tailSignature,
   () => {
     if (escapedFromLock.value) return
     if (scrollRaf) return
@@ -244,8 +268,7 @@ watch(
       if (escapedFromLock.value) return
       scrollToBottom({ smooth: false })
     })
-  },
-  { deep: true }
+  }
 )
 
 // 监听生成状态
@@ -312,10 +335,49 @@ function handleGlobalKeydown(e: KeyboardEvent) {
 }
 
 onMounted(() => document.addEventListener('keydown', handleGlobalKeydown))
-defineExpose({ resetScrollLock: resetLock })
+
+/** 记录当前滚动位置，供 prepend 更早消息后恢复视口。 */
+function captureScrollAnchor(): { height: number; top: number } | null {
+  const el = scrollRef.value
+  if (!el) return null
+  return { height: el.scrollHeight, top: el.scrollTop }
+}
+
+/** 在 prepend 后保持用户原本看到的消息不动（按高度差补偿 scrollTop）。 */
+async function restoreScrollAnchor(anchor: { height: number; top: number }) {
+  await nextTick()
+  const el = scrollRef.value
+  if (!el) return
+  const delta = el.scrollHeight - anchor.height
+  if (delta <= 0) return
+  const prevBehavior = el.style.scrollBehavior
+  el.style.scrollBehavior = 'auto'
+  el.scrollTop = anchor.top + delta
+  el.style.scrollBehavior = prevBehavior
+}
+
+const highlightedMessageId = ref('')
+let highlightTimer: ReturnType<typeof setTimeout> | null = null
+
+async function scrollToMessage(messageId: string): Promise<boolean> {
+  await nextTick()
+  const target = Array.from(contentRef.value?.querySelectorAll<HTMLElement>('[data-message-id]') || [])
+    .find(element => element.dataset.messageId === messageId)
+  if (!target) return false
+
+  stopScroll()
+  if (highlightTimer) clearTimeout(highlightTimer)
+  highlightedMessageId.value = messageId
+  target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  highlightTimer = setTimeout(() => { highlightedMessageId.value = '' }, 5000)
+  return true
+}
+
+defineExpose({ resetScrollLock: resetLock, captureScrollAnchor, restoreScrollAnchor, scrollToMessage })
 
 onUnmounted(() => {
   clearDockTimer()
+  if (highlightTimer) clearTimeout(highlightTimer)
   document.removeEventListener('keydown', handleGlobalKeydown)
 })
 </script>
@@ -325,7 +387,7 @@ onUnmounted(() => {
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 20px 24px 14px;
+  padding: 24px;
   scroll-behavior: smooth;
   min-height: 0;
 }
@@ -335,7 +397,7 @@ onUnmounted(() => {
 }
 
 .message-list::-webkit-scrollbar-thumb {
-  background: var(--mc-scrollbar-thumb, #cbd5e1);
+  background: var(--mc-scrollbar-thumb);
   border-radius: 3px;
 }
 
@@ -348,7 +410,23 @@ onUnmounted(() => {
      tool-call line or table scrolls/ellipsizes internally instead of pushing
      the column wider than the (overflow-x: hidden) viewport and getting clipped. */
   min-width: 0;
-  max-width: 100%;
+  width: 100%;
+  max-width: var(--mc-content-reading-width);
+  margin: 0 auto;
+}
+
+/* 长会话离屏消息跳过 layout/paint（保留 DOM 与滚动高度，无需 JS 虚拟滚动）。
+   contain-intrinsic-size 给出未渲染时的估算高度，渲染过一次后浏览器会记住实际高度。 */
+.message-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 140px;
+  border-radius: 10px;
+  transition: background-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+.message-row.is-message-highlighted {
+  background: var(--mc-primary-bg);
+  box-shadow: 0 0 0 2px var(--mc-primary);
 }
 
 /* ==================== 空状态 / 欢迎屏 ==================== */
@@ -368,6 +446,7 @@ onUnmounted(() => {
   flex-direction: column;
   align-items: center;
   width: 100%;
+  max-width: var(--mc-content-reading-width);
   box-sizing: border-box;
 }
 
@@ -376,33 +455,18 @@ onUnmounted(() => {
   margin-bottom: 20px;
 }
 
-.welcome-logo__glow {
-  position: absolute;
-  inset: -20px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(51, 112, 255, 0.12) 0%, transparent 70%);
-  animation: logo-glow 3s ease-in-out infinite;
-}
-
-@keyframes logo-glow {
-  0%, 100% { opacity: 0.6; transform: scale(1); }
-  50% { opacity: 1; transform: scale(1.1); }
-}
-
 .welcome-logo__wordmark {
   position: relative;
   height: 44px;
   width: auto;
   display: block;
-  filter: drop-shadow(0 4px 12px rgba(51, 112, 255, 0.2));
 }
 
-/* Dark chat surface: the wordmark asset is black. */
-html.dark .welcome-logo__wordmark { filter: invert(1) drop-shadow(0 4px 12px rgba(51, 112, 255, 0.2)); }
+html.dark .welcome-logo__wordmark { filter: invert(1); }
 
 .welcome-subtitle {
   font-size: 14px;
-  color: var(--mc-text-secondary, #64748b);
+  color: var(--mc-text-secondary);
   margin: 0 0 24px;
   max-width: 360px;
   line-height: 1.6;
@@ -419,23 +483,28 @@ html.dark .welcome-logo__wordmark { filter: invert(1) drop-shadow(0 4px 12px rgb
 .suggestion-card {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
-  background: var(--mc-bg-elevated, #f8fafc);
-  border: 1px solid var(--mc-border, #e2e8f0);
-  border-radius: 12px;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--mc-bg-elevated);
+  border: 1px solid var(--mc-border);
+  border-radius: var(--mc-radius-lg);
   font-size: 13px;
-  color: var(--mc-text-primary, #1e293b);
+  color: var(--mc-text-primary);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
   text-align: left;
 }
 
 .suggestion-card:hover {
-  border-color: var(--mc-primary, #3370ff);
-  background: var(--mc-primary-bg, rgba(51, 112, 255, 0.06));
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(51, 112, 255, 0.08);
+  border-color: var(--mc-primary);
+  background: var(--mc-primary-bg);
+  box-shadow: var(--mc-shadow-soft);
+}
+
+.suggestion-card:focus-visible,
+.scroll-to-bottom:focus-visible {
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 2px;
 }
 
 .suggestion-card__icon {
@@ -454,7 +523,7 @@ html.dark .welcome-logo__wordmark { filter: invert(1) drop-shadow(0 4px 12px rgb
 
 .suggestion-card__arrow {
   flex-shrink: 0;
-  color: var(--mc-text-tertiary, #94a3b8);
+  color: var(--mc-text-tertiary);
   opacity: 0;
   transform: translateX(-4px);
   transition: all 0.2s ease;
@@ -463,7 +532,7 @@ html.dark .welcome-logo__wordmark { filter: invert(1) drop-shadow(0 4px 12px rgb
 .suggestion-card:hover .suggestion-card__arrow {
   opacity: 1;
   transform: translateX(0);
-  color: var(--mc-primary, #3370ff);
+  color: var(--mc-primary);
 }
 
 /* 加载更多 */
@@ -482,7 +551,7 @@ html.dark .welcome-logo__wordmark { filter: invert(1) drop-shadow(0 4px 12px rgb
 .typing-indicator span {
   width: 6px;
   height: 6px;
-  background: var(--mc-text-tertiary, #94a3b8);
+  background: var(--mc-text-tertiary);
   border-radius: 50%;
   animation: bounce 1.2s infinite;
 }
@@ -522,10 +591,10 @@ html.dark .welcome-logo__wordmark { filter: invert(1) drop-shadow(0 4px 12px rgb
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  border: 1px solid var(--mc-border, #e2e8f0);
-  background: var(--mc-bg-elevated, rgba(255, 255, 255, 0.92));
+  border: 1px solid var(--mc-border);
+  background: var(--mc-bg-elevated);
   backdrop-filter: blur(6px);
-  color: var(--mc-text-secondary, #64748b);
+  color: var(--mc-text-secondary);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -533,7 +602,7 @@ html.dark .welcome-logo__wordmark { filter: invert(1) drop-shadow(0 4px 12px rgb
   font-size: 16px;
   opacity: 1;
   pointer-events: auto;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 2px 8px var(--message-list-scroll-to-bottom-shadow);
   transform: translateX(0);
   transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1),
               opacity 0.35s ease,
@@ -543,11 +612,11 @@ html.dark .welcome-logo__wordmark { filter: invert(1) drop-shadow(0 4px 12px rgb
 }
 
 .scroll-to-bottom:hover {
-  background: var(--mc-panel-raised, #f1f5f9);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  background: var(--mc-panel-raised);
+  box-shadow: 0 4px 12px var(--message-list-scroll-to-bottom-hover-shadow);
   transform: scale(1.08);
-  color: var(--mc-primary, #3370ff);
-  border-color: var(--mc-primary, #3370ff);
+  color: var(--mc-primary);
+  border-color: var(--mc-primary);
 }
 
 /* Click feedback: shrink slightly on press, then spring back. */
@@ -565,15 +634,15 @@ html.dark .welcome-logo__wordmark { filter: invert(1) drop-shadow(0 4px 12px rgb
 }
 
 @keyframes dock-breathe {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(51, 112, 255, 0); }
-  50%      { box-shadow: 0 0 8px 2px rgba(51, 112, 255, 0.18); }
+  0%, 100% { box-shadow: 0 0 0 0 var(--message-list-el-shadow); }
+  50%      { box-shadow: 0 0 8px 2px var(--message-list-el-shadow-2); }
 }
 
 /* Restore as soon as the pointer approaches. */
 .scroll-to-bottom-wrapper.docked:hover .scroll-to-bottom {
   transform: translateX(0);
   opacity: 1;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 2px 8px var(--message-list-scroll-to-bottom-wrapper-docked-hover-shadow);
   animation: none;
 }
 
@@ -651,11 +720,11 @@ html.dark .welcome-logo__wordmark { filter: invert(1) drop-shadow(0 4px 12px rgb
 .cron-divider__line {
   flex: 1;
   height: 1px;
-  background: var(--mc-border-light, rgba(0, 0, 0, 0.08));
+  background: var(--mc-border-light);
 }
 .cron-divider__label {
   font-size: 12px;
-  color: var(--mc-text-tertiary, #999);
+  color: var(--mc-text-tertiary);
   white-space: nowrap;
   font-weight: 500;
   letter-spacing: 0.2px;

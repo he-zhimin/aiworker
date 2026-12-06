@@ -10,7 +10,9 @@ import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Component;
 import com.aiworker.agent.AgentService;
 import com.aiworker.agent.context.ChatOrigin;
+import com.aiworker.agent.context.ChatOriginHolder;
 import com.aiworker.agent.delegation.SubagentRegistry;
+import com.aiworker.workspace.conversation.ConversationService;
 import com.aiworker.workspace.conversation.model.ConversationEntity;
 import com.aiworker.workspace.conversation.repository.ConversationMapper;
 
@@ -41,6 +43,7 @@ public class SessionSendTool {
 
     private final AgentService agentService;
     private final ConversationMapper conversationMapper;
+    private final ConversationService conversationService;
     private final SubagentRegistry subagentRegistry;
 
     @Tool(description = """
@@ -90,7 +93,18 @@ public class SessionSendTool {
         }
 
         Long agentId = child.getAgentId();
-        ChatOrigin origin = ChatOrigin.from(ctx).withAgent(agentId).withConversationId(sessionId);
+        var savedUserMessage = conversationService.saveMessage(sessionId, "user", message);
+        ChatOrigin inheritedOrigin = ChatOrigin.from(ctx);
+        if (inheritedOrigin.conversationId() == null || inheritedOrigin.conversationId().isBlank()) {
+            ChatOrigin current = ChatOriginHolder.get();
+            if (current != null) {
+                inheritedOrigin = current;
+            }
+        }
+        ChatOrigin origin = inheritedOrigin
+                .withAgent(agentId)
+                .withConversationId(sessionId)
+                .withUserMessageId(savedUserMessage != null ? savedUserMessage.getId() : null);
 
         // Register the continuation so an in-flight follow-up is visible to
         // SessionListTool and interruptible via the subagent control API, then

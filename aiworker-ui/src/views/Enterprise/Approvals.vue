@@ -38,9 +38,9 @@
             </div>
           </div>
           <div class="approval-actions">
-            <button class="btn-action">{{ t('enterprise.approvals.btnApprove') }}</button>
-            <button class="btn-action btn-action--ghost">{{ t('enterprise.approvals.btnReject') }}</button>
-            <button class="btn-action btn-action--ghost">{{ t('enterprise.approvals.btnDelegate') }}</button>
+            <button class="mc-btn mc-btn--primary">{{ t('enterprise.approvals.btnApprove') }}</button>
+            <button class="mc-btn mc-btn--secondary">{{ t('enterprise.approvals.btnReject') }}</button>
+            <button class="mc-btn mc-btn--secondary">{{ t('enterprise.approvals.btnDelegate') }}</button>
           </div>
         </li>
       </ul>
@@ -54,22 +54,22 @@
         </div>
       </header>
       <div class="sla-grid">
-        <div class="sla-card">
+        <div class="sla-card mc-surface-card">
           <div class="sla-value">2.4h</div>
           <div class="sla-label">{{ t('enterprise.approvals.slaAvg') }}</div>
           <div class="sla-delta good">-18% vs 上周</div>
         </div>
-        <div class="sla-card">
+        <div class="sla-card mc-surface-card">
           <div class="sla-value">96%</div>
           <div class="sla-label">{{ t('enterprise.approvals.slaWithin') }}</div>
           <div class="sla-delta good">+3pp</div>
         </div>
-        <div class="sla-card">
+        <div class="sla-card mc-surface-card">
           <div class="sla-value">2</div>
           <div class="sla-label">{{ t('enterprise.approvals.slaOverdue') }}</div>
           <div class="sla-delta bad">+1</div>
         </div>
-        <div class="sla-card">
+        <div class="sla-card mc-surface-card">
           <div class="sla-value">7</div>
           <div class="sla-label">{{ t('enterprise.approvals.slaAutoApproved') }}</div>
           <div class="sla-delta">{{ t('enterprise.approvals.slaAutoNote') }}</div>
@@ -82,47 +82,18 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { demoApprovals, type ApprovalItem as Item } from '@/mock/enterprise'
 
 const { t } = useI18n()
 type FilterKey = 'mine' | 'all' | 'high'
 const filter = ref<FilterKey>('mine')
 
+const items: Item[] = demoApprovals
 const filters = computed<{ key: FilterKey; label: string; count: number }[]>(() => [
-  { key: 'mine', label: t('enterprise.approvals.filterMine'), count: 3 },
-  { key: 'all', label: t('enterprise.approvals.filterAll'), count: 5 },
-  { key: 'high', label: t('enterprise.approvals.filterHigh'), count: 2 },
+  { key: 'mine', label: t('enterprise.approvals.filterMine'), count: items.filter(i => i.mine).length },
+  { key: 'all', label: t('enterprise.approvals.filterAll'), count: items.length },
+  { key: 'high', label: t('enterprise.approvals.filterHigh'), count: items.filter(i => i.risk === 'high').length },
 ])
-
-interface Item {
-  id: string
-  kind: 'contract' | 'tool' | 'transformation' | 'access'
-  risk: 'high' | 'medium' | 'low'
-  title: string
-  requester: string
-  target: string
-  reason: string
-  evidence: string
-  sla: string
-  mine: boolean
-}
-
-const items: Item[] = [
-  { id: '1', kind: 'contract', risk: 'high', title: 'Acme MSA 续约审批',
-    requester: '李法务', target: 'Acme Corp (买方)', reason: '赔偿条款偏离 Playbook',
-    evidence: 'AI 已审：3 条偏离 · Legal Playbook v3.1', sla: 'SLA 4h 内', mine: true },
-  { id: '2', kind: 'tool', risk: 'high', title: 'web_search 调用授权',
-    requester: '销售情报员 Agent', target: 'Acme Corp 公司信息抓取', reason: '触发金融行业敏感关键词',
-    evidence: '工具守卫规则 R-082 · 历史误报率 < 2%', sla: 'SLA 1h 内', mine: true },
-  { id: '3', kind: 'transformation', risk: 'medium', title: '风险点提取 transformation 批量应用',
-    requester: '王法务', target: '37 份新增合同', reason: '批量任务超过 10 份阈值',
-    evidence: '历史成功率 94% · 单次平均耗时 23s', sla: 'SLA 2h 内', mine: true },
-  { id: '4', kind: 'access', risk: 'low', title: 'BlueWave KB 读取权限',
-    requester: '新员工 周明', target: 'BlueWave 客户库（含 PII）', reason: '团队入职流程',
-    evidence: '入职单 #2026-0421 · 主管 王经理已 OK', sla: 'SLA 1d 内', mine: false },
-  { id: '5', kind: 'contract', risk: 'medium', title: 'FinChen NDA 审批',
-    requester: '李法务', target: 'FinChen 金融', reason: '仲裁地条款',
-    evidence: 'AI 已审：1 条偏离', sla: 'SLA 8h 内', mine: false },
-]
 
 const filteredItems = computed(() => {
   if (filter.value === 'mine') return items.filter(i => i.mine)
@@ -171,7 +142,8 @@ function riskLabel(r: 'high' | 'medium' | 'low'): string {
   align-items: center;
   gap: 6px;
 }
-.chip.active { background: var(--mc-primary-bg); color: var(--mc-primary-hover); border-color: var(--mc-primary); }
+.chip:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
+.chip.active { background: var(--mc-primary-bg); color: var(--mc-primary); border-color: var(--mc-primary); }
 .chip-count { font-size: 11px; opacity: 0.7; }
 
 /* === approval list === */
@@ -196,10 +168,10 @@ function riskLabel(r: 'high' | 'medium' | 'low'): string {
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
-.kind-contract { background: var(--mc-primary-bg); color: var(--mc-primary-hover); }
-.kind-tool { background: #fef3c7; color: #b45309; }
+.kind-contract { background: var(--mc-primary-bg); color: var(--mc-primary); }
+.kind-tool { background: var(--approvals-kind-tool-bg); color: var(--approvals-kind-tool-text); }
 .kind-transformation { background: var(--mc-accent-soft); color: var(--mc-accent); }
-.kind-access { background: #dbeafe; color: #1e40af; }
+.kind-access { background: var(--approvals-kind-access-bg); color: var(--approvals-kind-access-text); }
 
 .approval-risk {
   font-size: 10px;
@@ -209,9 +181,9 @@ function riskLabel(r: 'high' | 'medium' | 'low'): string {
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
-.risk-high { background: #fee2e2; color: #b91c1c; }
-.risk-medium { background: #fef3c7; color: #b45309; }
-.risk-low { background: #dcfce7; color: #15803d; }
+.risk-high { background: var(--approvals-risk-high-bg); color: var(--approvals-risk-high-text); }
+.risk-medium { background: var(--approvals-risk-medium-bg); color: var(--approvals-risk-medium-text); }
+.risk-low { background: var(--approvals-risk-low-bg); color: var(--approvals-risk-low-text); }
 
 .approval-eta { font-size: 11px; color: var(--mc-text-tertiary); font-family: var(--mc-font-mono); margin-left: auto; }
 
@@ -233,28 +205,11 @@ function riskLabel(r: 'high' | 'medium' | 'low'): string {
 .ev-label { font-size: 10px; font-weight: 700; color: var(--mc-text-tertiary); text-transform: uppercase; letter-spacing: 0.05em; }
 
 .approval-actions { display: flex; flex-direction: column; gap: 6px; align-self: center; }
-.btn-action {
-  background: var(--mc-primary);
-  color: white;
-  border: none;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 7px 16px;
-  border-radius: 6px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.btn-action:hover { background: var(--mc-primary-hover); }
-.btn-action--ghost { background: transparent; color: var(--mc-text-secondary); border: 1px solid var(--mc-border); }
-.btn-action--ghost:hover { background: var(--mc-bg-muted); }
 
 /* === SLA panel === */
 .sla-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
 .sla-card {
   padding: 14px 16px;
-  background: var(--mc-bg-elevated);
-  border: 1px solid var(--mc-border-light);
-  border-radius: 12px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -262,8 +217,8 @@ function riskLabel(r: 'high' | 'medium' | 'low'): string {
 .sla-value { font-size: 24px; font-weight: 700; color: var(--mc-text-primary); line-height: 1; }
 .sla-label { font-size: 11px; color: var(--mc-text-tertiary); text-transform: uppercase; letter-spacing: 0.05em; margin-top: 4px; }
 .sla-delta { font-size: 11px; color: var(--mc-text-secondary); margin-top: 4px; }
-.sla-delta.good { color: #15803d; }
-.sla-delta.bad { color: #b91c1c; }
+.sla-delta.good { color: var(--approvals-sla-delta-good-text); }
+.sla-delta.bad { color: var(--approvals-sla-delta-bad-text); }
 
 @media (max-width: 1000px) {
   .sla-grid { grid-template-columns: repeat(2, 1fr); }

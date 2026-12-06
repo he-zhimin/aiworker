@@ -53,6 +53,10 @@ public class ApprovalResolutionLogListener {
             row.setAgentId(event.agentId());
             row.setUserId(event.userId());
             row.setToolName(event.toolName());
+            row.setUserMessageId(event.userMessageId());
+            row.setRunId(event.runId());
+            row.setTraceId(event.traceId());
+            row.setToolCallId(event.toolCallId());
             row.setMaxSeverity(event.maxSeverity());
             row.setRuleIds(extractRuleIds(event.findingsJson()));
             row.setDecisionSource(event.decisionSource());

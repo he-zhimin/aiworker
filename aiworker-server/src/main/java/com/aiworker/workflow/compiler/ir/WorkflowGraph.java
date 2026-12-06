@@ -10,10 +10,16 @@ import java.util.List;
 public record WorkflowGraph(
         String schemaVersion,
         List<WorkflowInput> inputs,
-        List<WorkflowStep> steps
+        List<WorkflowStep> steps,
+        List<WorkflowEdge> edges
 ) {
+    public WorkflowGraph(String schemaVersion, List<WorkflowInput> inputs, List<WorkflowStep> steps) {
+        this(schemaVersion, inputs, steps, List.of());
+    }
+
     public WorkflowGraph {
         inputs = inputs == null ? List.of() : List.copyOf(inputs);
         steps = steps == null ? List.of() : List.copyOf(steps);
+        edges = edges == null ? List.of() : List.copyOf(edges);
     }
 }

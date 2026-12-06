@@ -15,6 +15,7 @@ import com.aiworker.exception.aiworkerException;
 import com.aiworker.workspace.core.annotation.RequireWorkspaceRole;
 
 import java.util.List;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Agent 模板接口
@@ -48,7 +49,7 @@ public class TemplateController {
             // "Customer Support" agent in their list.
             @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage,
             Authentication auth) {
-        long wsId = workspaceId != null ? workspaceId : 1L;
+        long wsId = WorkspaceDefaults.orDefault(workspaceId);
         Long userId = resolveUserId(auth);
         return R.ok(templateService.applyTemplate(id, wsId, userId, acceptLanguage));
     }

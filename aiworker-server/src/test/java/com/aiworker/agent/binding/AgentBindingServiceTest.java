@@ -534,6 +534,11 @@ class AgentBindingServiceTest {
         Set<String> effective = bindingService.getEffectiveToolNames(agentId);
         assertNotNull(effective, "toolsDisabled=true 时绝不能返回 null（那会让全局默认工具又流回来）");
         assertTrue(effective.contains("record_lesson"), "system-level memory 工具必须保留");
+        for (String mutatingTool : new String[] {
+                "write_file", "edit_file", "send_file", "execute_shell_command", "execute_code" }) {
+            assertFalse(effective.contains(mutatingTool),
+                    "文件写入/发送、命令执行类工具必须显式勾选，不能随 system-level 自动放行: " + mutatingTool);
+        }
         boolean hasMcp = effective.stream().anyMatch(n -> n != null && n.startsWith("mcp_"));
         assertFalse(hasMcp,
                 "toolsDisabled=true 时 enabled MCP 工具绝不能自动并入 —— 否则用户的 '禁用所有工具' 意图被违背。"

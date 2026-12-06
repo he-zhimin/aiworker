@@ -1,13 +1,23 @@
 package com.aiworker.channel;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import com.aiworker.channel.model.InboundDedupEntry;
+import com.aiworker.channel.repository.InboundDedupMapper;
 
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * TTL- and capacity-bounded claim register for inbound channel messages.
@@ -59,8 +69,25 @@ public class InboundMessageDeduplicator {
      */
     private final LinkedHashMap<String, Long> claims = new LinkedHashMap<>();
 
+    /** 持久化认领表；{@code null} 时只能走进程内实现（单测手工构造）。 */
+    private final InboundDedupMapper mapper;
+
+    private final AtomicBoolean dbFallbackWarned = new AtomicBoolean(false);
+
+    /** 单测/兼容用：无 Mapper，始终走进程内实现。 */
     public InboundMessageDeduplicator(ChannelDedupProperties props) {
+        this(props, (InboundDedupMapper) null);
+    }
+
+    @Autowired
+    public InboundMessageDeduplicator(ChannelDedupProperties props,
+                                      ObjectProvider<InboundDedupMapper> mapperProvider) {
+        this(props, mapperProvider != null ? mapperProvider.getIfAvailable() : null);
+    }
+
+    InboundMessageDeduplicator(ChannelDedupProperties props, InboundDedupMapper mapper) {
         this.props = props;
+        this.mapper = mapper;
     }
 
     /**
@@ -71,9 +98,21 @@ public class InboundMessageDeduplicator {
      *         the TTL window and must be dropped
      */
     public boolean claim(Long channelId, String identity) {
+        return claim(channelId, identity, false);
+    }
+
+    /**
+     * @param forceDb true 时无视 {@code store} 配置强制走持久化认领（webhook
+     *                接入的渠道由路由层传入：事件可能落到任意实例，进程内
+     *                登记表无法跨节点去重）
+     */
+    public boolean claim(Long channelId, String identity, boolean forceDb) {
         String key = key(channelId, identity);
         if (key == null || !props.isEnabled()) {
             return true;
+        }
+        if (useDb(forceDb)) {
+            return claimDb(key);
         }
         long now = System.currentTimeMillis();
         long ttlMs = ttlMillis();
@@ -104,6 +143,9 @@ public class InboundMessageDeduplicator {
         if (key == null || !props.isEnabled()) {
             return false;
         }
+        if (useDb(false)) {
+            return containsDb(key);
+        }
         long now = System.currentTimeMillis();
         long ttlMs = ttlMillis();
         synchronized (claims) {
@@ -130,12 +172,25 @@ public class InboundMessageDeduplicator {
         if (key == null) {
             return;
         }
+        if (useDb(false)) {
+            try {
+                mapper.deleteById(key);
+            } catch (Exception e) {
+                log.warn("[dedup] DB release failed (key={}): {}", key, e.getMessage());
+            }
+            return;
+        }
         synchronized (claims) {
             claims.remove(key);
         }
     }
 
-    /** Drop every claim. Called when a channel restarts. */
+    /**
+     * Drop every in-memory claim. Called when a channel restarts.
+     *
+     * <p>db 存储下刻意不清表：认领行按 TTL 自行过期，跨节点清空会让
+     * 其他实例正在抑制的重投重新打进业务流程。
+     */
     public void clear() {
         synchronized (claims) {
             claims.clear();
@@ -144,8 +199,104 @@ public class InboundMessageDeduplicator {
 
     /** Live claim count. Package-private for tests. */
     int size() {
+        if (useDb(false)) {
+            try {
+                return Math.toIntExact(mapper.selectCount(null));
+            } catch (Exception e) {
+                log.warn("[dedup] DB size query failed: {}", e.getMessage());
+                return 0;
+            }
+        }
         synchronized (claims) {
             return claims.size();
+        }
+    }
+
+    /**
+     * db store 的过期行清理。过期行不再抑制重投，删掉即可；周期由
+     * {@code aiworker.channel.dedup.cleanup-interval-ms} 控制（默认 10 分钟）。
+     */
+    @Scheduled(fixedDelayString = "${aiworker.channel.dedup.cleanup-interval-ms:600000}",
+            initialDelayString = "${aiworker.channel.dedup.cleanup-interval-ms:600000}")
+    public void cleanupExpiredDbClaims() {
+        if (!useDb(false)) {
+            return;
+        }
+        LocalDateTime cutoff = LocalDateTime.now().minus(Duration.ofMillis(ttlMillis()));
+        try {
+            int deleted = mapper.delete(new LambdaQueryWrapper<InboundDedupEntry>()
+                    .lt(InboundDedupEntry::getClaimedAt, cutoff));
+            if (deleted > 0) {
+                log.debug("[dedup] Cleaned {} expired DB claims (cutoff={})", deleted, cutoff);
+            }
+        } catch (Exception e) {
+            log.warn("[dedup] DB cleanup failed: {}", e.getMessage());
+        }
+    }
+
+    // ==================== 持久化认领 ====================
+
+    private boolean useDb(boolean forceDb) {
+        boolean configured = forceDb || "db".equalsIgnoreCase(trimmedStore());
+        if (!configured) {
+            return false;
+        }
+        if (mapper != null) {
+            return true;
+        }
+        if (dbFallbackWarned.compareAndSet(false, true)) {
+            log.warn("[dedup] store=db requested but no mapper available; falling back to in-memory");
+        }
+        return false;
+    }
+
+    private String trimmedStore() {
+        String s = props.getStore();
+        return s == null ? "memory" : s.trim();
+    }
+
+    /**
+     * 先 INSERT 抢占；主键冲突说明别人已持有（含过期未清理的行），再用带
+     * TTL 条件的 UPDATE 接管。两个实例同时重投时，行锁保证只有一方拿到
+     * {@code updated > 0}。任何非冲突异常都 fail-open —— 去重永远不能成为
+     * 丢消息的理由。
+     */
+    private boolean claimDb(String key) {
+        LocalDateTime now = LocalDateTime.now();
+        InboundDedupEntry row = new InboundDedupEntry();
+        row.setDedupKey(key);
+        row.setClaimedAt(now);
+        try {
+            mapper.insert(row);
+            return true;
+        } catch (DuplicateKeyException dup) {
+            try {
+                LocalDateTime staleBefore = now.minus(Duration.ofMillis(ttlMillis()));
+                int updated = mapper.update(null, new LambdaUpdateWrapper<InboundDedupEntry>()
+                        .eq(InboundDedupEntry::getDedupKey, key)
+                        .lt(InboundDedupEntry::getClaimedAt, staleBefore)
+                        .set(InboundDedupEntry::getClaimedAt, now));
+                return updated > 0;
+            } catch (Exception e) {
+                log.warn("[dedup] DB takeover failed (key={}); failing open: {}", key, e.getMessage());
+                return true;
+            }
+        } catch (Exception e) {
+            log.warn("[dedup] DB claim failed (key={}); failing open: {}", key, e.getMessage());
+            return true;
+        }
+    }
+
+    private boolean containsDb(String key) {
+        try {
+            InboundDedupEntry row = mapper.selectById(key);
+            if (row == null || row.getClaimedAt() == null) {
+                return false;
+            }
+            return Duration.between(row.getClaimedAt(), LocalDateTime.now()).toMillis() < ttlMillis();
+        } catch (Exception e) {
+            log.warn("[dedup] DB contains failed (key={}); failing open: {}", key, e.getMessage());
+            return false;
         }
     }
 

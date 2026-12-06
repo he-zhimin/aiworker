@@ -38,6 +38,7 @@ public class AgentAccessService {
 
     private final UserMapper userMapper;
     private final UserAgentAccessMapper accessMapper;
+    private final AuthUserCache userCache;
 
     public boolean isAdmin(UserEntity user) {
         return user != null && "admin".equalsIgnoreCase(user.getRole());
@@ -114,6 +115,7 @@ public void clearAccess(Long userId) {
         userMapper.update(null, new LambdaUpdateWrapper<UserEntity>()
                 .eq(UserEntity::getId, userId)
                 .set(UserEntity::getAgentScope, normalized));
+        userCache.invalidate(user.getUsername());
 
         accessMapper.delete(new LambdaQueryWrapper<UserAgentAccessEntity>()
                 .eq(UserAgentAccessEntity::getUserId, userId));

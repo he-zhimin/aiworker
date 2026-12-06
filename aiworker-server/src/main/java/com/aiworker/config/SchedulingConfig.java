@@ -1,5 +1,6 @@
 package com.aiworker.config;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.TaskScheduler;
@@ -35,13 +36,26 @@ public class SchedulingConfig implements SchedulingConfigurer {
     /** Pool threads — enough for concurrent ticks but kept moderate. */
     private static final int POOL_SIZE = 4;
 
+    /**
+     * Grace period for in-flight scheduled tasks at shutdown. The test suite
+     * boots dozens of cached Spring contexts; waiting the production 30s for
+     * each of them turns JVM exit into a 20+ minute stall, so surefire tests
+     * set this to 0.
+     */
+    private final int awaitTerminationSeconds;
+
+    public SchedulingConfig(
+            @Value("${aiworker.scheduling.await-termination-seconds:30}") int awaitTerminationSeconds) {
+        this.awaitTerminationSeconds = awaitTerminationSeconds;
+    }
+
     @Bean
     public TaskScheduler taskScheduler() {
         ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
         scheduler.setPoolSize(POOL_SIZE);
         scheduler.setThreadNamePrefix("sched-");
         scheduler.setRemoveOnCancelPolicy(true);
-        scheduler.setAwaitTerminationSeconds(30);
+        scheduler.setAwaitTerminationSeconds(awaitTerminationSeconds);
         scheduler.setWaitForTasksToCompleteOnShutdown(true);
         return scheduler;
     }

@@ -8,6 +8,7 @@ import com.aiworker.agent.model.AgentEntity;
 import com.aiworker.agent.repository.AgentMapper;
 import com.aiworker.cron.model.CronJobEntity;
 import com.aiworker.cron.model.DeliveryConfig;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * RFC-063r §2.2: factory that builds a {@link ChatOrigin} for a cron-triggered
@@ -30,7 +31,7 @@ public class CronChatOriginFactory {
 
     public ChatOrigin from(CronJobEntity job, String conversationId) {
         AgentEntity agent = job.getAgentId() != null ? agentMapper.selectById(job.getAgentId()) : null;
-        Long workspaceId = agent != null && agent.getWorkspaceId() != null ? agent.getWorkspaceId() : 1L;
+        Long workspaceId = WorkspaceDefaults.orDefault(agent != null ? agent.getWorkspaceId() : null);
 
         DeliveryConfig dc = job.getDeliveryConfig();
         ChannelTarget target = dc != null ? dc.toChannelTarget() : null;

@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { authApi } from '@/api/index'
+import { STORAGE_KEYS } from '@/utils/storageKeys'
 
 /**
  * 当前登录账号的资料（昵称 / 头像）。
@@ -10,10 +11,10 @@ import { authApi } from '@/api/index'
  * 更新这里的 ref，MainLayout、对话页消息头像会同步变化。
  */
 export const useUserProfileStore = defineStore('userProfile', () => {
-  const username = ref(localStorage.getItem('username') || 'User')
-  const nickname = ref(localStorage.getItem('nickname') || '')
-  const role = ref(localStorage.getItem('role') || 'user')
-  const avatar = ref(localStorage.getItem('avatar') || '')
+  const username = ref(localStorage.getItem(STORAGE_KEYS.username) || 'User')
+  const nickname = ref(localStorage.getItem(STORAGE_KEYS.nickname) || '')
+  const role = ref(localStorage.getItem(STORAGE_KEYS.role) || 'user')
+  const avatar = ref(localStorage.getItem(STORAGE_KEYS.avatar) || '')
   const loaded = ref(false)
 
   let inflight: Promise<void> | null = null
@@ -22,15 +23,15 @@ export const useUserProfileStore = defineStore('userProfile', () => {
   const initial = computed(() => displayName.value.charAt(0).toUpperCase())
 
   function persist() {
-    localStorage.setItem('username', username.value)
-    localStorage.setItem('nickname', nickname.value)
-    localStorage.setItem('role', role.value)
-    localStorage.setItem('avatar', avatar.value)
+    localStorage.setItem(STORAGE_KEYS.username, username.value)
+    localStorage.setItem(STORAGE_KEYS.nickname, nickname.value)
+    localStorage.setItem(STORAGE_KEYS.role, role.value)
+    localStorage.setItem(STORAGE_KEYS.avatar, avatar.value)
   }
 
   function setAvatar(url: string | null | undefined) {
     avatar.value = url || ''
-    localStorage.setItem('avatar', avatar.value)
+    localStorage.setItem(STORAGE_KEYS.avatar, avatar.value)
   }
 
   async function load(force = false) {

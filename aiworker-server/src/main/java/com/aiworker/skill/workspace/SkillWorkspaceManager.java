@@ -12,6 +12,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Skill 工作区管理器
@@ -74,7 +75,7 @@ public class SkillWorkspaceManager {
      * (which would reintroduce the cross-workspace collision this scheme prevents).
      */
     private Path workspaceScopedRoot(Long workspaceId) {
-        return getWorkspaceRoot().resolve(String.valueOf(workspaceId == null ? 1L : workspaceId));
+        return getWorkspaceRoot().resolve(String.valueOf(WorkspaceDefaults.orDefault(workspaceId)));
     }
 
     /**

@@ -250,7 +250,10 @@ class WebChatAttachmentE2ETest {
     @org.junit.jupiter.api.AfterEach
     void cleanUploadDirs() throws IOException {
         // Only the convs under our key8 prefix are ours; safe to wipe.
-        Path root = UPLOAD_ROOT.resolve("webchat:testkey1");
+        // Conversation ids are sanitized before hitting disk (':' is illegal on
+        // Windows), matching ChatUploadLocationResolver's layout.
+        Path root = UPLOAD_ROOT.resolve(
+                ChatUploadLocationResolver.sanitizeSegment("webchat:testkey1"));
         if (Files.exists(root)) {
             try (Stream<Path> walk = Files.walk(root)) {
                 walk.sorted(Comparator.reverseOrder()).forEach(p -> {

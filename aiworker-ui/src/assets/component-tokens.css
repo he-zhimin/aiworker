@@ -1,0 +1,2034 @@
+/* ================================================================
+   Component semantic tokens — generated from <style> color literals.
+   Each block mirrors the values previously inlined in that component;
+   dark overrides keep the component's existing dark colors.
+   ================================================================ */
+
+/* ── components/ChangePasswordDialog.vue ── */
+:root {
+  --change-password-dialog-form-input-focus-shadow: rgba(217, 119, 87, 0.12);
+  --change-password-dialog-modal-overlay-bg: rgba(124, 63, 30, 0.45);
+  --change-password-dialog-modal-shadow: rgba(25, 14, 8, 0.18);
+}
+
+/* ── components/agents/GoalsPanel.vue ── */
+:root {
+  --goals-panel-pd-backdrop-bg: rgba(20, 14, 10, 0.42);
+  --goals-panel-pd-panel-shadow: rgba(0, 0, 0, 0.35);
+}
+html.dark {
+  --goals-panel-pd-backdrop-bg: rgba(0, 0, 0, 0.5);
+}
+
+/* ── components/agents/PlanBoard.vue ── */
+:root {
+  --plan-board-pb-btn-badge-text: #fff;
+}
+
+/* ── components/agents/PlanDetailPanel.vue ── */
+:root {
+  --plan-detail-panel-pd-backdrop-bg: rgba(20, 14, 10, 0.42);
+  --plan-detail-panel-pd-panel-shadow: rgba(0, 0, 0, 0.35);
+  --plan-detail-panel-pd-status-is-completed-text: #fff;
+  --plan-detail-panel-pd-tile-bg: rgba(255, 255, 255, 0.04);
+}
+html.dark {
+  --plan-detail-panel-pd-backdrop-bg: rgba(0, 0, 0, 0.5);
+}
+
+/* ── components/channels/ChannelEditModal.vue ── */
+:root {
+  --channel-edit-modal-dingtalk-register-btn-bg: #1f79ff;
+  --channel-edit-modal-dingtalk-register-btn-hover-disabled-bg: #1668e3;
+  --channel-edit-modal-dingtalk-register-btn-hover-disabled-shadow: rgba(31,121,255,0.3);
+  --channel-edit-modal-dingtalk-register-btn-text: #fff;
+  --channel-edit-modal-dingtalk-register-card-bg: rgba(31,121,255,0.05);
+  --channel-edit-modal-dingtalk-register-card-bg-2: rgba(0,144,255,0.05);
+  --channel-edit-modal-dingtalk-register-card-border: rgba(31,121,255,0.2);
+  --channel-edit-modal-dingtalk-register-qrcode-bg: #fff;
+  --channel-edit-modal-dingtalk-register-qrcode-spinner-border: rgba(31,121,255,0.2);
+  --channel-edit-modal-dingtalk-register-qrcode-spinner-border-2: #1f79ff;
+  --channel-edit-modal-dingtalk-register-status-confirmed-text: #10b981;
+  --channel-edit-modal-dingtalk-register-status-denied-text: #f56c6c;
+  --channel-edit-modal-dingtalk-register-status-expired-text: #f56c6c;
+  --channel-edit-modal-feishu-register-btn-bg: #2563eb;
+  --channel-edit-modal-feishu-register-btn-hover-disabled-bg: #1d4ed8;
+  --channel-edit-modal-feishu-register-btn-hover-disabled-shadow: rgba(37,99,235,0.3);
+  --channel-edit-modal-feishu-register-btn-text: #fff;
+  --channel-edit-modal-feishu-register-card-bg: rgba(0,128,255,0.05);
+  --channel-edit-modal-feishu-register-card-bg-2: rgba(99,102,241,0.05);
+  --channel-edit-modal-feishu-register-card-border: rgba(99,102,241,0.2);
+  --channel-edit-modal-feishu-register-qrcode-bg: #fff;
+  --channel-edit-modal-feishu-register-qrcode-spinner-border: rgba(99,102,241,0.2);
+  --channel-edit-modal-feishu-register-qrcode-spinner-border-2: #6366f1;
+  --channel-edit-modal-feishu-register-status-confirmed-text: #10b981;
+  --channel-edit-modal-feishu-register-status-denied-text: #f56c6c;
+  --channel-edit-modal-feishu-register-status-error-text: #f56c6c;
+  --channel-edit-modal-feishu-register-status-expired-text: #f56c6c;
+  --channel-edit-modal-form-input-form-textarea-focus-focus-shadow: rgba(217,119,87,0.1);
+  --channel-edit-modal-guide-warn-bg: rgba(234, 179, 8, 0.08);
+  --channel-edit-modal-guide-warn-border: rgba(234, 179, 8, 0.2);
+  --channel-edit-modal-guide-warn-text: #eab308;
+  --channel-edit-modal-modal-overlay-bg: rgba(0,0,0,0.4);
+  --channel-edit-modal-modal-shadow: rgba(0,0,0,0.15);
+  --channel-edit-modal-qq-register-btn-bg: #1486ff;
+  --channel-edit-modal-qq-register-btn-hover-disabled-bg: #0d6fd9;
+  --channel-edit-modal-qq-register-btn-hover-disabled-shadow: rgba(20,134,255,0.3);
+  --channel-edit-modal-qq-register-btn-text: #fff;
+  --channel-edit-modal-qq-register-card-bg: rgba(20,134,255,0.05);
+  --channel-edit-modal-qq-register-card-bg-2: rgba(96,165,250,0.05);
+  --channel-edit-modal-qq-register-card-border: rgba(20,134,255,0.2);
+  --channel-edit-modal-qq-register-qrcode-bg: #fff;
+  --channel-edit-modal-qq-register-qrcode-spinner-border: rgba(20,134,255,0.2);
+  --channel-edit-modal-qq-register-qrcode-spinner-border-2: #1486ff;
+  --channel-edit-modal-qq-register-status-confirmed-text: #10b981;
+  --channel-edit-modal-qq-register-status-denied-text: #f56c6c;
+  --channel-edit-modal-qq-register-status-expired-text: #f56c6c;
+  --channel-edit-modal-wecom-auth-btn-hover-disabled-shadow: rgba(217,119,87,0.3);
+  --channel-edit-modal-wecom-auth-btn-text: #fff;
+  --channel-edit-modal-weixin-add-account-btn-text: #fff;
+  --channel-edit-modal-weixin-auth-btn-bg: #07C160;
+  --channel-edit-modal-weixin-auth-btn-hover-disabled-bg: #06AD56;
+  --channel-edit-modal-weixin-auth-btn-hover-disabled-shadow: rgba(7,193,96,0.3);
+  --channel-edit-modal-weixin-auth-btn-text: #fff;
+  --channel-edit-modal-weixin-multi-account-hint-bg: #FFF7E6;
+  --channel-edit-modal-weixin-multi-account-hint-border: #FFD666;
+  --channel-edit-modal-weixin-multi-account-hint-hint-warning-text: #D48806;
+  --channel-edit-modal-weixin-qrcode-area-bg: #fff;
+  --channel-edit-modal-weixin-scan-hint-confirmed-text: #07C160;
+  --channel-edit-modal-weixin-scan-hint-expired-text: #F56C6C;
+  --channel-edit-modal-weixin-scan-hint-scanned-text: #E6A23C;
+}
+
+/* ── components/channels/ChannelOnboardingWizard.vue ── */
+:root {
+  --channel-onboarding-wizard-form-input-field-error-shadow: rgba(239, 68, 68, 0.12);
+  --channel-onboarding-wizard-form-input-focus-shadow: rgba(217,119,87,0.12);
+  --channel-onboarding-wizard-modal-overlay-bg: rgba(0,0,0,0.4);
+  --channel-onboarding-wizard-oauth-btn-bg: #07C160;
+  --channel-onboarding-wizard-oauth-btn-hover-disabled-bg: #06AD56;
+  --channel-onboarding-wizard-oauth-btn-hover-disabled-shadow: rgba(7,193,96,0.3);
+  --channel-onboarding-wizard-oauth-btn-text: #fff;
+  --channel-onboarding-wizard-oauth-card-bg: rgba(7, 193, 96, 0.06);
+  --channel-onboarding-wizard-oauth-card-bg-2: rgba(7, 193, 96, 0.02);
+  --channel-onboarding-wizard-oauth-card-border: rgba(7, 193, 96, 0.18);
+  --channel-onboarding-wizard-oauth-qr-bg: #fff;
+  --channel-onboarding-wizard-oauth-qr-loading-bg: #fff;
+  --channel-onboarding-wizard-oauth-qr-status-confirmed-text: #10b981;
+  --channel-onboarding-wizard-oauth-qr-status-expired-text: #f56c6c;
+  --channel-onboarding-wizard-oauth-qr-status-scanned-text: #E6A23C;
+  --channel-onboarding-wizard-step-active-text: #fff;
+  --channel-onboarding-wizard-step-done-text: #fff;
+  --channel-onboarding-wizard-verify-card-failed-bg: rgba(239, 68, 68, 0.06);
+  --channel-onboarding-wizard-verify-card-failed-border: rgba(239, 68, 68, 0.2);
+  --channel-onboarding-wizard-verify-card-failed-text: #ef4444;
+  --channel-onboarding-wizard-verify-card-success-bg: rgba(16, 185, 129, 0.06);
+  --channel-onboarding-wizard-verify-card-success-border: rgba(16, 185, 129, 0.2);
+  --channel-onboarding-wizard-verify-card-success-text: #10b981;
+  --channel-onboarding-wizard-wizard-shadow: rgba(0,0,0,0.18);
+}
+
+/* ── components/channels/ChannelTypePicker.vue ── */
+:root {
+  --channel-type-picker-modal-overlay-bg: rgba(0,0,0,0.4);
+  --channel-type-picker-picker-shadow: rgba(0,0,0,0.18);
+}
+
+/* ── components/chat/BrowserTimeline.vue ── */
+:root {
+  --browser-timeline-bt-dot-screenshot-bg: #1abc9c;
+  --browser-timeline-bt-dot-type-bg: #9b59b6;
+}
+
+/* ── components/chat/ChatInput.vue ── */
+:root {
+  --chat-input-approval-bar-btn-always-border: #ef4444;
+  --chat-input-approval-bar-btn-always-hover-bg: #fef2f2;
+  --chat-input-approval-bar-btn-always-text: #b91c1c;
+  --chat-input-approval-bar-btn-approve-text: #fff;
+  --chat-input-approval-bar-menu-shadow: rgba(0, 0, 0, 0.1);
+  --chat-input-approval-bar-shadow: rgba(0, 0, 0, 0.08);
+  --chat-input-approval-bar-shadow-2: rgba(51, 112, 255, 0.3);
+  --chat-input-attachment-chip-remove-bg: rgba(51, 112, 255, 0.16);
+  --chat-input-attachment-chip-remove-hover-bg: rgba(51, 112, 255, 0.24);
+  --chat-input-chat-input-wrapper-is-focused-shadow: rgba(0, 0, 0, 0.1);
+  --chat-input-chat-input-wrapper-is-focused-shadow-2: rgba(51, 112, 255, 0.25);
+  --chat-input-input-area-shadow: rgba(0, 0, 0, 0.08);
+  --chat-input-input-area-shadow-2: rgba(0, 0, 0, 0.04);
+  --chat-input-queued-indicator-bg: rgba(59, 130, 246, 0.06);
+  --chat-input-queued-indicator-border: rgba(59, 130, 246, 0.15);
+  --chat-input-queued-indicator-cancel-border: #e2e8f0;
+  --chat-input-queued-indicator-cancel-text: #64748b;
+}
+
+/* ── components/chat/ContextUsagePanel.vue ── */
+:root {
+  --context-usage-panel-ctx-chip-danger-ctx-chip-fill-bg: #ef4444;
+  --context-usage-panel-ctx-chip-danger-ctx-chip-pct-text: #ef4444;
+  --context-usage-panel-ctx-chip-fill-bg: #10b981;
+  --context-usage-panel-ctx-chip-warn-ctx-chip-fill-bg: #f59e0b;
+  --context-usage-panel-ctx-panel-compact-hint-text: #f59e0b;
+  --context-usage-panel-ctx-panel-pct-danger-text: #ef4444;
+  --context-usage-panel-ctx-panel-pct-ok-text: #10b981;
+  --context-usage-panel-ctx-panel-pct-warn-text: #f59e0b;
+}
+
+/* ── components/chat/ConversationSidebar.vue ── */
+:root {
+  --conversation-sidebar-conv-avatar-bg: #fff;
+  --conversation-sidebar-conv-item-is-running-bg: #fbbf24;
+  --conversation-sidebar-conv-item-is-running-hover-bg: #fbbf24;
+  --conversation-sidebar-conv-running-badge-bg: rgba(251, 191, 36, 0.15);
+  --conversation-sidebar-conv-running-badge-border: rgba(251, 191, 36, 0.3);
+  --conversation-sidebar-conv-running-badge-pulse-bg: #f59e0b;
+  --conversation-sidebar-conv-running-badge-text: #b45309;
+  --conversation-sidebar-conv-running-dot-bg: #fbbf24;
+  --conversation-sidebar-conv-running-dot-shadow: rgba(251, 191, 36, 0.6);
+  --conversation-sidebar-conv-title-input-shadow: rgba(51, 112, 255, 0.15);
+  --conversation-sidebar-conversation-panel-mobile-open-shadow: rgba(0, 0, 0, 0.1);
+}
+
+/* ── components/chat/ExecutionDetailDialog.vue ── */
+:root {
+  --execution-detail-dialog-exec-detail-badge-is-completed-bg: rgba(103, 194, 58, 0.12);
+  --execution-detail-dialog-exec-detail-badge-is-error-bg: rgba(245, 108, 108, 0.12);
+  --execution-detail-dialog-exec-detail-dialog-el-dialog-bg: rgba(255, 255, 255, 0.62);
+  --execution-detail-dialog-exec-detail-dialog-el-dialog-border: rgba(255, 255, 255, 0.55);
+  --execution-detail-dialog-exec-detail-dialog-el-dialog-header-border: rgba(255, 255, 255, 0.4);
+  --execution-detail-dialog-exec-detail-dialog-el-dialog-shadow: rgba(28, 20, 16, 0.22);
+  --execution-detail-dialog-exec-detail-empty-bg: rgba(255, 255, 255, 0.3);
+  --execution-detail-dialog-exec-detail-overlay-bg: rgba(28, 20, 16, 0.28);
+}
+html.dark {
+  --execution-detail-dialog-exec-detail-dialog-el-dialog-bg: rgba(34, 27, 23, 0.6);
+  --execution-detail-dialog-exec-detail-dialog-el-dialog-border: rgba(255, 255, 255, 0.08);
+  --execution-detail-dialog-exec-detail-dialog-el-dialog-header-border: rgba(255, 255, 255, 0.08);
+  --execution-detail-dialog-exec-detail-dialog-el-dialog-shadow: rgba(0, 0, 0, 0.55);
+  --execution-detail-dialog-exec-detail-overlay-bg: rgba(0, 0, 0, 0.42);
+}
+
+/* ── components/chat/JsonView.vue ── */
+:root {
+  --json-view-json-view-bg: rgba(255, 255, 255, 0.42);
+  --json-view-json-view-jv-boolean-text: #a626a4;
+  --json-view-json-view-jv-key-text: #e45649;
+  --json-view-json-view-jv-null-text: #a626a4;
+  --json-view-json-view-jv-number-text: #c18401;
+  --json-view-json-view-jv-string-text: #50a14f;
+}
+html.dark {
+  --json-view-json-view-bg: rgba(255, 255, 255, 0.05);
+  --json-view-json-view-jv-boolean-text: #c678dd;
+  --json-view-json-view-jv-key-text: #e06c75;
+  --json-view-json-view-jv-null-text: #c678dd;
+  --json-view-json-view-jv-number-text: #d19a66;
+  --json-view-json-view-jv-string-text: #98c379;
+}
+
+/* ── components/chat/MessageBubble.vue ── */
+:root {
+  --message-bubble-action-btn-copied-text: #10b981;
+  --message-bubble-avatar-employee-bg: #fff;
+  --message-bubble-execution-content-border: rgba(51, 112, 255, 0.2);
+  --message-bubble-markdown-body-katex-error-text: #b91c1c;
+  --message-bubble-markdown-body-mermaid-block-bg: #fef2f2;
+  --message-bubble-markdown-body-mermaid-block-text: #b91c1c;
+  --message-bubble-markdown-body-text: #e2e8f0;
+  --message-bubble-mc-bar-hit-bg: #10b981;
+  --message-bubble-mc-bar-miss-bg: #f43f5e;
+  --message-bubble-mc-bar-write-bg: #eab308;
+  --message-bubble-mc-dot-hit-bg: #10b981;
+  --message-bubble-mc-dot-input-bg: #3b82f6;
+  --message-bubble-mc-dot-miss-bg: #f43f5e;
+  --message-bubble-mc-dot-output-bg: #a855f7;
+  --message-bubble-mc-dot-write-bg: #eab308;
+  --message-bubble-mc-usage-hit-rate-text: #10b981;
+  --message-bubble-message-attachment-bg: rgba(125, 140, 165, 0.12);
+  --message-bubble-message-attachment-model3d-viewer-bg: #fafafa;
+  --message-bubble-message-attachment-model3d-viewer-bg-2: #ececec;
+  --message-bubble-repetition-warning-bg: rgba(245, 158, 11, 0.08);
+  --message-bubble-repetition-warning-text: #92400e;
+  --message-bubble-tool-call-awaiting-bg: rgba(245, 158, 11, 0.06);
+  --message-bubble-tool-call-error-bg: rgba(239, 68, 68, 0.06);
+  --message-bubble-tool-call-running-bg: rgba(51, 112, 255, 0.06);
+  --message-bubble-user-avatar-bg: #3D7A3D;
+  --message-bubble-user-avatar-shadow: rgba(31, 35, 41, 0.12);
+  --message-bubble-user-bubble-markdown-body-border: rgba(51, 112, 255, 0.35);
+  --message-bubble-user-bubble-message-attachment-bg: rgba(51, 112, 255, 0.10);
+}
+
+/* ── components/chat/MessageList.vue ── */
+:root {
+  --message-list-el-shadow: rgba(51, 112, 255, 0);
+  --message-list-el-shadow-2: rgba(51, 112, 255, 0.18);
+  --message-list-scroll-to-bottom-hover-shadow: rgba(0, 0, 0, 0.12);
+  --message-list-scroll-to-bottom-shadow: rgba(0, 0, 0, 0.08);
+  --message-list-scroll-to-bottom-wrapper-docked-hover-shadow: rgba(0, 0, 0, 0.08);
+  --message-list-suggestion-card-hover-shadow: rgba(51, 112, 255, 0.08);
+  --message-list-welcome-logo-glow-bg: rgba(51, 112, 255, 0.12);
+  --message-list-welcome-logo-wordmark-filter: rgba(51, 112, 255, 0.2);
+}
+
+/* ── components/chat/ModelSelector.vue ── */
+:root {
+  --model-selector-dark-model-dropdown-shadow: rgba(0, 0, 0, 0.3);
+  --model-selector-dark-model-group-header-chip-err-text: #fca5a5;
+  --model-selector-dark-model-group-header-chip-info-text: #93c5fd;
+  --model-selector-dark-model-group-header-chip-warn-text: #fbbf24;
+  --model-selector-model-dropdown-shadow: rgba(0, 0, 0, 0.12);
+  --model-selector-model-group-header-chip-err-bg: rgba(239, 68, 68, 0.15);
+  --model-selector-model-group-header-chip-err-text: #b91c1c;
+  --model-selector-model-group-header-chip-info-bg: rgba(59, 130, 246, 0.15);
+  --model-selector-model-group-header-chip-info-text: #1d4ed8;
+  --model-selector-model-group-header-chip-warn-bg: rgba(245, 158, 11, 0.15);
+  --model-selector-model-group-header-chip-warn-text: #b45309;
+  --model-selector-model-group-header-dot-cooldown-bg: #f59e0b;
+  --model-selector-model-group-header-fix-hover-text: #fff;
+}
+
+/* ── components/chat/MultimodalRoutingHint.vue ── */
+:root {
+  --multimodal-routing-hint-routing-hint-action-hover-text: #fff;
+  --multimodal-routing-hint-routing-hint-warn-border: #f59e0b;
+  --multimodal-routing-hint-routing-hint-warn-routing-hint-action-hover-bg: #f59e0b;
+  --multimodal-routing-hint-routing-hint-warn-routing-hint-action-hover-text: #fff;
+  --multimodal-routing-hint-routing-hint-warn-routing-hint-action-text: #b45309;
+  --multimodal-routing-hint-routing-hint-warn-routing-hint-icon-text: #f59e0b;
+}
+
+/* ── components/chat/RecoverableModelBanner.vue ── */
+:root {
+  --recoverable-model-banner-dark-recoverable-banner-dismiss-hover-bg: rgba(255, 255, 255, 0.08);
+  --recoverable-model-banner-recoverable-banner-bg: rgba(245, 158, 11, 0.10);
+  --recoverable-model-banner-recoverable-banner-border: rgba(245, 158, 11, 0.35);
+  --recoverable-model-banner-recoverable-banner-dismiss-hover-bg: rgba(0, 0, 0, 0.06);
+}
+
+/* ── components/chat/RunOverviewPanel.vue ── */
+:root {
+  --run-overview-panel-run-overview-backdrop-bg: rgba(0, 0, 0, 0.3);
+  --run-overview-panel-run-overview-card-icon-is-audit-border: rgba(0, 0, 0, 0.3);
+  --run-overview-panel-run-overview-card-icon-is-human-border: rgba(255, 68, 85, 0.4);
+  --run-overview-panel-run-overview-card-icon-is-tool-border: rgba(51, 112, 255, 0.4);
+  --run-overview-panel-run-overview-card-shadow: rgba(31, 35, 41, 0.04);
+  --run-overview-panel-run-overview-file-icon-is-docx-bg: #2b579a;
+  --run-overview-panel-run-overview-file-icon-is-pdf-bg: #db4437;
+  --run-overview-panel-run-overview-file-icon-is-png-bg: #e8a33d;
+  --run-overview-panel-run-overview-file-icon-is-pptx-bg: #d24726;
+  --run-overview-panel-run-overview-file-icon-is-xlsx-bg: #217346;
+  --run-overview-panel-run-overview-is-narrow-shadow: rgba(0, 0, 0, 0.18);
+  --run-overview-panel-run-overview-status-awaiting-approval-bg: rgba(255, 165, 0, 0.1);
+  --run-overview-panel-run-overview-status-awaiting-approval-border: rgba(255, 165, 0, 0.3);
+  --run-overview-panel-run-overview-status-completed-bg: rgba(82, 196, 26, 0.1);
+  --run-overview-panel-run-overview-status-completed-border: rgba(82, 196, 26, 0.3);
+  --run-overview-panel-run-overview-status-failed-bg: rgba(239, 68, 55, 0.1);
+  --run-overview-panel-run-overview-status-failed-border: rgba(239, 68, 55, 0.3);
+  --run-overview-panel-run-overview-status-interrupted-bg: rgba(255, 100, 100, 0.1);
+  --run-overview-panel-run-overview-status-interrupted-border: rgba(255, 100, 100, 0.3);
+  --run-overview-panel-run-overview-status-running-bg: rgba(51, 112, 255, 0.1);
+  --run-overview-panel-run-overview-status-running-border: rgba(51, 112, 255, 0.3);
+}
+
+/* ── components/chat/SkillSlashMenu.vue ── */
+:root {
+  --skill-slash-menu-skill-slash-menu-shadow: rgba(0, 0, 0, 0.14);
+  --skill-slash-menu-skill-slash-menu-shadow-2: rgba(0, 0, 0, 0.06);
+  --skill-slash-menu-slash-menu-header-border: rgba(0, 0, 0, 0.05);
+  --skill-slash-menu-slash-menu-item-active-bg: rgba(51, 112, 255, 0.12);
+  --skill-slash-menu-slash-menu-search-bg: rgba(0, 0, 0, 0.04);
+  --skill-slash-menu-slash-menu-search-border: rgba(51, 112, 255, 0.5);
+  --skill-slash-menu-slash-menu-slug-bg: rgba(0, 0, 0, 0.05);
+}
+
+/* ── components/chat/StreamLoadingBar.vue ── */
+:root {
+  --stream-loading-bar-queued-badge-bg: rgba(59, 130, 246, 0.08);
+}
+
+/* ── components/chat/ToolCallSegment.vue ── */
+:root {
+  --tool-call-segment-seg-tool-args-bg: rgba(51, 112, 255, 0.04);
+  --tool-call-segment-seg-tool-hover-shadow: rgba(51, 112, 255, 0.06);
+}
+
+/* ── components/chat/UserMessageContent.vue ── */
+:root {
+  --user-message-content-user-msg-plain-text-is-collapsed-mask-image: rgba(0, 0, 0, 0.35);
+  --user-message-content-user-msg-plain-text-is-collapsed-webkit-mask-image: rgba(0, 0, 0, 0.35);
+  --user-message-content-user-msg-plain-toggle-bg: rgba(125, 140, 165, 0.16);
+  --user-message-content-user-msg-plain-toggle-hover-bg: rgba(125, 140, 165, 0.26);
+}
+
+/* ── components/chat/preview/DocxPreview.vue ── */
+:root {
+  --docx-preview-docx-preview-wrap-body-docx-wrapper-bg: #fff;
+  --docx-preview-docx-preview-wrap-body-docx-wrapper-shadow: rgba(58, 32, 19, 0.08);
+}
+
+/* ── components/chat/preview/FilePreviewDialog.vue ── */
+:root {
+  --file-preview-dialog-file-preview-dialog-el-dialog-shadow: rgba(58, 32, 19, 0.16);
+  --file-preview-dialog-file-preview-dialog-el-overlay-bg: rgba(29, 22, 18, 0.32);
+}
+
+/* ── components/chat/preview/HtmlPreview.vue ── */
+:root {
+  --html-preview-html-preview-bg: #fff;
+  --html-preview-html-preview-frame-bg: #fff;
+}
+
+/* ── components/chat/preview/PdfPreview.vue ── */
+:root {
+  --pdf-preview-pdf-preview-page-bg: #fff;
+  --pdf-preview-pdf-preview-page-shadow: rgba(58, 32, 19, 0.08);
+}
+
+/* ── components/chat/preview/SheetPreview.vue ── */
+:root {
+  --sheet-preview-sheet-preview-table-wrap-shadow: rgba(58, 32, 19, 0.08);
+}
+
+/* ── components/chat/preview/TextPreview.vue ── */
+:root {
+  --text-preview-text-preview-markdown-shadow: rgba(58, 32, 19, 0.08);
+}
+
+/* ── components/common/AgentPickerDialog.vue ── */
+:root {
+  --agent-picker-dialog-mc-agent-picker-item-icon-bg: #fff;
+  --agent-picker-dialog-mc-agent-picker-overlay-bg: rgba(0, 0, 0, 0.4);
+  --agent-picker-dialog-mc-agent-picker-panel-shadow: rgba(0, 0, 0, 0.22);
+  --agent-picker-dialog-mc-agent-picker-trigger-icon-bg: #fff;
+}
+
+/* ── components/common/AiworkerDrawer.vue ── */
+:root {
+  --aiworker-drawer-mc-drawer-close-hover-bg: rgba(51, 112, 255, 0.06);
+  --aiworker-drawer-mc-drawer-footer-border: rgba(51, 112, 255, 0.08);
+  --aiworker-drawer-mc-drawer-header-border: rgba(51, 112, 255, 0.08);
+  --aiworker-drawer-mc-drawer-icon-shell-bg: rgba(255, 255, 255, 0.55);
+  --aiworker-drawer-mc-drawer-icon-shell-shadow: rgba(51, 112, 255, 0.08);
+  --aiworker-drawer-mc-drawer-overlay-bg: rgba(15, 23, 42, 0.32);
+  --aiworker-drawer-mc-drawer-panel-bg: rgba(255, 255, 255, 0.82);
+  --aiworker-drawer-mc-drawer-panel-border: rgba(255, 255, 255, 0.4);
+  --aiworker-drawer-mc-drawer-panel-shadow: rgba(15, 23, 42, 0.10);
+}
+html.dark {
+  --aiworker-drawer-mc-drawer-close-hover-bg: rgba(255, 255, 255, 0.08);
+  --aiworker-drawer-mc-drawer-footer-border: rgba(255, 255, 255, 0.06);
+  --aiworker-drawer-mc-drawer-header-border: rgba(255, 255, 255, 0.06);
+  --aiworker-drawer-mc-drawer-icon-shell-bg: rgba(255, 255, 255, 0.06);
+  --aiworker-drawer-mc-drawer-icon-shell-shadow: rgba(255, 255, 255, 0.08);
+  --aiworker-drawer-mc-drawer-overlay-bg: rgba(15, 23, 42, 0.45);
+  --aiworker-drawer-mc-drawer-panel-bg: rgba(22, 27, 34, 0.88);
+  --aiworker-drawer-mc-drawer-panel-border: rgba(255, 255, 255, 0.10);
+  --aiworker-drawer-mc-drawer-panel-shadow: rgba(15, 23, 42, 0.45);
+}
+
+/* ── components/common/CronExpressionField.vue ── */
+:root {
+  --cron-expression-field-cron-btn-primary-text: #fff;
+  --cron-expression-field-cron-dialog-overlay-bg: rgba(17, 12, 8, 0.46);
+  --cron-expression-field-cron-dialog-shadow: rgba(0, 0, 0, 0.3);
+  --cron-expression-field-cron-input-focus-shadow: rgba(217, 119, 87, 0.1);
+  --cron-expression-field-cron-tab-active-text: #fff;
+  --cron-expression-field-cron-val-chip-active-text: #fff;
+}
+
+/* ── components/common/DropdownMenu.vue ── */
+:root {
+  --dropdown-menu-dropdown-menu-shadow: rgba(0, 0, 0, 0.14);
+}
+
+/* ── components/common/McConfirmHost.vue ── */
+:root {
+  --mc-confirm-host-mc-confirm-btn-focus-visible-shadow: rgba(51, 112, 255, 0.3);
+  --mc-confirm-host-mc-confirm-btn-primary-shadow: rgba(51, 112, 255, 0.25);
+  --mc-confirm-host-mc-confirm-btn-primary-text: #fff;
+  --mc-confirm-host-mc-confirm-overlay-bg: rgba(15, 23, 42, 0.32);
+}
+html.dark {
+  --mc-confirm-host-mc-confirm-overlay-bg: rgba(0, 0, 0, 0.55);
+}
+
+/* ── components/common/McPagination.vue ── */
+:root {
+  --mc-pagination-mc-pager-jump-input-focus-shadow: rgba(51, 112, 255, 0.12);
+  --mc-pagination-mc-pager-num-active-text: #fff;
+}
+
+/* ── components/common/McToast.vue ── */
+:root {
+  --mc-toast-mc-toast-indicator-text: #fff;
+}
+
+/* ── components/common/McTooltip.vue ── */
+:root {
+  --mc-tooltip-el-popper-mc-tooltip-bg: rgba(255, 250, 245, 0.82);
+  --mc-tooltip-el-popper-mc-tooltip-border: rgba(255, 255, 255, 0.08);
+  --mc-tooltip-el-popper-mc-tooltip-shadow: rgba(255, 255, 255, 0.6);
+  --mc-tooltip-el-popper-mc-tooltip-shadow-2: rgba(25, 14, 8, 0.16);
+}
+html.dark {
+  --mc-tooltip-el-popper-mc-tooltip-bg: rgba(32, 26, 22, 0.86);
+  --mc-tooltip-el-popper-mc-tooltip-shadow: rgba(255, 255, 255, 0.06);
+  --mc-tooltip-el-popper-mc-tooltip-shadow-2: rgba(0, 0, 0, 0.45);
+}
+
+/* ── components/common/ModelPicker.vue ── */
+:root {
+  --model-picker-model-picker-pop-shadow: rgba(15, 23, 42, 0.15);
+}
+
+/* ── components/common/NavBadge.vue ── */
+:root {
+  --nav-badge-nav-badge-count-text: #fff;
+}
+
+/* ── components/common/SkillIcon.vue ── */
+:root {
+  --skill-icon-skill-icon-img-avatar-bg: #fff;
+  --skill-icon-skill-icon-missing-bg: rgba(123, 88, 67, 0.10);
+}
+html.dark {
+  --skill-icon-skill-icon-missing-bg: rgba(255, 255, 255, 0.08);
+}
+
+/* ── components/common/SkillIconPicker.vue ── */
+:root {
+  --skill-icon-picker-mc-picker-btn-primary-shadow: rgba(51, 112, 255, 0.25);
+  --skill-icon-picker-mc-picker-btn-primary-text: #fff;
+  --skill-icon-picker-mc-picker-close-hover-bg: rgba(123, 88, 67, 0.08);
+  --skill-icon-picker-mc-picker-grid-bg: rgba(123, 88, 67, 0.2);
+  --skill-icon-picker-mc-picker-head-border: rgba(123, 88, 67, 0.10);
+  --skill-icon-picker-mc-picker-input-bg: rgba(255, 255, 255, 0.7);
+  --skill-icon-picker-mc-picker-input-border: rgba(123, 88, 67, 0.12);
+  --skill-icon-picker-mc-picker-input-focus-border: rgba(51, 112, 255, 0.45);
+  --skill-icon-picker-mc-picker-input-focus-shadow: rgba(51, 112, 255, 0.10);
+  --skill-icon-picker-mc-picker-overlay-bg: rgba(20, 14, 10, 0.32);
+  --skill-icon-picker-mc-picker-panel-bg: rgba(255, 250, 245, 0.85);
+  --skill-icon-picker-mc-picker-panel-border: rgba(255, 255, 255, 0.5);
+  --skill-icon-picker-mc-picker-panel-shadow: rgba(25, 14, 8, 0.2);
+  --skill-icon-picker-mc-picker-panel-shadow-2: rgba(25, 14, 8, 0.06);
+  --skill-icon-picker-mc-picker-preview-bg: rgba(123, 88, 67, 0.08);
+  --skill-icon-picker-mc-picker-search-bg: rgba(123, 88, 67, 0.06);
+  --skill-icon-picker-mc-picker-search-bg-2: rgba(255, 255, 255, 0.65);
+  --skill-icon-picker-mc-picker-search-clear-hover-bg: rgba(123, 88, 67, 0.10);
+  --skill-icon-picker-mc-picker-search-shadow: rgba(51, 112, 255, 0.3);
+  --skill-icon-picker-mc-picker-search-shadow-2: rgba(51, 112, 255, 0.10);
+  --skill-icon-picker-mc-picker-tab-active-bg: rgba(255, 255, 255, 0.85);
+  --skill-icon-picker-mc-picker-tab-active-shadow: rgba(25, 14, 8, 0.08);
+  --skill-icon-picker-mc-picker-tabs-bg: rgba(123, 88, 67, 0.06);
+  --skill-icon-picker-mc-picker-tile-active-hover-text: #fff;
+  --skill-icon-picker-mc-picker-tile-active-text: #fff;
+  --skill-icon-picker-mc-picker-tile-hover-bg: rgba(123, 88, 67, 0.10);
+}
+html.dark {
+  --skill-icon-picker-mc-picker-close-hover-bg: rgba(255, 255, 255, 0.08);
+  --skill-icon-picker-mc-picker-head-border: rgba(255, 255, 255, 0.06);
+  --skill-icon-picker-mc-picker-input-bg: rgba(0, 0, 0, 0.25);
+  --skill-icon-picker-mc-picker-input-border: rgba(255, 255, 255, 0.10);
+  --skill-icon-picker-mc-picker-overlay-bg: rgba(0, 0, 0, 0.5);
+  --skill-icon-picker-mc-picker-panel-bg: rgba(32, 26, 22, 0.86);
+  --skill-icon-picker-mc-picker-panel-border: rgba(255, 255, 255, 0.10);
+  --skill-icon-picker-mc-picker-panel-shadow: rgba(0, 0, 0, 0.6);
+  --skill-icon-picker-mc-picker-panel-shadow-2: rgba(0, 0, 0, 0.4);
+  --skill-icon-picker-mc-picker-preview-bg: rgba(255, 255, 255, 0.06);
+  --skill-icon-picker-mc-picker-search-bg: rgba(255, 255, 255, 0.08);
+  --skill-icon-picker-mc-picker-search-bg-2: rgba(255, 255, 255, 0.14);
+  --skill-icon-picker-mc-picker-search-clear-hover-bg: rgba(255, 255, 255, 0.10);
+  --skill-icon-picker-mc-picker-tab-active-bg: rgba(255, 255, 255, 0.14);
+  --skill-icon-picker-mc-picker-tabs-bg: rgba(255, 255, 255, 0.06);
+  --skill-icon-picker-mc-picker-tile-hover-bg: rgba(255, 255, 255, 0.10);
+}
+
+/* ── components/dashboard/OperationalExport.vue ── */
+:root {
+  --operational-export-oe-trigger-hover-text: #fff;
+}
+
+/* ── components/goal/GoalAvatarRing.vue ── */
+:root {
+  --goal-avatar-ring-avatar-with-ring-has-goal-text: #d97757;
+  --goal-avatar-ring-avatar-with-ring-has-goal-text-2: #b6905b;
+  --goal-avatar-ring-avatar-with-ring-has-goal-text-3: #2f8a6d;
+  --goal-avatar-ring-avatar-with-ring-has-goal-text-4: #c5663d;
+  --goal-avatar-ring-avatar-with-ring-is-evaluating-before-bg: rgba(182, 144, 91, 0.32);
+  --goal-avatar-ring-followup-mark-shadow: rgba(0, 0, 0, 0.08);
+  --goal-avatar-ring-goal-card-count-text: #b6905b;
+  --goal-avatar-ring-goal-card-list-done-text: rgba(255, 255, 255, 0.5);
+  --goal-avatar-ring-goal-card-list-done-text-2: #2f8a6d;
+  --goal-avatar-ring-goal-card-list-text: rgba(255, 255, 255, 0.82);
+  --goal-avatar-ring-goal-card-mark-text: #9b7d6c;
+  --goal-avatar-ring-goal-card-shadow: rgba(0, 0, 0, 0.22);
+  --goal-avatar-ring-goal-tip-shadow: rgba(0, 0, 0, 0.22);
+  --goal-avatar-ring-stroke-active-icon: #d97757;
+  --goal-avatar-ring-stroke-completed-icon: #2f8a6d;
+  --goal-avatar-ring-stroke-evaluating-icon: #b6905b;
+  --goal-avatar-ring-stroke-exhausted-icon: #c5663d;
+}
+
+/* ── components/goal/GoalSystemLine.vue ── */
+:root {
+  --goal-system-line-system-line-is-completed-text: #2f8a6d;
+  --goal-system-line-system-line-is-exhausted-text: #c5663d;
+}
+
+/* ── components/live/LiveFocusPanel.vue ── */
+:root {
+  --live-focus-panel-agent-avatar-shadow: rgba(255, 255, 255, 0.5);
+  --live-focus-panel-agent-avatar-shadow-2: rgba(0, 0, 0, 0.04);
+  --live-focus-panel-focus-backdrop-bg: rgba(20, 14, 10, 0.42);
+  --live-focus-panel-focus-panel-shadow: rgba(0, 0, 0, 0.35);
+  --live-focus-panel-focus-panel-shadow-2: rgba(0, 0, 0, 0.18);
+  --live-focus-panel-focus-sub-stop-bg: rgba(255, 255, 255, 0.6);
+  --live-focus-panel-focus-tile-bg: rgba(255, 255, 255, 0.04);
+  --live-focus-panel-focus-tool-chip-bg: rgba(92, 166, 157, 0.14);
+  --live-focus-panel-focus-tool-chip-border: rgba(92, 166, 157, 0.2);
+  --live-focus-panel-ring-svg-filter: rgba(28, 20, 16, 0.05);
+  --live-focus-panel-time-ring-before-bg: rgba(220, 232, 228, 0);
+  --live-focus-panel-time-ring-before-bg-2: rgba(92, 166, 157, 0);
+  --live-focus-panel-time-ring-warn-before-bg: rgba(235, 143, 101, 0.16);
+  --live-focus-panel-time-ring-warn-before-bg-2: rgba(235, 143, 101, 0);
+}
+html.dark {
+  --live-focus-panel-agent-avatar-shadow: rgba(255, 255, 255, 0.08);
+  --live-focus-panel-focus-backdrop-bg: rgba(0, 0, 0, 0.5);
+  --live-focus-panel-focus-sub-stop-bg: rgba(255, 255, 255, 0.04);
+  --live-focus-panel-time-ring-before-bg: rgba(92, 166, 157, 0.14);
+}
+
+/* ── components/live/LivePanel.vue ── */
+:root {
+  --live-panel-agent-avatar-shadow: rgba(255, 255, 255, 0.5);
+  --live-panel-agent-avatar-shadow-2: rgba(0, 0, 0, 0.04);
+  --live-panel-agent-card-hover-shadow: rgba(0, 0, 0, 0.16);
+  --live-panel-agent-card-hover-shadow-2: rgba(0, 0, 0, 0.06);
+  --live-panel-chip-btn-bg: rgba(255, 255, 255, 0.6);
+  --live-panel-filter-chip-is-active-bg: rgba(255, 255, 255, 0.16);
+  --live-panel-filter-chip-is-active-text: #fff;
+  --live-panel-subagent-chip-shadow: rgba(0, 0, 0, 0.05);
+  --live-panel-subagent-overflow-bg: rgba(255, 255, 255, 0.06);
+  --live-panel-tool-chip-bg: rgba(92, 166, 157, 0.14);
+  --live-panel-tool-chip-border: rgba(92, 166, 157, 0.18);
+}
+html.dark {
+  --live-panel-agent-avatar-shadow: rgba(255, 255, 255, 0.08);
+  --live-panel-chip-btn-bg: rgba(255, 255, 255, 0.04);
+  --live-panel-filter-chip-is-active-bg: rgba(0, 0, 0, 0.22);
+  --live-panel-subagent-chip-shadow: rgba(0, 0, 0, 0.3);
+}
+
+/* ── components/skill/ImportHubDialog.vue ── */
+:root {
+  --import-hub-dialog-form-input-focus-shadow: rgba(217,119,87,0.1);
+  --import-hub-dialog-import-modal-shadow: rgba(0,0,0,0.15);
+  --import-hub-dialog-import-tab-active-shadow: rgba(0,0,0,0.08);
+  --import-hub-dialog-modal-overlay-bg: rgba(0,0,0,0.4);
+  --import-hub-dialog-status-completed-bg: #e6f9e6;
+  --import-hub-dialog-status-completed-text: #2d8c2d;
+}
+
+/* ── components/skill/PreflightInstallDialog.vue ── */
+:root {
+  --preflight-install-dialog-banner-needs-setup-border: rgba(51, 112, 255, 0.14);
+  --preflight-install-dialog-banner-ok-bg: rgba(34, 197, 94, 0.08);
+  --preflight-install-dialog-banner-ok-border: rgba(34, 197, 94, 0.2);
+  --preflight-install-dialog-feat-ready-bg: rgba(34, 197, 94, 0.12);
+  --preflight-install-dialog-feat-ready-text: #16a34a;
+  --preflight-install-dialog-modal-overlay-bg: rgba(0, 0, 0, 0.45);
+  --preflight-install-dialog-platform-linux-bg: rgba(34, 197, 94, 0.12);
+  --preflight-install-dialog-platform-linux-text: #16a34a;
+  --preflight-install-dialog-platform-mac-bg: rgba(99, 102, 241, 0.12);
+  --preflight-install-dialog-platform-mac-text: #6366f1;
+  --preflight-install-dialog-platform-win-bg: rgba(59, 130, 246, 0.12);
+  --preflight-install-dialog-platform-win-text: #3b82f6;
+  --preflight-install-dialog-preflight-modal-shadow: rgba(0, 0, 0, 0.18);
+  --preflight-install-dialog-req-item-req-missing-border: rgba(51, 112, 255, 0.2);
+  --preflight-install-dialog-req-item-req-ok-border: rgba(34, 197, 94, 0.2);
+  --preflight-install-dialog-req-ok-req-icon-text: #16a34a;
+}
+
+/* ── components/skill/SkillSecretsPanel.vue ── */
+:root {
+  --skill-secrets-panel-secret-form-input-focus-shadow: rgba(217,119,87,0.15);
+  --skill-secrets-panel-secret-modal-overlay-bg: rgba(0,0,0,0.45);
+  --skill-secrets-panel-secret-modal-shadow: rgba(0,0,0,0.18);
+}
+
+/* ── components/workflow/CreateWorkflowDialog.vue ── */
+:root {
+  --create-workflow-dialog-form-input-focus-shadow: rgba(217, 119, 87, 0.12);
+  --create-workflow-dialog-modal-overlay-bg: rgba(15, 10, 8, 0.45);
+  --create-workflow-dialog-modal-shadow: rgba(25, 14, 8, 0.18);
+}
+
+/* ── components/workflow/GenerateWorkflowDialog.vue ── */
+:root {
+  --generate-workflow-dialog-modal-overlay-bg: rgba(15, 10, 8, 0.45);
+  --generate-workflow-dialog-result-tag-err-bg: rgba(231, 76, 60, 0.14);
+  --generate-workflow-dialog-result-tag-warn-bg: rgba(245, 158, 11, 0.16);
+  --generate-workflow-dialog-result-tag-warn-text: #b45309;
+  --generate-workflow-dialog-status-pill-err-bg: rgba(231, 76, 60, 0.14);
+  --generate-workflow-dialog-status-pill-ok-bg: rgba(46, 204, 113, 0.18);
+  --generate-workflow-dialog-status-pill-ok-text: #1e8449;
+}
+
+/* ── components/workflow/PublishDialog.vue ── */
+:root {
+  --publish-dialog-form-input-focus-shadow: rgba(217, 119, 87, 0.12);
+  --publish-dialog-modal-overlay-bg: rgba(15, 10, 8, 0.45);
+  --publish-dialog-modal-shadow: rgba(25, 14, 8, 0.18);
+}
+
+/* ── components/workflow/StepNode.vue ── */
+:root {
+  --step-node-step-node-mode-await-approval-node-band: #ffb84d;
+  --step-node-step-node-mode-collect-node-band: #7e57c2;
+  --step-node-step-node-mode-conditional-node-band: #ff8f3f;
+  --step-node-step-node-mode-dispatch-channel-node-band: #2ecc71;
+  --step-node-step-node-mode-fan-out-node-band: #b388ff;
+  --step-node-step-node-mode-sequential-node-band: #4084ff;
+  --step-node-step-node-mode-write-memory-node-band: #1abc9c;
+  --step-node-step-node-shadow: rgba(0, 0, 0, 0.05);
+}
+
+/* ── components/workflow/WorkflowCanvas.vue ── */
+:root {
+  --workflow-canvas-canvas-btn-active-text: #ffffff;
+  --workflow-canvas-canvas-panel-slot-step-panel-shadow: rgba(0, 0, 0, 0.18);
+  --workflow-canvas-canvas-stat-err-text: #c0392b;
+}
+
+/* ── components/workspace/WorkspaceSwitcher.vue ── */
+:root {
+  --workspace-switcher-ws-dropdown-shadow: rgba(0, 0, 0, 0.12);
+}
+
+/* ── views/Account.vue ── */
+:root {
+  --account-account-avatar-preview-text: #fff;
+}
+
+/* ── views/AcpEndpoints.vue ── */
+:root {
+  --acp-endpoints-builtin-badge-bg: rgba(34, 197, 94, 0.12);
+  --acp-endpoints-builtin-badge-text: #16a34a;
+  --acp-endpoints-env-suggestion-chip-is-added-bg: rgba(34, 197, 94, 0.12);
+  --acp-endpoints-env-suggestion-chip-is-added-text: #16a34a;
+  --acp-endpoints-form-input-focus-shadow: rgba(217, 119, 87, 0.1);
+  --acp-endpoints-modal-overlay-bg: rgba(0, 0, 0, 0.4);
+  --acp-endpoints-modal-shadow: rgba(0, 0, 0, 0.15);
+  --acp-endpoints-status-ok-bg: rgba(34, 197, 94, 0.12);
+  --acp-endpoints-status-ok-text: #16a34a;
+}
+
+/* ── views/AgentContext.vue ── */
+:root {
+  --agent-context-change-badge-bg: rgba(245, 158, 11, 0.15);
+  --agent-context-change-badge-text: #f59e0b;
+  --agent-context-diff-pill-create-text: #16a34a;
+  --agent-context-diff-pill-skip-text: #94a3b8;
+  --agent-context-diff-pill-update-text: #f59e0b;
+  --agent-context-diff-row-create-bg: rgba(22, 163, 74, 0.08);
+  --agent-context-diff-row-create-diff-row-icon-text: #16a34a;
+  --agent-context-diff-row-skip-bg: rgba(148, 163, 184, 0.10);
+  --agent-context-diff-row-skip-diff-row-icon-text: #94a3b8;
+  --agent-context-diff-row-update-bg: rgba(245, 158, 11, 0.10);
+  --agent-context-diff-row-update-diff-row-icon-text: #f59e0b;
+  --agent-context-diff-section-bg: rgba(255, 255, 255, 0.45);
+  --agent-context-diff-section-border: rgba(255, 255, 255, 0.55);
+  --agent-context-diff-section-count-bg: rgba(0, 0, 0, 0.06);
+  --agent-context-editor-textarea-focus-shadow: rgba(217, 119, 87, 0.1);
+  --agent-context-form-input-focus-shadow: rgba(217,119,87,0.1);
+  --agent-context-import-confirm-hint-bg: rgba(217, 119, 87, 0.10);
+  --agent-context-import-spinner-border: rgba(217, 119, 87, 0.25);
+  --agent-context-mc-glass-btn-ghost-bg: rgba(255, 255, 255, 0.4);
+  --agent-context-mc-glass-btn-ghost-border: rgba(255, 255, 255, 0.6);
+  --agent-context-mc-glass-btn-ghost-hover-disabled-bg: rgba(255, 255, 255, 0.65);
+  --agent-context-mc-glass-btn-primary-shadow: rgba(217, 119, 87, 0.32);
+  --agent-context-mc-glass-close-bg: rgba(255, 255, 255, 0.35);
+  --agent-context-mc-glass-close-hover-bg: rgba(255, 255, 255, 0.6);
+  --agent-context-mc-glass-foot-border: rgba(255, 255, 255, 0.4);
+  --agent-context-mc-glass-head-border: rgba(255, 255, 255, 0.4);
+  --agent-context-mc-glass-overlay-bg: rgba(20, 14, 10, 0.32);
+  --agent-context-mc-glass-panel-bg: rgba(255, 250, 245, 0.88);
+  --agent-context-mc-glass-panel-border: rgba(255, 255, 255, 0.5);
+  --agent-context-mc-glass-panel-shadow: rgba(25, 14, 8, 0.22);
+  --agent-context-mc-glass-panel-shadow-2: rgba(25, 14, 8, 0.08);
+  --agent-context-modal-overlay-bg: rgba(0,0,0,0.4);
+  --agent-context-modal-shadow: rgba(0,0,0,0.15);
+  --agent-context-personal-badge-bg: rgba(99, 102, 241, 0.12);
+  --agent-context-personal-badge-text: #6366f1;
+  --agent-context-preview-mode-btn-active-shadow: rgba(0,0,0,0.06);
+}
+html.dark {
+  --agent-context-diff-section-bg: rgba(255, 255, 255, 0.04);
+  --agent-context-diff-section-border: rgba(255, 255, 255, 0.08);
+  --agent-context-diff-section-count-bg: rgba(255, 255, 255, 0.08);
+  --agent-context-import-confirm-hint-bg: rgba(217, 119, 87, 0.16);
+  --agent-context-mc-glass-btn-ghost-bg: rgba(255, 255, 255, 0.06);
+  --agent-context-mc-glass-btn-ghost-border: rgba(255, 255, 255, 0.10);
+  --agent-context-mc-glass-btn-ghost-hover-disabled-bg: rgba(255, 255, 255, 0.12);
+  --agent-context-mc-glass-close-bg: rgba(255, 255, 255, 0.05);
+  --agent-context-mc-glass-close-hover-bg: rgba(255, 255, 255, 0.12);
+  --agent-context-mc-glass-foot-border: rgba(255, 255, 255, 0.06);
+  --agent-context-mc-glass-head-border: rgba(255, 255, 255, 0.06);
+  --agent-context-mc-glass-overlay-bg: rgba(0, 0, 0, 0.55);
+  --agent-context-mc-glass-panel-bg: rgba(32, 26, 22, 0.88);
+  --agent-context-mc-glass-panel-border: rgba(255, 255, 255, 0.10);
+  --agent-context-mc-glass-panel-shadow: rgba(0, 0, 0, 0.6);
+  --agent-context-mc-glass-panel-shadow-2: rgba(0, 0, 0, 0.4);
+}
+
+/* ── views/AgentCreateWizard.vue ── */
+:root {
+  --agent-create-wizard-wiz-btn-primary-text: #fff;
+  --agent-create-wizard-wiz-step-active-text: #fff;
+}
+
+/* ── views/Agents.vue ── */
+:root {
+  --agents-agent-card-chat-shadow: rgba(0, 0, 0, 0.06);
+  --agents-agent-card-hover-shadow: rgba(0, 0, 0, 0.09);
+  --agents-agent-card-menu-pop-shadow: rgba(0, 0, 0, 0.14);
+  --agents-agent-card-portrait-bg: #fff;
+  --agents-binding-item-selected-bg: rgba(217,119,87,0.04);
+  --agents-form-input-form-textarea-focus-focus-shadow: rgba(217,119,87,0.1);
+  --agents-kb-primary-toggle-active-text: #fff;
+  --agents-modal-overlay-bg: rgba(0,0,0,0.4);
+  --agents-modal-shadow: rgba(0,0,0,0.15);
+  --agents-tag-chip-remove-hover-text: #fff;
+  --agents-tags-editor-shadow: rgba(217,119,87,0.1);
+  --agents-template-icon-bg: #fff;
+  --agents-view-seg-is-active-shadow: rgba(0, 0, 0, 0.08);
+}
+
+/* ── views/Agents/components/AgentGuideEditor.vue ── */
+:root {
+  --agent-guide-editor-guide-create-btn-text: #fff;
+  --agent-guide-editor-guide-modal-shadow: rgba(0,0,0,0.15);
+  --agent-guide-editor-guide-overlay-bg: rgba(0,0,0,0.4);
+}
+
+/* ── views/Channels.vue ── */
+:root {
+  --channels-channel-icon-wrap-bg: rgba(217,109,87,0.12);
+  --channels-channel-icon-wrap-bg-2: rgba(24,74,69,0.08);
+  --channels-empty-hero-icon-bg: rgba(217,119,87,0.08);
+  --channels-empty-hero-icon-bg-2: rgba(24,74,69,0.05);
+}
+
+/* ── views/ChatConsole.vue ── */
+:root {
+  --chat-console-agent-badge-avatar-bg: #fff;
+  --chat-console-conv-backdrop-bg: rgba(0, 0, 0, 0.3);
+  --chat-console-drop-overlay-bg: rgba(51, 112, 255, 0.06);
+  --chat-console-model-prompt-shadow: rgba(124, 63, 30, 0.06);
+  --chat-console-status-error-bg: #f87171;
+  --chat-console-status-error-shadow: rgba(248, 113, 113, 0.5);
+  --chat-console-status-idle-bg: #34d399;
+  --chat-console-status-idle-shadow: rgba(52, 211, 153, 0.5);
+  --chat-console-status-streaming-bg: #fbbf24;
+  --chat-console-status-streaming-shadow: rgba(251, 191, 36, 0.5);
+}
+
+/* ── views/ContentCalendar.vue ── */
+:root {
+  --content-calendar-accent-amber-tone-glow: rgba(245, 158, 11, 0.13);
+  --content-calendar-accent-gray-tone-glow: rgba(120, 120, 120, 0.1);
+  --content-calendar-accent-green-tone-glow: rgba(34, 160, 107, 0.13);
+  --content-calendar-accent-primary-tone-glow: rgba(217, 119, 87, 0.14);
+  --content-calendar-chip-packaged-bg: rgba(245, 158, 11, 0.14);
+  --content-calendar-chip-packaged-text: #b26a00;
+  --content-calendar-chip-published-bg: rgba(34, 160, 107, 0.15);
+  --content-calendar-chip-published-text: #157a52;
+  --content-calendar-dot-amber-bg: #f59e0b;
+  --content-calendar-dot-green-bg: #22a06b;
+  --content-calendar-glass-bg: rgba(255, 255, 255, 0.55);
+  --content-calendar-glass-border: rgba(255, 255, 255, 0.12);
+  --content-calendar-pill-gzh-bg: #2e8b6a;
+  --content-calendar-pill-gzh-bg-2: #184a45;
+  --content-calendar-pill-xhs-bg: #ff6a86;
+  --content-calendar-pill-xhs-bg-2: #e0345a;
+  --content-calendar-platform-pill-text: #fff;
+}
+html.dark {
+  --content-calendar-glass-bg: rgba(255, 255, 255, 0.045);
+}
+
+/* ── views/Dashboard.vue ── */
+:root {
+  --dashboard-models-empty-btn-text: #fff;
+  --dashboard-models-manage-hover-bg: rgba(51, 112, 255, 0.06);
+  --dashboard-runs-table-hover-bg: rgba(51, 112, 255, 0.03);
+  --dashboard-stat-card-secondary-stat-icon-bg: rgba(148, 163, 184, 0.12);
+  --dashboard-stat-card-secondary-stat-icon-bg-2: rgba(148, 163, 184, 0.06);
+  --dashboard-stat-icon-bg: rgba(51, 112, 255, 0.10);
+  --dashboard-stat-icon-bg-2: rgba(51, 112, 255, 0.06);
+}
+
+/* ── views/Datasources.vue ── */
+:root {
+  --datasources-btn-primary-text: #fff;
+  --datasources-dot-fail-shadow: rgba(239,68,68,.4);
+  --datasources-dot-ok-bg: #34d399;
+  --datasources-dot-ok-shadow: rgba(52,211,153,.45);
+  --datasources-form-input-focus-shadow: rgba(217,119,87,.12);
+  --datasources-modal-overlay-bg: rgba(0,0,0,.45);
+  --datasources-modal-shadow: rgba(0,0,0,.18);
+  --datasources-test-ok-bg: #2e7d32;
+  --datasources-test-ok-text: #2e7d32;
+  --datasources-tool-icon-wrap-icon-ok-bg: #2e7d32;
+  --datasources-tool-icon-wrap-icon-ok-text: #2e7d32;
+  --datasources-type-clickhouse-bg: #e6a817;
+  --datasources-type-clickhouse-text: #e6a817;
+  --datasources-type-mariadb-bg: #c0392b;
+  --datasources-type-mariadb-text: #c0392b;
+  --datasources-type-mysql-bg: #1a73e8;
+  --datasources-type-mysql-text: #1a73e8;
+  --datasources-type-postgresql-bg: #336791;
+  --datasources-type-postgresql-text: #336791;
+}
+
+/* ── views/Docs/index.vue ── */
+:root {
+  --docs-docs-nav-item-active-docs-nav-item-active-hover-shadow: rgba(51, 112, 255, 0.08);
+}
+
+/* ── views/Doctor/DoctorDrawer.vue ── */
+:root {
+  --doctor-drawer-check-card-action-text: #fff;
+  --doctor-drawer-check-card-bg: rgba(255, 255, 255, 0.42);
+  --doctor-drawer-check-card-hover-bg: rgba(255, 255, 255, 0.62);
+  --doctor-drawer-check-card-shadow: rgba(25, 14, 8, 0.03);
+  --doctor-drawer-footer-refresh-bg: rgba(255, 255, 255, 0.6);
+  --doctor-drawer-footer-refresh-hover-disabled-bg: rgba(255, 255, 255, 0.85);
+  --doctor-drawer-footer-refresh-hover-disabled-shadow: rgba(123, 88, 67, 0.20);
+  --doctor-drawer-footer-refresh-shadow: rgba(123, 88, 67, 0.12);
+  --doctor-drawer-status-hero-bg: rgba(255, 255, 255, 0.55);
+  --doctor-drawer-status-hero-dot-shadow: rgba(0, 0, 0, 0.04);
+  --doctor-drawer-status-hero-error-status-hero-dot-shadow: rgba(200, 60, 60, 0.14);
+  --doctor-drawer-status-hero-healthy-status-hero-dot-shadow: rgba(90, 138, 90, 0.12);
+  --doctor-drawer-status-hero-shadow: rgba(25, 14, 8, 0.04);
+  --doctor-drawer-status-hero-warning-status-hero-dot-shadow: rgba(217, 119, 87, 0.14);
+}
+html.dark {
+  --doctor-drawer-check-card-bg: rgba(255, 255, 255, 0.04);
+  --doctor-drawer-check-card-hover-bg: rgba(255, 255, 255, 0.07);
+  --doctor-drawer-check-card-shadow: rgba(0, 0, 0, 0.25);
+  --doctor-drawer-footer-refresh-bg: rgba(255, 255, 255, 0.06);
+  --doctor-drawer-footer-refresh-hover-disabled-bg: rgba(255, 255, 255, 0.10);
+  --doctor-drawer-footer-refresh-hover-disabled-shadow: rgba(255, 255, 255, 0.14);
+  --doctor-drawer-footer-refresh-shadow: rgba(255, 255, 255, 0.08);
+  --doctor-drawer-status-hero-bg: rgba(255, 255, 255, 0.06);
+  --doctor-drawer-status-hero-shadow: rgba(0, 0, 0, 0.3);
+}
+
+/* ── views/Enterprise/AccountIntel.vue ── */
+:root {
+  --account-intel-action-item-priority-high-border: #ef4444;
+  --account-intel-action-item-priority-medium-border: #f59e0b;
+  --account-intel-action-priority-priority-high-bg: #fee2e2;
+  --account-intel-action-priority-priority-high-text: #b91c1c;
+  --account-intel-action-priority-priority-medium-bg: #fef3c7;
+  --account-intel-action-priority-priority-medium-text: #b45309;
+  --account-intel-kind-competitor-bg: #fee2e2;
+  --account-intel-kind-competitor-text: #b91c1c;
+  --account-intel-kind-doc-bg: #fef3c7;
+  --account-intel-kind-doc-text: #b45309;
+  --account-intel-kind-funding-bg: #dcfce7;
+  --account-intel-kind-funding-text: #15803d;
+  --account-intel-kind-hiring-bg: #dbeafe;
+  --account-intel-kind-hiring-text: #1e40af;
+  --account-intel-score-pill-delta-text: #15803d;
+  --account-intel-score-pill-tone-bad-bg: #fef2f2;
+  --account-intel-score-pill-tone-bad-border: #ef4444;
+  --account-intel-score-pill-tone-bad-text: #b91c1c;
+  --account-intel-score-pill-tone-good-bg: #f7fee7;
+  --account-intel-score-pill-tone-good-border: #84cc16;
+  --account-intel-score-pill-tone-warn-bg: #fffbeb;
+  --account-intel-score-pill-tone-warn-border: #fbbf24;
+  --account-intel-tag-decider-bg: #fee2e2;
+  --account-intel-tag-decider-text: #b91c1c;
+  --account-intel-tag-influencer-bg: #fef3c7;
+  --account-intel-tag-influencer-text: #b45309;
+  --account-intel-tag-user-bg: #dbeafe;
+  --account-intel-tag-user-text: #1e40af;
+  --account-intel-tl-competitor-bg: #b91c1c;
+  --account-intel-tl-doc-bg: #f59e0b;
+  --account-intel-tl-funding-bg: #15803d;
+  --account-intel-tl-hiring-bg: #2563eb;
+}
+
+/* ── views/Enterprise/Approvals.vue ── */
+:root {
+  --approvals-kind-access-bg: #dbeafe;
+  --approvals-kind-access-text: #1e40af;
+  --approvals-kind-tool-bg: #fef3c7;
+  --approvals-kind-tool-text: #b45309;
+  --approvals-risk-high-bg: #fee2e2;
+  --approvals-risk-high-text: #b91c1c;
+  --approvals-risk-low-bg: #dcfce7;
+  --approvals-risk-low-text: #15803d;
+  --approvals-risk-medium-bg: #fef3c7;
+  --approvals-risk-medium-text: #b45309;
+  --approvals-sla-delta-bad-text: #b91c1c;
+  --approvals-sla-delta-good-text: #15803d;
+}
+
+/* ── views/Enterprise/Audit.vue ── */
+:root {
+  --audit-kind-access-bg: #dbeafe;
+  --audit-kind-access-text: #1e40af;
+  --audit-kind-approve-bg: #dcfce7;
+  --audit-kind-approve-text: #15803d;
+  --audit-kind-reject-bg: #fee2e2;
+  --audit-kind-reject-text: #b91c1c;
+  --audit-kind-tool-bg: #fef3c7;
+  --audit-kind-tool-text: #b45309;
+  --audit-marker-access-bg: #1e40af;
+  --audit-marker-approve-bg: #15803d;
+  --audit-marker-reject-bg: #b91c1c;
+  --audit-marker-tool-bg: #f59e0b;
+}
+
+/* ── views/Enterprise/ContractReview.vue ── */
+:root {
+  --contract-review-clause-card-hover-shadow: rgba(58, 32, 19, 0.08);
+  --contract-review-clause-card-risk-high-border: #ef4444;
+  --contract-review-clause-card-risk-low-border: #84cc16;
+  --contract-review-clause-card-risk-medium-border: #f59e0b;
+  --contract-review-clause-card-shadow: rgba(58, 32, 19, 0.04);
+  --contract-review-clause-card-shadow-2: rgba(51, 112, 255, 0.14);
+  --contract-review-clause-suggest-bg: rgba(246, 226, 215, 0.4);
+  --contract-review-clause-suggest-border: rgba(51, 112, 255, 0.14);
+  --contract-review-dev-label-bg: #fef3c7;
+  --contract-review-dev-label-text: #b45309;
+  --contract-review-risk-high-bg: #fee2e2;
+  --contract-review-risk-high-text: #b91c1c;
+  --contract-review-risk-low-bg: #dcfce7;
+  --contract-review-risk-low-text: #15803d;
+  --contract-review-risk-medium-bg: #fef3c7;
+  --contract-review-risk-medium-text: #b45309;
+  --contract-review-status-approved-bg: #dcfce7;
+  --contract-review-status-approved-text: #15803d;
+  --contract-review-status-pending-legal-bg: #fef3c7;
+  --contract-review-status-pending-legal-text: #b45309;
+}
+
+/* ── views/Enterprise/Overview.vue ── */
+:root {
+  --overview-metric-delta-up-text: #15803d;
+  --overview-metric-delta-up-text-2: #b91c1c;
+  --overview-metric-tone-good-before-bg: #15803d;
+  --overview-metric-tone-warn-before-bg: #d97706;
+  --overview-risk-high-bg: #fee2e2;
+  --overview-risk-high-text: #b91c1c;
+  --overview-risk-low-bg: #dcfce7;
+  --overview-risk-low-text: #15803d;
+  --overview-risk-medium-bg: #fef3c7;
+  --overview-risk-medium-text: #b45309;
+  --overview-status-approved-bg: #dcfce7;
+  --overview-status-approved-text: #15803d;
+  --overview-status-pending-legal-bg: #fef3c7;
+  --overview-status-pending-legal-text: #b45309;
+}
+
+/* ── views/Enterprise/index.vue ── */
+:root {
+  --enterprise-enterprise-tab-active-shadow: rgba(0,0,0,0.06);
+}
+
+/* ── views/Forbidden.vue ── */
+:root {
+  --forbidden-btn-primary-text: #fff;
+  --forbidden-forbidden-card-shadow: rgba(0, 0, 0, 0.05);
+}
+
+/* ── views/Login.vue ── */
+:root {
+  --login-lp-brand-accent-text: #93c5fd;
+  --login-lp-brand-bg: #1e40af;
+  --login-lp-brand-chip-bg: rgba(255, 255, 255, 0.1);
+  --login-lp-brand-chip-border: rgba(255, 255, 255, 0.14);
+  --login-lp-brand-chip-dot-bg: #93c5fd;
+  --login-lp-brand-chip-text: rgba(255, 255, 255, 0.75);
+  --login-lp-brand-desc-text: rgba(255, 255, 255, 0.6);
+  --login-lp-brand-logo-bg: rgba(255, 255, 255, 0.15);
+  --login-lp-brand-logo-border: rgba(255, 255, 255, 0.12);
+  --login-lp-brand-ring-border: rgba(255, 255, 255, 0.14);
+  --login-lp-brand-title-text: #ffffff;
+  --login-lp-brand-wordmark-text: #ffffff;
+  --login-lp-card-submit-text: #fff;
+  --login-lp-field-input-focus-shadow: rgba(51, 112, 255, 0.12);
+  --login-lp-spinner-border: rgba(255, 255, 255, 0.3);
+  --login-lp-spinner-border-2: #fff;
+}
+html.dark {
+  --login-lp-brand-bg: #0f1b3d;
+}
+
+/* ── views/McpServers.vue ── */
+:root {
+  --mcp-servers-btn-primary-text: #fff;
+  --mcp-servers-toast-fail-text: #fff;
+  --mcp-servers-toast-ok-text: #fff;
+}
+
+/* ── views/Memory/components/FactList.vue ── */
+:root {
+  --fact-list-action-btn-forget-hover-bg: rgba(255,59,48,0.1);
+  --fact-list-action-btn-forget-hover-text: #ff3b30;
+  --fact-list-action-btn-helpful-hover-text: #34c759;
+  --fact-list-action-btn-unhelpful-hover-text: #ff9f0a;
+  --fact-list-contradiction-bar-bg: rgba(255,59,48,0.08);
+  --fact-list-contradiction-bar-hover-bg: rgba(255,59,48,0.12);
+  --fact-list-contradiction-bar-text: #ff3b30;
+  --fact-list-contradiction-dot-bg: #ff3b30;
+}
+
+/* ── views/Memory/components/FactTrustBar.vue ── */
+:root {
+  --fact-trust-bar-trust-bar-fill-high-bg: #34c759;
+  --fact-trust-bar-trust-bar-fill-low-bg: #ff3b30;
+  --fact-trust-bar-trust-bar-fill-mid-bg: #ff9f0a;
+}
+
+/* ── views/Memory/components/MemorySection.vue ── */
+:root {
+  --memory-section-edit-btn-save-text: #fff;
+}
+
+/* ── views/Memory/index.vue ── */
+:root {
+  --memory-detail-mode-badge-focused-bg: rgba(255,159,10,0.12);
+  --memory-detail-mode-badge-focused-text: #ff9f0a;
+  --memory-detail-mode-badge-nightly-bg: rgba(88,86,214,0.12);
+  --memory-detail-mode-badge-nightly-text: #5856d6;
+  --memory-detail-section-error-text: #ff3b30;
+  --memory-detail-status-failed-bg: rgba(255,59,48,0.12);
+  --memory-detail-status-failed-text: #ff3b30;
+  --memory-detail-status-skipped-bg: rgba(255,159,10,0.12);
+  --memory-detail-status-skipped-text: #ff9f0a;
+  --memory-detail-status-success-bg: rgba(52,199,89,0.12);
+  --memory-detail-status-success-text: #34c759;
+  --memory-dream-go-btn-text: #fff;
+  --memory-kv-value-text-down-text: #ff3b30;
+  --memory-kv-value-text-up-text: #34c759;
+  --memory-memory-nav-btn-active-shadow: rgba(0,0,0,0.06);
+  --memory-stat-up-text: #34c759;
+  --memory-status-dot-failed-bg: #ff3b30;
+  --memory-status-dot-skipped-bg: #ff9f0a;
+  --memory-status-dot-success-bg: #34c759;
+}
+
+/* ── views/Onboarding/OnboardingWizard.vue ── */
+:root {
+  --onboarding-wizard-onboarding-card-shadow: rgba(0, 0, 0, 0.2);
+  --onboarding-wizard-onboarding-overlay-bg: rgba(0, 0, 0, 0.5);
+}
+
+/* ── views/Plugins.vue ── */
+:root {
+  --plugins-btn-primary-text: #fff;
+  --plugins-dark-plugin-error-bg: #450a0a;
+  --plugins-dark-plugin-error-text: #fca5a5;
+  --plugins-dark-plugin-icon-wrap-bg: #2e1065;
+  --plugins-dark-status-disabled-bg: #374151;
+  --plugins-dark-status-disabled-text: #9ca3af;
+  --plugins-dark-status-enabled-bg: #064e3b;
+  --plugins-dark-status-enabled-text: #6ee7b7;
+  --plugins-dark-status-error-bg: #450a0a;
+  --plugins-dark-status-error-text: #fca5a5;
+  --plugins-dark-status-loaded-bg: #1e3a5f;
+  --plugins-dark-status-loaded-text: #93c5fd;
+  --plugins-dark-type-channel-bg: #064e3b;
+  --plugins-dark-type-channel-text: #6ee7b7;
+  --plugins-dark-type-memory-bg: #2e1065;
+  --plugins-dark-type-memory-text: #c4b5fd;
+  --plugins-dark-type-provider-bg: #451a03;
+  --plugins-dark-type-provider-text: #fcd34d;
+  --plugins-dark-type-tool-bg: #1e3a5f;
+  --plugins-dark-type-tool-text: #93c5fd;
+  --plugins-modal-overlay-bg: rgba(0,0,0,0.4);
+  --plugins-plugin-error-bg: #fef2f2;
+  --plugins-plugin-error-text: #991b1b;
+  --plugins-status-disabled-bg: #f3f4f6;
+  --plugins-status-disabled-text: #6b7280;
+  --plugins-status-enabled-bg: #d1fae5;
+  --plugins-status-enabled-text: #065f46;
+  --plugins-status-error-bg: #fee2e2;
+  --plugins-status-error-text: #991b1b;
+  --plugins-status-loaded-bg: #dbeafe;
+  --plugins-status-loaded-text: #1d4ed8;
+  --plugins-type-channel-bg: #d1fae5;
+  --plugins-type-channel-text: #065f46;
+  --plugins-type-memory-bg: #ede9fe;
+  --plugins-type-memory-text: #5b21b6;
+  --plugins-type-provider-bg: #fef3c7;
+  --plugins-type-provider-text: #92400e;
+  --plugins-type-tool-bg: #dbeafe;
+  --plugins-type-tool-text: #1d4ed8;
+}
+
+/* ── views/Scheduler/CronJobsPanel.vue ── */
+:root {
+  --cron-jobs-panel-delivery-delivered-bg: rgba(34, 197, 94, 0.12);
+  --cron-jobs-panel-delivery-delivered-text: rgb(34, 197, 94);
+  --cron-jobs-panel-delivery-not-delivered-bg: rgba(239, 68, 68, 0.12);
+  --cron-jobs-panel-delivery-not-delivered-text: rgb(239, 68, 68);
+  --cron-jobs-panel-delivery-pending-bg: rgba(59, 130, 246, 0.12);
+  --cron-jobs-panel-delivery-pending-text: rgb(59, 130, 246);
+  --cron-jobs-panel-form-input-focus-shadow: rgba(217,119,87,0.1);
+  --cron-jobs-panel-form-textarea-focus-shadow: rgba(217,119,87,0.1);
+  --cron-jobs-panel-modal-overlay-bg: rgba(0,0,0,0.4);
+  --cron-jobs-panel-modal-shadow: rgba(0,0,0,0.15);
+  --cron-jobs-panel-table-wrap-shadow: rgba(128, 84, 60, 0.08);
+  --cron-jobs-panel-type-wiki-process-bg: rgba(99, 102, 241, 0.12);
+  --cron-jobs-panel-type-wiki-process-text: rgb(99, 102, 241);
+}
+
+/* ── views/Scheduler/RunHistoryPanel.vue ── */
+:root {
+  --run-history-panel-status-completed-status-succeeded-bg: rgba(34, 197, 94, 0.12);
+  --run-history-panel-status-completed-status-succeeded-text: rgb(34, 197, 94);
+  --run-history-panel-status-failed-bg: rgba(239, 68, 68, 0.12);
+  --run-history-panel-status-failed-text: rgb(239, 68, 68);
+  --run-history-panel-status-running-bg: rgba(59, 130, 246, 0.12);
+  --run-history-panel-status-running-text: rgb(59, 130, 246);
+  --run-history-panel-table-wrap-shadow: rgba(128, 84, 60, 0.08);
+}
+
+/* ── views/Scheduler/TriggersPanel.vue ── */
+:root {
+  --triggers-panel-btn-danger-bg: rgba(231, 76, 60, 0.12);
+  --triggers-panel-btn-danger-border: rgba(231, 76, 60, 0.6);
+  --triggers-panel-btn-danger-text: #c0392b;
+  --triggers-panel-trigger-modal-bg: #1f1713;
+  --triggers-panel-trigger-modal-overlay-bg: rgba(17, 12, 8, 0.42);
+  --triggers-panel-trigger-modal-shadow: rgba(0, 0, 0, 0.28);
+  --triggers-panel-trigger-status-dot-is-on-bg: #22c55e;
+  --triggers-panel-trigger-status-dot-is-on-shadow: rgba(34, 197, 94, 0.16);
+  --triggers-panel-trigger-toggle-is-on-bg: #22c55e;
+  --triggers-panel-trigger-toggle-knob-bg: #fff;
+  --triggers-panel-trigger-toggle-knob-shadow: rgba(0, 0, 0, 0.3);
+}
+
+/* ── views/Security/Accounts/index.vue ── */
+:root {
+  --accounts-account-user-avatar-bg: #fff;
+  --accounts-account-user-avatar-initial-text: #fff;
+  --accounts-assign-item-avatar-bg: #fff;
+  --accounts-scope-option-active-shadow: rgba(0, 0, 0, 0.08);
+}
+
+/* ── views/Security/Activity/index.vue ── */
+:root {
+  --activity-dark-detail-dot-shadow: rgba(255, 255, 255, 0.08);
+  --activity-dark-detail-hero-bg: rgba(42, 32, 26, 0.55);
+  --activity-dark-event-row-bg: rgba(42, 32, 26, 0.55);
+  --activity-dark-event-row-hover-bg: rgba(56, 42, 34, 0.7);
+  --activity-dark-filter-chip-bg: rgba(42, 32, 26, 0.6);
+  --activity-dark-filter-chips-bg: rgba(34, 26, 22, 0.55);
+  --activity-dark-pagination-bg: rgba(34, 26, 22, 0.55);
+  --activity-dark-verb-create-bg: rgba(34, 197, 94, 0.18);
+  --activity-dark-verb-create-text: #4ade80;
+  --activity-dark-verb-delete-bg: rgba(239, 68, 68, 0.18);
+  --activity-dark-verb-delete-text: #fca5a5;
+  --activity-dark-verb-disable-bg: rgba(245, 158, 11, 0.18);
+  --activity-dark-verb-disable-text: #fbbf24;
+  --activity-dark-verb-login-bg: rgba(139, 92, 246, 0.18);
+  --activity-dark-verb-login-text: #c4b5fd;
+  --activity-dark-verb-update-bg: rgba(59, 130, 246, 0.18);
+  --activity-dark-verb-update-text: #60a5fa;
+  --activity-detail-dot-shadow: rgba(255, 255, 255, 0.4);
+  --activity-detail-hero-bg: rgba(255, 255, 255, 0.55);
+  --activity-dot-approval-bg: #6366f1;
+  --activity-dot-audit-bg: #f59e0b;
+  --activity-dot-tool-bg: #10b981;
+  --activity-event-row-bg: rgba(255, 255, 255, 0.62);
+  --activity-event-row-hover-bg: rgba(255, 255, 255, 0.85);
+  --activity-filter-chip-bg: rgba(255, 255, 255, 0.7);
+  --activity-filter-chips-bg: rgba(255, 255, 255, 0.55);
+  --activity-pagination-bg: rgba(255, 255, 255, 0.55);
+  --activity-verb-create-verb-enable-bg: rgba(34, 197, 94, 0.10);
+  --activity-verb-create-verb-enable-text: #16a34a;
+  --activity-verb-delete-verb-approval-denied-bg: rgba(239, 68, 68, 0.10);
+  --activity-verb-delete-verb-approval-denied-text: #dc2626;
+  --activity-verb-disable-verb-approval-pending-bg: rgba(245, 158, 11, 0.10);
+  --activity-verb-disable-verb-approval-pending-text: #d97706;
+  --activity-verb-login-verb-logout-bg: rgba(139, 92, 246, 0.10);
+  --activity-verb-login-verb-logout-text: #7c3aed;
+  --activity-verb-update-bg: rgba(59, 130, 246, 0.10);
+  --activity-verb-update-text: #2563eb;
+}
+
+/* ── views/Security/AuditLogs/index.vue ── */
+:root {
+  --audit-logs-outcome-blocked-bg: rgba(239, 68, 68, 0.12);
+  --audit-logs-outcome-blocked-text: #ef4444;
+  --audit-logs-outcome-denied-bg: rgba(245, 158, 11, 0.12);
+  --audit-logs-outcome-denied-text: #b45309;
+  --audit-logs-outcome-granted-bg: rgba(16, 185, 129, 0.12);
+  --audit-logs-outcome-granted-text: #10b981;
+  --audit-logs-stat-allowed-stat-value-text: #10b981;
+  --audit-logs-stat-approval-stat-value-text: #f59e0b;
+  --audit-logs-stat-blocked-stat-value-text: #ef4444;
+}
+
+/* ── views/Security/AutoApproveGrants/index.vue ── */
+:root {
+  --auto-approve-grants-danger-banner-bg: #fef2f2;
+  --auto-approve-grants-danger-banner-border: #fecaca;
+  --auto-approve-grants-danger-banner-text: #991b1b;
+  --auto-approve-grants-el-dropdown-menu-item-danger-item-hover-bg: #fef2f2;
+  --auto-approve-grants-el-dropdown-menu-item-danger-item-hover-text: #991b1b;
+  --auto-approve-grants-modal-overlay-bg: rgba(0, 0, 0, 0.45);
+  --auto-approve-grants-modal-shadow: rgba(0, 0, 0, 0.18);
+  --auto-approve-grants-rules-table-col-actions-shadow: rgba(0, 0, 0, 0.08);
+  --auto-approve-grants-scope-agent-bg: rgba(245, 158, 11, 0.12);
+  --auto-approve-grants-scope-agent-text: #f59e0b;
+  --auto-approve-grants-scope-conversation-bg: rgba(59, 130, 246, 0.12);
+  --auto-approve-grants-scope-conversation-text: #3b82f6;
+  --auto-approve-grants-scope-user-bg: rgba(16, 185, 129, 0.12);
+  --auto-approve-grants-scope-user-text: #10b981;
+}
+html.dark {
+  --auto-approve-grants-rules-table-col-actions-shadow: rgba(0, 0, 0, 0.4);
+}
+
+/* ── views/Security/Members/index.vue ── */
+:root {
+  --members-member-avatar-bg: rgba(217, 119, 87, 0.12);
+}
+
+/* ── views/Security/Workspaces/index.vue ── */
+:root {
+  --workspaces-current-ws-bg: rgba(217, 119, 87, 0.06);
+  --workspaces-ws-badge-text: #fff;
+}
+
+/* ── views/Settings/FeatureFlags/index.vue ── */
+:root {
+  --feature-flags-settings-card-shadow: rgba(124, 63, 30, 0.04);
+}
+
+/* ── views/Settings/Image/index.vue ── */
+:root {
+  --image-form-input-focus-shadow: rgba(217, 119, 87, 0.1);
+  --image-provider-tag-tag-free-bg: #e8f5e9;
+  --image-provider-tag-tag-free-text: #2e7d32;
+  --image-save-tip-shadow: rgba(124, 63, 30, 0.22);
+  --image-settings-card-shadow: rgba(124, 63, 30, 0.04);
+}
+
+/* ── views/Settings/LocalTools/index.vue ── */
+:root {
+  --local-tools-settings-card-shadow: rgba(124,63,30,0.04);
+}
+
+/* ── views/Settings/Model3D/index.vue ── */
+:root {
+  --model3-d-save-tip-shadow: rgba(124,63,30,0.22);
+  --model3-d-settings-card-shadow: rgba(124,63,30,0.04);
+}
+
+/* ── views/Settings/Models/AddProviderDrawer.vue ── */
+:root {
+  --add-provider-drawer-drawer-close-hover-bg: rgba(123, 88, 67, 0.08);
+  --add-provider-drawer-drawer-group-list-bg: rgba(255, 255, 255, 0.5);
+  --add-provider-drawer-drawer-group-list-shadow: rgba(25, 14, 8, 0.04);
+  --add-provider-drawer-drawer-header-border: rgba(123, 88, 67, 0.10);
+  --add-provider-drawer-drawer-overlay-bg: rgba(20, 14, 10, 0.32);
+  --add-provider-drawer-drawer-panel-bg: rgba(255, 250, 245, 0.72);
+  --add-provider-drawer-drawer-panel-border: rgba(255, 255, 255, 0.4);
+  --add-provider-drawer-drawer-panel-border-2: rgba(255, 255, 255, 0.08);
+  --add-provider-drawer-drawer-panel-shadow: rgba(25, 14, 8, 0.16);
+  --add-provider-drawer-drawer-search-bg: rgba(123, 88, 67, 0.06);
+  --add-provider-drawer-drawer-search-bg-2: rgba(255, 255, 255, 0.65);
+  --add-provider-drawer-drawer-search-clear-hover-bg: rgba(123, 88, 67, 0.10);
+  --add-provider-drawer-drawer-search-shadow: rgba(217, 119, 87, 0.3);
+  --add-provider-drawer-drawer-search-shadow-2: rgba(217, 119, 87, 0.10);
+}
+html.dark {
+  --add-provider-drawer-drawer-close-hover-bg: rgba(255, 255, 255, 0.08);
+  --add-provider-drawer-drawer-group-list-bg: rgba(255, 255, 255, 0.06);
+  --add-provider-drawer-drawer-group-list-shadow: rgba(0, 0, 0, 0.3);
+  --add-provider-drawer-drawer-header-border: rgba(255, 255, 255, 0.06);
+  --add-provider-drawer-drawer-overlay-bg: rgba(0, 0, 0, 0.5);
+  --add-provider-drawer-drawer-panel-bg: rgba(32, 26, 22, 0.78);
+  --add-provider-drawer-drawer-panel-border: rgba(255, 255, 255, 0.10);
+  --add-provider-drawer-drawer-panel-shadow: rgba(0, 0, 0, 0.5);
+  --add-provider-drawer-drawer-search-bg: rgba(255, 255, 255, 0.08);
+  --add-provider-drawer-drawer-search-bg-2: rgba(255, 255, 255, 0.14);
+  --add-provider-drawer-drawer-search-clear-hover-bg: rgba(255, 255, 255, 0.10);
+  --add-provider-drawer-drawer-search-shadow: rgba(217, 119, 87, 0.6);
+  --add-provider-drawer-drawer-search-shadow-2: rgba(217, 119, 87, 0.20);
+}
+
+/* ── views/Settings/Models/EmbeddingModelsSection.vue ── */
+:root {
+  --embedding-models-section-form-input-focus-shadow: rgba(217, 119, 87, 0.1);
+  --embedding-models-section-test-result-success-bg: rgba(34, 197, 94, 0.1);
+  --embedding-models-section-test-result-success-text: rgb(21, 128, 61);
+}
+
+/* ── views/Settings/Models/MultimodalSidecarSection.vue ── */
+:root {
+  --multimodal-sidecar-section-card-btn-hover-disabled-text: #fff;
+}
+
+/* ── views/Settings/Models/ProviderCard.vue ── */
+:root {
+  --provider-card-card-btn-hover-disabled-bg: rgba(217, 119, 87, 0.18);
+  --provider-card-card-subline-chip-bg: rgba(99, 102, 241, 0.10);
+  --provider-card-card-subline-chip-text: #6366f1;
+  --provider-card-cred-block-bg: rgba(123, 88, 67, 0.04);
+  --provider-card-cred-block-border: rgba(123, 88, 67, 0.10);
+  --provider-card-cred-feedback-ok-bg: rgba(34, 197, 94, 0.10);
+  --provider-card-cred-feedback-ok-text: #15803d;
+  --provider-card-cred-form-cancel-border: rgba(123, 88, 67, 0.18);
+  --provider-card-cred-form-cancel-hover-disabled-bg: rgba(123, 88, 67, 0.06);
+  --provider-card-cred-form-input-border: rgba(123, 88, 67, 0.18);
+  --provider-card-cred-form-input-focus-shadow: rgba(217, 119, 87, 0.12);
+  --provider-card-cred-oauth-badge-off-bg: rgba(156, 163, 175, 0.14);
+  --provider-card-cred-oauth-badge-ok-bg: rgba(34, 197, 94, 0.14);
+  --provider-card-cred-oauth-badge-ok-text: #16a34a;
+  --provider-card-cred-set-change-hover-bg: rgba(217, 119, 87, 0.10);
+  --provider-card-cred-set-check-text: #16a34a;
+  --provider-card-provider-icon-filter: rgba(44, 24, 10, 0.12);
+  --provider-card-provider-icon-shell-bg: #ffffff;
+  --provider-card-provider-icon-shell-bg-2: #f5ede6;
+  --provider-card-provider-icon-shell-border: rgba(123, 88, 67, 0.18);
+  --provider-card-provider-icon-shell-shadow: rgba(255, 255, 255, 0.92);
+  --provider-card-provider-icon-shell-shadow-2: rgba(25, 14, 8, 0.14);
+  --provider-card-status-pill-err-bg: rgba(239, 68, 68, 0.14);
+  --provider-card-status-pill-err-text: #dc2626;
+  --provider-card-status-pill-ok-bg: rgba(34, 197, 94, 0.14);
+  --provider-card-status-pill-ok-text: #16a34a;
+  --provider-card-status-pill-pending-bg: rgba(156, 163, 175, 0.16);
+  --provider-card-status-pill-warn-bg: rgba(245, 158, 11, 0.16);
+  --provider-card-status-pill-warn-text: #b45309;
+}
+html.dark {
+  --provider-card-cred-block-bg: rgba(255, 255, 255, 0.03);
+  --provider-card-cred-block-border: rgba(255, 255, 255, 0.06);
+  --provider-card-cred-feedback-ok-bg: rgba(34, 197, 94, 0.16);
+  --provider-card-cred-feedback-ok-text: #4ade80;
+  --provider-card-cred-form-cancel-border: rgba(255, 255, 255, 0.10);
+  --provider-card-cred-form-cancel-hover-disabled-bg: rgba(255, 255, 255, 0.06);
+  --provider-card-cred-form-input-border: rgba(255, 255, 255, 0.10);
+  --provider-card-provider-icon-shell-bg: #fffdfb;
+  --provider-card-provider-icon-shell-bg-2: #f3e8dc;
+  --provider-card-provider-icon-shell-border: rgba(255, 248, 241, 0.28);
+  --provider-card-provider-icon-shell-shadow: rgba(255, 255, 255, 0.96);
+  --provider-card-provider-icon-shell-shadow-2: rgba(0, 0, 0, 0.26);
+}
+
+/* ── views/Settings/Models/ProviderCatalogRow.vue ── */
+:root {
+  --provider-catalog-row-catalog-row-badge-bg: rgba(123, 88, 67, 0.08);
+  --provider-catalog-row-catalog-row-catalog-row-border: rgba(123, 88, 67, 0.08);
+  --provider-catalog-row-catalog-row-cta-active-disabled-shadow: rgba(217, 119, 87, 0.24);
+  --provider-catalog-row-catalog-row-cta-hover-disabled-shadow: rgba(217, 119, 87, 0.28);
+  --provider-catalog-row-catalog-row-cta-shadow: rgba(217, 119, 87, 0.24);
+  --provider-catalog-row-catalog-row-hover-bg: rgba(255, 255, 255, 0.5);
+  --provider-catalog-row-catalog-row-icon-bg: #ffffff;
+  --provider-catalog-row-catalog-row-icon-bg-2: #f5ede6;
+  --provider-catalog-row-catalog-row-icon-border: rgba(255, 248, 241, 0.18);
+}
+html.dark {
+  --provider-catalog-row-catalog-row-badge-bg: rgba(255, 255, 255, 0.06);
+  --provider-catalog-row-catalog-row-catalog-row-border: rgba(255, 255, 255, 0.07);
+  --provider-catalog-row-catalog-row-hover-bg: rgba(255, 255, 255, 0.06);
+}
+
+/* ── views/Settings/Models/index.vue ── */
+:root {
+  --models-provider-card-active-shadow: rgba(124, 63, 30, 0.06);
+  --models-provider-card-shadow: rgba(124, 63, 30, 0.04);
+  --models-save-tip-shadow: rgba(124, 63, 30, 0.22);
+}
+
+/* ── views/Settings/Models/modals/DeviceCodeDialog.vue ── */
+:root {
+  --device-code-dialog-modal-overlay-bg: rgba(124, 63, 30, 0.45);
+  --device-code-dialog-modal-shadow: rgba(0, 0, 0, 0.25);
+}
+
+/* ── views/Settings/Models/modals/ManageModelsModal.vue ── */
+:root {
+  --manage-models-modal-card-btn-hover-bg: rgba(217, 119, 87, 0.18);
+  --manage-models-modal-discover-unavailable-bg: rgba(234, 179, 8, 0.08);
+  --manage-models-modal-discover-unavailable-border: rgba(234, 179, 8, 0.3);
+  --manage-models-modal-discover-unavailable-title-text: rgb(161, 98, 7);
+  --manage-models-modal-form-input-focus-shadow: rgba(217, 119, 87, 0.1);
+  --manage-models-modal-modal-overlay-bg: rgba(124, 63, 30, 0.45);
+  --manage-models-modal-modal-provider-icon-filter: rgba(44, 24, 10, 0.12);
+  --manage-models-modal-modal-provider-icon-shell-bg: #ffffff;
+  --manage-models-modal-modal-provider-icon-shell-bg-2: #f5ede6;
+  --manage-models-modal-modal-provider-icon-shell-border: rgba(123, 88, 67, 0.18);
+  --manage-models-modal-modal-provider-icon-shell-shadow: rgba(255, 255, 255, 0.92);
+  --manage-models-modal-modal-provider-icon-shell-shadow-2: rgba(25, 14, 8, 0.14);
+  --manage-models-modal-probe-ok-bg: rgba(34, 197, 94, 0.12);
+  --manage-models-modal-probe-ok-text: rgb(21, 128, 61);
+}
+html.dark {
+  --manage-models-modal-modal-provider-icon-filter: rgba(44, 24, 10, 0.18);
+  --manage-models-modal-modal-provider-icon-shell-bg: #fffdfb;
+  --manage-models-modal-modal-provider-icon-shell-bg-2: #f3e8dc;
+  --manage-models-modal-modal-provider-icon-shell-border: rgba(255, 248, 241, 0.28);
+  --manage-models-modal-modal-provider-icon-shell-shadow: rgba(255, 255, 255, 0.96);
+  --manage-models-modal-modal-provider-icon-shell-shadow-2: rgba(0, 0, 0, 0.26);
+}
+
+/* ── views/Settings/Models/modals/ProviderConfigModal.vue ── */
+:root {
+  --provider-config-modal-btn-oauth-revoke-bg: rgba(239, 68, 68, 0.1);
+  --provider-config-modal-btn-oauth-revoke-hover-bg: rgba(239, 68, 68, 0.2);
+  --provider-config-modal-btn-oauth-revoke-text: #ef4444;
+  --provider-config-modal-form-input-form-textarea-focus-focus-shadow: rgba(217, 119, 87, 0.1);
+  --provider-config-modal-modal-overlay-bg: rgba(124, 63, 30, 0.45);
+  --provider-config-modal-oauth-connected-bg: rgba(34, 197, 94, 0.12);
+  --provider-config-modal-oauth-connected-text: #22c55e;
+  --provider-config-modal-oauth-disconnected-bg: rgba(156, 163, 175, 0.12);
+}
+
+/* ── views/Settings/Music/index.vue ── */
+:root {
+  --music-save-tip-shadow: rgba(124,63,30,0.22);
+  --music-settings-card-shadow: rgba(124,63,30,0.04);
+}
+
+/* ── views/Settings/Proxy/index.vue ── */
+:root {
+  --proxy-settings-card-shadow: rgba(124,63,30,0.04);
+}
+
+/* ── views/Settings/SkillCurator/index.vue ── */
+:root {
+  --skill-curator-btn-primary-text: #fff;
+  --skill-curator-count-stale-text: #b9770e;
+  --skill-curator-pill-on-bg: rgba(46, 160, 67, 0.14);
+  --skill-curator-pill-on-text: #1e8e3e;
+  --skill-curator-pill-warn-bg: rgba(243, 156, 18, 0.16);
+  --skill-curator-pill-warn-text: #b9770e;
+  --skill-curator-settings-card-shadow: rgba(124, 63, 30, 0.04);
+}
+
+/* ── views/Settings/Stt/index.vue ── */
+:root {
+  --stt-save-tip-shadow: rgba(124,63,30,0.22);
+  --stt-settings-card-shadow: rgba(124,63,30,0.04);
+}
+
+/* ── views/Settings/System/index.vue ── */
+:root {
+  --system-badge-ok-bg: rgba(34, 197, 94, 0.15);
+  --system-badge-ok-text: rgb(22, 163, 74);
+  --system-badge-warn-bg: rgba(234, 179, 8, 0.15);
+  --system-badge-warn-text: rgb(161, 98, 7);
+  --system-catalog-error-hint-text: rgb(161, 98, 7);
+  --system-form-input-focus-shadow: rgba(217, 119, 87, 0.1);
+  --system-save-tip-shadow: rgba(124, 63, 30, 0.22);
+  --system-settings-card-shadow: rgba(124, 63, 30, 0.04);
+}
+
+/* ── views/Settings/Tts/index.vue ── */
+:root {
+  --tts-form-input-focus-shadow: rgba(217, 119, 87, 0.1);
+  --tts-provider-tag-tag-free-bg: #e8f5e9;
+  --tts-provider-tag-tag-free-text: #2e7d32;
+  --tts-save-tip-shadow: rgba(124, 63, 30, 0.22);
+  --tts-settings-card-shadow: rgba(124, 63, 30, 0.04);
+}
+
+/* ── views/Settings/Video/index.vue ── */
+:root {
+  --video-form-input-focus-shadow: rgba(217, 119, 87, 0.1);
+  --video-provider-tag-tag-free-bg: #e8f5e9;
+  --video-provider-tag-tag-free-text: #2e7d32;
+  --video-save-tip-shadow: rgba(124, 63, 30, 0.22);
+  --video-settings-card-shadow: rgba(124, 63, 30, 0.04);
+}
+
+/* ── views/SkillMarket.vue ── */
+:root {
+  --skill-market-cat-tab-active-bg: rgba(217, 119, 87, 0.2);
+  --skill-market-dark-feat-ready-bg: rgba(34, 197, 94, 0.2);
+  --skill-market-dark-feat-ready-text: #4ade80;
+  --skill-market-dark-rt-features-mixed-bg: rgba(129, 140, 248, 0.18);
+  --skill-market-dark-rt-features-mixed-text: #a5b4fc;
+  --skill-market-dark-rt-features-ready-bg: rgba(34, 197, 94, 0.2);
+  --skill-market-dark-rt-features-ready-text: #4ade80;
+  --skill-market-dark-rt-synthesized-bg: rgba(99, 102, 241, 0.15);
+  --skill-market-dark-rt-synthesized-text: #818cf8;
+  --skill-market-dark-status-pill-bg: rgba(34, 197, 94, 0.2);
+  --skill-market-dark-status-pill-text: #4ade80;
+  --skill-market-detail-edit-btn-detail-edit-primary-hover-disabl-text: #fff;
+  --skill-market-detail-edit-btn-detail-edit-primary-text: #fff;
+  --skill-market-detail-edit-btn-detail-edit-save-hover-disabled-text: #fff;
+  --skill-market-detail-edit-btn-detail-edit-save-text: #fff;
+  --skill-market-detail-security-block-detail-security-error-border: rgba(239, 68, 68, 0.22);
+  --skill-market-feat-ready-bg: rgba(34, 197, 94, 0.12);
+  --skill-market-feat-ready-text: #16a34a;
+  --skill-market-form-input-form-textarea-focus-focus-shadow: rgba(217,119,87,0.1);
+  --skill-market-identity-icon-preview-bg: rgba(255, 255, 255, 0.7);
+  --skill-market-identity-icon-row-bg: rgba(123, 88, 67, 0.05);
+  --skill-market-lc-active-bg: rgba(46, 160, 67, 0.14);
+  --skill-market-lc-active-text: #1e8e3e;
+  --skill-market-lc-btn-archive-hover-border: #d14343;
+  --skill-market-lc-btn-archive-hover-text: #d14343;
+  --skill-market-lc-btn-restore-hover-text: #fff;
+  --skill-market-lc-stale-bg: rgba(243, 156, 18, 0.16);
+  --skill-market-lc-stale-text: #b9770e;
+  --skill-market-lifecycle-badge-stale-bg: rgba(243, 156, 18, 0.14);
+  --skill-market-lifecycle-badge-stale-text: #b9770e;
+  --skill-market-mc-drawer-content-detail-block-bg: rgba(255, 255, 255, 0.55);
+  --skill-market-mc-drawer-content-detail-block-head-border: rgba(123, 88, 67, 0.08);
+  --skill-market-mc-drawer-content-detail-block-shadow: rgba(25, 14, 8, 0.04);
+  --skill-market-mc-drawer-content-detail-collapsible-bg: rgba(123, 88, 67, 0.04);
+  --skill-market-mc-drawer-content-detail-pre-bg: rgba(123, 88, 67, 0.05);
+  --skill-market-mc-drawer-content-detail-pre-border: rgba(123, 88, 67, 0.08);
+  --skill-market-mc-drawer-content-detail-readonly-banner-bg: rgba(123, 88, 67, 0.06);
+  --skill-market-mc-drawer-content-detail-tab-bg: rgba(255, 255, 255, 0.85);
+  --skill-market-mc-drawer-content-detail-tab-shadow: rgba(25, 14, 8, 0.08);
+  --skill-market-mc-drawer-content-detail-tabs-bg: rgba(123, 88, 67, 0.06);
+  --skill-market-meta-chip-bg: rgba(123, 88, 67, 0.07);
+  --skill-market-modal-overlay-bg: rgba(0,0,0,0.4);
+  --skill-market-modal-shadow: rgba(0,0,0,0.15);
+  --skill-market-rt-features-mixed-bg: rgba(99, 102, 241, 0.12);
+  --skill-market-rt-features-mixed-text: #6366f1;
+  --skill-market-rt-features-ready-bg: rgba(34, 197, 94, 0.12);
+  --skill-market-rt-features-ready-text: #16a34a;
+  --skill-market-rt-synthesized-bg: #f0f0ff;
+  --skill-market-rt-synthesized-text: #6366f1;
+  --skill-market-scan-finding-item-bg: rgba(255, 255, 255, 0.45);
+  --skill-market-scan-finding-item-sev-critical-border: #d32f2f;
+  --skill-market-scan-finding-item-sev-high-border: #f57c00;
+  --skill-market-scan-finding-item-sev-low-border: #689f38;
+  --skill-market-scan-finding-item-sev-medium-border: #fbc02d;
+  --skill-market-scan-findings-panel-bg: rgba(255, 95, 86, 0.08);
+  --skill-market-scan-findings-panel-border: rgba(255, 95, 86, 0.22);
+  --skill-market-scan-rescan-btn-bg: rgba(255, 255, 255, 0.55);
+  --skill-market-scan-rescan-btn-hover-disabled-text: #fff;
+  --skill-market-skill-btn-setup-border: rgba(51, 112, 255, 0.12);
+  --skill-market-skill-card-focus-visible-shadow: rgba(217, 119, 87, 0.18);
+  --skill-market-skill-search-input-skill-status-filter-bg: rgba(255, 255, 255, 0.45);
+  --skill-market-skill-search-input-skill-status-filter-focus-foc-bg: rgba(255, 255, 255, 0.7);
+  --skill-market-skill-search-input-skill-status-filter-focus-foc-border: rgba(217, 119, 87, 0.45);
+  --skill-market-skill-search-input-skill-status-filter-focus-foc-shadow: rgba(217, 119, 87, 0.12);
+  --skill-market-skill-search-input-skill-status-filter-hover-hov-bg: rgba(255, 255, 255, 0.65);
+  --skill-market-source-label-src-builtin-bg: rgba(34, 197, 94, 0.12);
+  --skill-market-source-label-src-builtin-text: #16a34a;
+  --skill-market-source-label-src-protocol-bg: rgba(99, 102, 241, 0.12);
+  --skill-market-source-label-src-protocol-text: #6366f1;
+  --skill-market-source-label-src-synth-bg: rgba(168, 85, 247, 0.12);
+  --skill-market-source-label-src-synth-text: #a855f7;
+  --skill-market-status-pill-st-ready-bg: rgba(34, 197, 94, 0.12);
+  --skill-market-status-pill-st-ready-text: #16a34a;
+  --skill-market-takeover-editor-bg: rgba(255, 255, 255, 0.7);
+  --skill-market-takeover-editor-border: rgba(123, 88, 67, 0.12);
+  --skill-market-takeover-editor-focus-border: rgba(217, 119, 87, 0.45);
+  --skill-market-takeover-editor-focus-shadow: rgba(217, 119, 87, 0.1);
+  --skill-market-takeover-toolbar-sub-border: rgba(123, 88, 67, 0.08);
+}
+html.dark {
+  --skill-market-identity-icon-preview-bg: rgba(255, 255, 255, 0.08);
+  --skill-market-identity-icon-row-bg: rgba(255, 255, 255, 0.04);
+  --skill-market-mc-drawer-content-detail-block-bg: rgba(255, 255, 255, 0.06);
+  --skill-market-mc-drawer-content-detail-block-head-border: rgba(255, 255, 255, 0.06);
+  --skill-market-mc-drawer-content-detail-block-shadow: rgba(0, 0, 0, 0.3);
+  --skill-market-mc-drawer-content-detail-collapsible-bg: rgba(255, 255, 255, 0.04);
+  --skill-market-mc-drawer-content-detail-pre-bg: rgba(0, 0, 0, 0.25);
+  --skill-market-mc-drawer-content-detail-pre-border: rgba(255, 255, 255, 0.06);
+  --skill-market-mc-drawer-content-detail-readonly-banner-bg: rgba(255, 255, 255, 0.05);
+  --skill-market-mc-drawer-content-detail-tab-bg: rgba(255, 255, 255, 0.14);
+  --skill-market-mc-drawer-content-detail-tabs-bg: rgba(255, 255, 255, 0.06);
+  --skill-market-meta-chip-bg: rgba(255, 255, 255, 0.07);
+  --skill-market-scan-finding-item-bg: rgba(255, 255, 255, 0.05);
+  --skill-market-scan-findings-panel-bg: rgba(255, 95, 86, 0.12);
+  --skill-market-scan-findings-panel-border: rgba(255, 95, 86, 0.28);
+  --skill-market-scan-rescan-btn-bg: rgba(255, 255, 255, 0.08);
+  --skill-market-skill-search-input-skill-status-filter-bg: rgba(255, 255, 255, 0.06);
+  --skill-market-skill-search-input-skill-status-filter-focus-foc-bg: rgba(255, 255, 255, 0.12);
+  --skill-market-skill-search-input-skill-status-filter-hover-hov-bg: rgba(255, 255, 255, 0.1);
+  --skill-market-takeover-editor-bg: rgba(0, 0, 0, 0.3);
+  --skill-market-takeover-editor-border: rgba(255, 255, 255, 0.08);
+  --skill-market-takeover-toolbar-sub-border: rgba(255, 255, 255, 0.06);
+}
+
+/* ── views/SkillTemplates.vue ── */
+:root {
+  --skill-templates-form-input-focus-shadow: rgba(217, 119, 87, 0.1);
+  --skill-templates-type-knowledge-bg: rgba(34, 197, 94, 0.12);
+  --skill-templates-type-knowledge-text: #16a34a;
+  --skill-templates-wizard-step-done-bg: rgba(34, 197, 94, 0.12);
+  --skill-templates-wizard-step-done-text: #16a34a;
+}
+
+/* ── views/Sop/index.vue ── */
+:root {
+  --sop-btn-danger-text: #fff;
+  --sop-btn-primary-text: #fff;
+  --sop-help-dialog-shadow: rgba(0,0,0,.28);
+  --sop-help-overlay-bg: rgba(15, 23, 42, 0.55);
+}
+
+/* ── views/TaskBoard.vue ── */
+:root {
+  --task-board-status-tag-is-cancelled-bg: rgba(100, 116, 139, 0.12);
+  --task-board-status-tag-is-cancelled-text: #94a3b8;
+  --task-board-status-tag-is-done-bg: rgba(16, 185, 129, 0.14);
+  --task-board-status-tag-is-done-text: #059669;
+  --task-board-status-tag-is-failed-bg: rgba(239, 68, 68, 0.14);
+  --task-board-status-tag-is-failed-text: #dc2626;
+  --task-board-status-tag-is-partial-bg: rgba(217, 119, 6, 0.14);
+  --task-board-status-tag-is-partial-text: #c2410c;
+  --task-board-status-tag-is-queued-bg: rgba(148, 163, 184, 0.14);
+  --task-board-status-tag-is-queued-text: #64748b;
+  --task-board-status-tag-is-running-bg: rgba(59, 130, 246, 0.14);
+  --task-board-status-tag-is-running-text: #2563eb;
+  --task-board-status-tag-is-waiting-bg: rgba(245, 158, 11, 0.16);
+  --task-board-status-tag-is-waiting-text: #b45309;
+  --task-board-waiting-hint-text: #b45309;
+}
+
+/* ── views/Teams.vue ── */
+:root {
+  --teams-agent-pill-is-lead-bg: rgba(217, 119, 6, 0.1);
+  --teams-agent-pill-is-lead-border: rgba(217, 119, 6, 0.45);
+  --teams-agent-pill-is-lead-text: #b45309;
+  --teams-btn-danger-hover-text: #fff;
+  --teams-btn-primary-text: #fff;
+  --teams-btn-success-bg: #16a34a;
+  --teams-btn-success-text: #fff;
+  --teams-comment-row-is-blocker-border: #dc2626;
+  --teams-dot-closed-bg: #dc2626;
+  --teams-dot-completed-bg: #16a34a;
+  --teams-dot-in-review-bg: #d97706;
+  --teams-form-input-focus-shadow: rgba(217, 119, 87, 0.12);
+  --teams-lead-chip-icon-agent-pill-icon-bg: #fff;
+  --teams-member-row-remove-hover-bg: rgba(220, 38, 38, 0.07);
+  --teams-modal-overlay-bg: rgba(124, 63, 30, 0.45);
+  --teams-modal-shadow: rgba(25, 14, 8, 0.18);
+  --teams-pill-completed-bg: rgba(22, 163, 74, 0.08);
+  --teams-pill-completed-border: rgba(22, 163, 74, 0.25);
+  --teams-pill-completed-text: #16a34a;
+  --teams-pill-failed-pill-cancelled-bg: rgba(220, 38, 38, 0.07);
+  --teams-pill-failed-pill-cancelled-border: rgba(220, 38, 38, 0.25);
+  --teams-pill-failed-pill-cancelled-text: #dc2626;
+  --teams-pill-in-review-bg: rgba(217, 119, 6, 0.08);
+  --teams-pill-in-review-border: rgba(217, 119, 6, 0.3);
+  --teams-pill-in-review-text: #d97706;
+  --teams-role-chip-is-lead-bg: rgba(217, 119, 6, 0.08);
+  --teams-role-chip-is-lead-border: rgba(217, 119, 6, 0.3);
+  --teams-role-chip-is-lead-text: #d97706;
+  --teams-status-pill-is-active-bg: rgba(22, 163, 74, 0.08);
+  --teams-status-pill-is-active-border: rgba(22, 163, 74, 0.25);
+  --teams-status-pill-is-active-text: #16a34a;
+  --teams-task-card-hover-shadow: rgba(0, 0, 0, 0.07);
+  --teams-task-detail-reason-bg: rgba(217, 119, 6, 0.07);
+  --teams-task-detail-reason-border: rgba(217, 119, 6, 0.3);
+  --teams-task-detail-reason-text: #b45309;
+  --teams-team-card-hover-shadow: rgba(0, 0, 0, 0.08);
+  --teams-view-seg-is-active-shadow: rgba(0, 0, 0, 0.08);
+}
+
+/* ── views/TokenUsage.vue ── */
+:root {
+  --token-usage-summary-card-shadow: rgba(152, 93, 63, 0.06);
+  --token-usage-table-wrap-shadow: rgba(128, 84, 60, 0.08);
+}
+
+/* ── views/Tools.vue ── */
+:root {
+  --tools-form-input-focus-shadow: rgba(217,119,87,0.1);
+  --tools-modal-overlay-bg: rgba(0,0,0,0.4);
+  --tools-modal-shadow: rgba(0,0,0,0.15);
+  --tools-tool-icon-wrap-bg: rgba(217,109,87,0.12);
+  --tools-tool-icon-wrap-bg-2: rgba(24,74,69,0.08);
+}
+
+/* ── views/Wiki/components/CitationDrawer.vue ── */
+:root {
+  --citation-drawer-citation-drawer-shadow: rgba(0,0,0,0.1);
+  --citation-drawer-citation-overlay-bg: rgba(0,0,0,0.3);
+}
+
+/* ── views/Wiki/components/GraphNodeSearch.vue ── */
+:root {
+  --graph-node-search-gns-box-shadow: rgba(0, 0, 0, 0.08);
+  --graph-node-search-gns-empty-shadow: rgba(0, 0, 0, 0.14);
+  --graph-node-search-gns-list-shadow: rgba(0, 0, 0, 0.14);
+}
+
+/* ── views/Wiki/components/JobStageBar.vue ── */
+:root {
+  --job-stage-bar-el-shadow: rgba(217,119,87,0.25);
+  --job-stage-bar-el-shadow-2: rgba(217,119,87,0.1);
+  --job-stage-bar-stage-dot-active-shadow: rgba(217,119,87,0.25);
+  --job-stage-bar-stage-dot-failed-shadow: rgba(245,108,108,0.2);
+}
+
+/* ── views/Wiki/components/OkfPanel.vue ── */
+:root {
+  --okf-panel-btn-primary-text: #fff;
+}
+
+/* ── views/Wiki/components/PageHeader.vue ── */
+:root {
+  --page-header-enrichment-status-enriched-bg: rgba(34,197,94,0.1);
+  --page-header-enrichment-status-enriched-text: #22c55e;
+  --page-header-page-type-badge-concept-bg: rgba(168,85,247,0.12);
+  --page-header-page-type-badge-concept-text: #a855f7;
+  --page-header-page-type-badge-entity-bg: rgba(59,130,246,0.12);
+  --page-header-page-type-badge-entity-text: #3b82f6;
+  --page-header-page-type-badge-source-bg: rgba(34,197,94,0.12);
+  --page-header-page-type-badge-source-text: #22c55e;
+  --page-header-page-type-badge-synthesis-bg: rgba(234,179,8,0.12);
+  --page-header-page-type-badge-synthesis-text: #ca8a04;
+}
+
+/* ── views/Wiki/components/RawMaterialPanel.vue ── */
+:root {
+  --raw-material-panel-btn-icon-resume-hover-text: #fff;
+  --raw-material-panel-dir-input-wrap-shadow: rgba(217,119,87,0.1);
+  --raw-material-panel-form-input-focus-shadow: rgba(217,119,87,0.1);
+  --raw-material-panel-modal-content-shadow: rgba(0,0,0,0.15);
+  --raw-material-panel-modal-overlay-bg: rgba(0,0,0,0.4);
+  --raw-material-panel-scan-result-bg: rgba(90,138,90,0.1);
+  --raw-material-panel-status-badge-completed-bg: rgba(90, 138, 90, 0.15);
+  --raw-material-panel-status-badge-partial-bg: rgba(217, 119, 87, 0.15);
+  --raw-material-panel-status-badge-uploading-bg: rgba(59, 130, 246, 0.12);
+  --raw-material-panel-status-badge-uploading-text: #3b82f6;
+  --raw-material-panel-upload-zone-is-dragging-shadow: rgba(217,119,87,0.15);
+}
+
+/* ── views/Wiki/components/RelatedPagesPanel.vue ── */
+:root {
+  --related-pages-panel-signal-tag-direct-link-bg: rgba(34,197,94,0.1);
+  --related-pages-panel-signal-tag-direct-link-text: #22c55e;
+  --related-pages-panel-signal-tag-semantic-near-bg: rgba(234,179,8,0.1);
+  --related-pages-panel-signal-tag-semantic-near-text: #ca8a04;
+  --related-pages-panel-signal-tag-shared-chunk-bg: rgba(59,130,246,0.1);
+  --related-pages-panel-signal-tag-shared-chunk-text: #3b82f6;
+  --related-pages-panel-signal-tag-shared-raw-bg: rgba(168,85,247,0.1);
+  --related-pages-panel-signal-tag-shared-raw-text: #a855f7;
+}
+
+/* ── views/Wiki/components/TransformationsPanel.vue ── */
+:root {
+  --transformations-panel-modal-overlay-bg: rgba(0, 0, 0, 0.45);
+  --transformations-panel-modal-shadow: rgba(0, 0, 0, 0.25);
+}
+
+/* ── views/Wiki/components/WikiAdvancedPanel.vue ── */
+:root {
+  --wiki-advanced-panel-adv-subtab-active-shadow: rgba(0,0,0,0.08);
+  --wiki-advanced-panel-badge-ok-bg: rgba(24,74,69,0.12);
+  --wiki-advanced-panel-badge-ok-text: #184a45;
+  --wiki-advanced-panel-badge-warn-bg: rgba(192,57,43,0.12);
+  --wiki-advanced-panel-badge-warn-text: #c0392b;
+  --wiki-advanced-panel-btn-ghost-danger-border: rgba(192,57,43,0.3);
+  --wiki-advanced-panel-btn-ghost-danger-text: #c0392b;
+  --wiki-advanced-panel-btn-primary-text: #fff;
+  --wiki-advanced-panel-issue-box-bg: rgba(192,57,43,0.06);
+  --wiki-advanced-panel-issue-box-border: rgba(192,57,43,0.3);
+  --wiki-advanced-panel-issue-box-ok-bg: rgba(24,74,69,0.06);
+  --wiki-advanced-panel-issue-box-ok-border: rgba(24,74,69,0.3);
+  --wiki-advanced-panel-issue-box-ok-text: #184a45;
+  --wiki-advanced-panel-issue-box-text: #c0392b;
+  --wiki-advanced-panel-link-danger-text: #c0392b;
+  --wiki-advanced-panel-row-stale-bg: rgba(192,57,43,0.04);
+  --wiki-advanced-panel-stat-chip-stale-text: #c0392b;
+  --wiki-advanced-panel-tag-exp-bg: rgba(217,109,70,0.14);
+  --wiki-advanced-panel-tag-exp-text: #b8552f;
+  --wiki-advanced-panel-tag-fact-bg: rgba(24,74,69,0.12);
+  --wiki-advanced-panel-tag-fact-text: #184a45;
+}
+
+/* ── views/Wiki/components/WikiBrokenLinksPanel.vue ── */
+:root {
+  --wiki-broken-links-panel-lint-panel-backdrop-bg: rgba(0, 0, 0, 0.32);
+  --wiki-broken-links-panel-lint-panel-shadow: rgba(0, 0, 0, 0.18);
+}
+
+/* ── views/Wiki/components/WikiConfigRules.vue ── */
+:root {
+  --wiki-config-rules-cfg-modal-overlay-bg: rgba(0,0,0,0.48);
+  --wiki-config-rules-cfg-modal-shadow: rgba(0,0,0,0.28);
+  --wiki-config-rules-mode-btn-active-shadow: rgba(0,0,0,0.08);
+}
+
+/* ── views/Wiki/components/WikiEntityGraphView.vue ── */
+:root {
+  --wiki-entity-graph-view-entity-panel-shadow: rgba(0,0,0,0.12);
+  --wiki-entity-graph-view-entity-panel-type-text: #fff;
+}
+
+/* ── views/Wiki/components/WikiGraphNodePanel.vue ── */
+:root {
+  --wiki-graph-node-panel-node-panel-shadow: rgba(0,0,0,0.12);
+}
+
+/* ── views/Wiki/components/WikiGraphToolbar.vue ── */
+:root {
+  --wiki-graph-toolbar-mode-btn-active-text: #fff;
+}
+
+/* ── views/Wiki/components/WikiKBCard.vue ── */
+:root {
+  --wiki-kbcard-kb-card-delete-hover-bg: rgba(245, 108, 108, 0.08);
+  --wiki-kbcard-kb-card-delete-hover-border: rgba(245, 108, 108, 0.45);
+  --wiki-kbcard-kb-card-has-warn-border: rgba(245, 108, 108, 0.3);
+  --wiki-kbcard-kb-card-hover-shadow: rgba(0, 0, 0, 0.10);
+  --wiki-kbcard-kb-card-warn-bg: rgba(245, 108, 108, 0.08);
+}
+
+/* ── views/Wiki/components/WikiModelPicker.vue ── */
+:root {
+  --wiki-model-picker-wmp-group-header-badge-bg: rgba(52,199,89,0.12);
+  --wiki-model-picker-wmp-group-header-badge-text: #34c759;
+  --wiki-model-picker-wmp-pop-shadow: rgba(0,0,0,0.14);
+}
+
+/* ── views/Wiki/components/WikiPageSidebar.vue ── */
+:root {
+  --wiki-page-sidebar-batch-delete-btn-bg: rgba(245, 108, 108, 0.1);
+  --wiki-page-sidebar-batch-delete-btn-hover-disabled-bg: rgba(245, 108, 108, 0.2);
+  --wiki-page-sidebar-filter-banner-border: rgba(217,109,70,0.2);
+  --wiki-page-sidebar-page-item-active-border: rgba(51, 112, 255, 0.10);
+}
+
+/* ── views/Wiki/components/WikiPageTypeProfileEditor.vue ── */
+:root {
+  --wiki-page-type-profile-editor-badge-ok-bg: rgba(24,74,69,0.12);
+  --wiki-page-type-profile-editor-badge-ok-text: #184a45;
+  --wiki-page-type-profile-editor-btn-ghost-danger-border: rgba(192,57,43,0.3);
+  --wiki-page-type-profile-editor-btn-ghost-danger-text: #c0392b;
+  --wiki-page-type-profile-editor-btn-primary-text: #fff;
+  --wiki-page-type-profile-editor-dlg-error-text: #c0392b;
+  --wiki-page-type-profile-editor-issue-box-bg: rgba(192,57,43,0.06);
+  --wiki-page-type-profile-editor-issue-box-border: rgba(192,57,43,0.3);
+  --wiki-page-type-profile-editor-issue-box-text: #c0392b;
+  --wiki-page-type-profile-editor-issue-box-warn-bg: rgba(217,119,6,0.07);
+  --wiki-page-type-profile-editor-issue-box-warn-border: rgba(217,119,6,0.35);
+  --wiki-page-type-profile-editor-issue-box-warn-text: #b45309;
+  --wiki-page-type-profile-editor-modal-content-shadow: rgba(0,0,0,0.18);
+  --wiki-page-type-profile-editor-modal-overlay-bg: rgba(0,0,0,0.4);
+  --wiki-page-type-profile-editor-mode-btn-active-shadow: rgba(0,0,0,0.08);
+}
+
+/* ── views/Wiki/components/WikiPageViewer.vue ── */
+:root {
+  --wiki-page-viewer-enrich-toast-shadow: rgba(0,0,0,0.12);
+  --wiki-page-viewer-page-editor-focus-shadow: rgba(217,119,87,0.1);
+}
+
+/* ── views/Wiki/components/WikiWorkspace.vue ── */
+:root {
+  --wiki-workspace-tab-btn-active-shadow: rgba(0,0,0,0.08);
+}
+
+/* ── views/Wiki/components/WikiWorkspaceHeader.vue ── */
+:root {
+  --wiki-workspace-header-reading-toggle-btn-active-shadow: rgba(0, 0, 0, 0.08);
+}
+
+/* ── views/Wiki/index.vue ── */
+:root {
+  --wiki-form-input-focus-shadow: rgba(217,119,87,0.1);
+  --wiki-modal-content-shadow: rgba(0,0,0,0.18);
+  --wiki-modal-overlay-bg: rgba(0,0,0,0.4);
+}
+
+/* ── views/Workflows.vue ── */
+:root {
+  --workflows-badge-draft-bg: #ffb84d;
+  --workflows-badge-published-bg: #2ecc71;
+  --workflows-btn-danger-bg: rgba(231, 76, 60, 0.12);
+  --workflows-btn-danger-border: rgba(231, 76, 60, 0.6);
+  --workflows-btn-danger-text: #c0392b;
+  --workflows-canvas-pane-canvas-fullscreen-shadow: rgba(0, 0, 0, 0.22);
+  --workflows-errors-panel-bg: rgba(255, 80, 80, 0.08);
+  --workflows-errors-panel-border: rgba(255, 80, 80, 0.4);
+  --workflows-json-hint-err-text: #c0392b;
+  --workflows-json-hint-ok-text: #1e8449;
+  --workflows-resume-btn-approve-bg: rgba(46, 204, 113, 0.12);
+  --workflows-resume-btn-approve-border: rgba(46, 204, 113, 0.5);
+  --workflows-resume-btn-approve-hover-disabled-bg: rgba(46, 204, 113, 0.22);
+  --workflows-resume-btn-approve-text: #1e8449;
+  --workflows-resume-btn-reject-bg: rgba(231, 76, 60, 0.1);
+  --workflows-resume-btn-reject-border: rgba(231, 76, 60, 0.5);
+  --workflows-resume-btn-reject-hover-disabled-bg: rgba(231, 76, 60, 0.18);
+  --workflows-run-err-text: #c0392b;
+  --workflows-run-state-step-state-bg: rgba(0, 0, 0, 0.08);
+  --workflows-run-steps-border: rgba(0, 0, 0, 0.06);
+  --workflows-state-failed-bg: rgba(231, 76, 60, 0.18);
+  --workflows-state-failed-text: #c0392b;
+  --workflows-state-paused-bg: rgba(255, 184, 77, 0.22);
+  --workflows-state-paused-text: #b8730a;
+  --workflows-state-running-bg: rgba(52, 152, 219, 0.18);
+  --workflows-state-running-text: #1a5276;
+  --workflows-state-skipped-bg: rgba(149, 165, 166, 0.22);
+  --workflows-state-skipped-text: #444;
+  --workflows-state-succeeded-bg: rgba(46, 204, 113, 0.2);
+  --workflows-state-succeeded-text: #1e8449;
+  --workflows-status-panel-err-bg: rgba(255, 80, 80, 0.08);
+  --workflows-status-panel-err-border: rgba(255, 80, 80, 0.4);
+  --workflows-status-panel-ok-bg: rgba(46, 204, 113, 0.12);
+  --workflows-status-panel-ok-border: rgba(46, 204, 113, 0.4);
+  --workflows-step-err-text: #c0392b;
+}
+
+/* ── views/layout/MainLayout.vue ── */
+:root {
+  --main-layout-header-account-btn-text: #fff;
+  --main-layout-header-notification-badge-text: #fff;
+  --main-layout-logo-icon-bg: rgba(51, 112, 255, 0.14);
+  --main-layout-logo-icon-bg-2: rgba(51, 112, 255, 0.06);
+  --main-layout-logo-icon-border: rgba(51, 112, 255, 0.12);
+  --main-layout-logo-img-filter: rgba(51, 112, 255, 0.18);
+  --main-layout-sidebar-backdrop-bg: rgba(0, 0, 0, 0.3);
+  --main-layout-sidebar-mobile-open-shadow: rgba(0, 0, 0, 0.15);
+}
+
+/* ── views/mcp/McpCard.vue ── */
+:root {
+  --mcp-card-mcp-card-toggle-track-before-shadow: rgba(0, 0, 0, 0.18);
+  --mcp-card-mcp-status-dot-connecting-bg: #f59e0b;
+  --mcp-card-mcp-status-dot-connecting-shadow: rgba(245, 158, 11, 0.5);
+  --mcp-card-mcp-status-dot-err-shadow: rgba(239, 68, 68, 0.4);
+  --mcp-card-mcp-status-dot-ok-bg: #34d399;
+  --mcp-card-mcp-status-dot-ok-shadow: rgba(52, 211, 153, 0.45);
+}
+
+/* ── views/mcp/McpEmptyState.vue ── */
+:root {
+  --mcp-empty-state-mcp-empty-cta-text: #fff;
+}
+
+/* ── views/mcp/McpFormModal.vue ── */
+:root {
+  --mcp-form-modal-btn-danger-hover-bg: rgba(239, 68, 68, 0.08);
+  --mcp-form-modal-btn-primary-text: #fff;
+  --mcp-form-modal-credential-hint-bg: rgba(252, 211, 77, 0.14);
+  --mcp-form-modal-credential-hint-border: rgba(252, 211, 77, 0.35);
+  --mcp-form-modal-credential-hint-text: #d97706;
+  --mcp-form-modal-modal-overlay-bg: rgba(0, 0, 0, 0.45);
+}
+
+/* ── views/mcp/McpKvEditor.vue ── */
+:root {
+  --mcp-kv-editor-kv-credential-badge-required-bg: rgba(217, 119, 87, 0.12);
+  --mcp-kv-editor-kv-input-placeholder-bg: rgba(252, 211, 77, 0.08);
+  --mcp-kv-editor-kv-input-placeholder-border: rgba(252, 211, 77, 0.35);
+}
+
+/* ── views/mcp/McpServerIcon.vue ── */
+:root {
+  --mcp-server-icon-mcp-icon-brand-bg: rgba(255, 255, 255, 0.04);
+  --mcp-server-icon-mcp-icon-installed-err-bg: rgba(239, 68, 68, 0.12);
+}

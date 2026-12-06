@@ -48,11 +48,17 @@
       <!-- 头部 -->
       <div class="chat-header">
         <div class="chat-header-left">
-          <button v-if="isMobile" class="conv-toggle-btn" @click="convPanelOpen = !convPanelOpen" :title="$t('chat.conversations')">
+          <button
+            v-if="isMobile"
+            type="button"
+            class="conv-toggle-btn"
+            :aria-label="$t('chat.conversations')"
+            :title="$t('chat.conversations')"
+            @click="convPanelOpen = !convPanelOpen"
+          >
             <el-icon><ChatDotRound /></el-icon>
           </button>
           <div class="chat-stage-copy" v-if="currentAgent">
-            <div class="chat-stage-kicker">{{ $t('nav.chat') }}</div>
             <!--
               Header reads as "who is this employee" — name + tagline.
               The runtime mode (ReAct / Plan-Execute) is technical jargon
@@ -103,7 +109,16 @@
           />
           <!-- Overflow menu -->
           <div class="header-overflow-wrap">
-            <button ref="headerBtnRef" class="header-btn" @click="headerMenuOpen = !headerMenuOpen" :title="$t('common.more')">
+            <button
+              ref="headerBtnRef"
+              type="button"
+              class="header-btn"
+              :aria-label="$t('common.more')"
+              :aria-expanded="headerMenuOpen"
+              aria-haspopup="menu"
+              :title="$t('common.more')"
+              @click="headerMenuOpen = !headerMenuOpen"
+            >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></svg>
             </button>
             <DropdownMenu
@@ -122,6 +137,15 @@
         </div>
       </div>
 
+      <div v-if="messageNavigationNotice" class="message-navigation-notice" role="status">
+        <span>{{ messageNavigationNotice }}</span>
+        <button type="button" class="header-btn" :aria-label="$t('common.close')" @click="messageNavigationNotice = ''">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
       <!-- 使用组件化的 MessageList -->
       <MessageList
         ref="messageListRef"
@@ -136,6 +160,9 @@
         :title="blockingPrompt ? modelPromptText.title : $t('app.title')"
         :subtitle="blockingPrompt ? modelPromptText.desc : $t('chat.subtitle')"
         :suggestions="blockingPrompt ? [] : suggestions"
+        :has-more="messagesHasMore"
+        :loading-older="loadingOlderMessages"
+        @load-more="loadOlderMessages"
         @regenerate="handleRegenerate"
         @rewind="handleRewind"
         @suggestion-click="sendSuggestion"
@@ -288,6 +315,7 @@
 </template>
 
 <script lang="ts">
+import { STORAGE_KEYS } from '@/utils/storageKeys'
 let cachedAgents: import('@/types').Agent[] = []
 </script>
 
@@ -306,7 +334,8 @@ import { useIsMobile, useMediaQuery, BREAKPOINTS } from '@/composables/useBreakp
 import { useChat } from '@/composables/chat/useChat'
 import { CHAT_SESSION_KEY, type ChatSessionRef } from '@/composables/chatSession'
 import { reconstructErrorInfo } from '@/types/chatError'
-import { reconcileMessages, extractMessages } from '@/utils/messageReconcile'
+import { mergeRecentPage, extractMessages } from '@/utils/messageReconcile'
+import { locateMessageInHistory, type MessageLocationResult } from '@/utils/messageNavigation'
 import type { Conversation, Agent, ModelConfig, ProviderInfo, ActiveModelsInfo, ChatAttachment, MessageContentPart, Message, ToolCallMeta, StreamPhase } from '@/types'
 
 // 导入组件化组件
@@ -345,8 +374,8 @@ const showTalkMode = ref(false)
 
 // ============ 移动端 & 响应式状态 ============
 const convPanelOpen = ref(false)
-const convPanelCollapsed = ref(localStorage.getItem('mc-conv-collapsed') === 'true')
-const userExplicitConvCollapse = ref(localStorage.getItem('mc-conv-collapsed') === 'true')
+const convPanelCollapsed = ref(localStorage.getItem(STORAGE_KEYS.convCollapsed) === 'true')
+const userExplicitConvCollapse = ref(localStorage.getItem(STORAGE_KEYS.convCollapsed) === 'true')
 
 const isMobile = useIsMobile()
 const compactViewport = useMediaQuery(BREAKPOINTS.compact)
@@ -365,7 +394,7 @@ watch(compactViewport, (compact) => {
 function toggleConvPanel() {
   convPanelCollapsed.value = !convPanelCollapsed.value
   userExplicitConvCollapse.value = convPanelCollapsed.value
-  localStorage.setItem('mc-conv-collapsed', String(convPanelCollapsed.value))
+  localStorage.setItem(STORAGE_KEYS.convCollapsed, String(convPanelCollapsed.value))
 }
 
 // ============ 配置和常量 ============
@@ -401,7 +430,7 @@ const { t } = useI18n()
 // Model configuration (provider keys, model catalog, /settings/models) is a
 // global-admin surface. Ordinary accounts only pick from the agent's allowed
 // models; they must not see the config entry points.
-const isAdmin = computed(() => (localStorage.getItem('role') || 'user') === 'admin')
+const isAdmin = computed(() => (localStorage.getItem(STORAGE_KEYS.role) || 'user') === 'admin')
 const userProfile = useUserProfileStore()
 
 const agents = ref<Agent[]>(cachedAgents.length > 0 ? [...cachedAgents] : [])
@@ -476,9 +505,9 @@ const uploadingAttachment = ref(false)
 const agentCapabilities = ref<import('@/types').AgentCapabilities | null>(null)
 
 // 思考模式：只有两个状态 — 开或关
-const thinkingEnabled = ref(localStorage.getItem('aiworker_thinking') !== 'off')
+const thinkingEnabled = ref(localStorage.getItem(STORAGE_KEYS.thinkingEnabled) !== 'off')
 const thinkingLevel = computed(() => thinkingEnabled.value ? 'high' : 'off')
-watch(thinkingEnabled, (v) => localStorage.setItem('aiworker_thinking', v ? 'on' : 'off'))
+watch(thinkingEnabled, (v) => localStorage.setItem(STORAGE_KEYS.thinkingEnabled, v ? 'on' : 'off'))
 
 // Dropdowns & menus
 const headerMenuOpen = ref(false)
@@ -865,7 +894,7 @@ const {
   stopGeneration: stopChatGeneration,
   cancelQueued,
   reconnectStream: reconnectChatStream,
-  resetForNewConversation,
+  resetForNewConversation: resetChatForNewConversation,
 } = useChat({
   baseUrl: '',
   thinkingLevel,
@@ -899,6 +928,36 @@ const {
   },
 })
 
+// ============ 消息分页 ============
+// 首屏/轮询只取最新一页，更早历史按游标上拉加载。
+const MESSAGE_PAGE_SIZE = 50
+const messagesHasMore = ref(false)
+const olderMessagesCursor = ref<string | null>(null)
+const loadingOlderMessages = ref(false)
+const messageNavigationNotice = ref('')
+let messageNavigationSeq = 0
+let pendingMessageTarget: { messageId: string; conversationId: string } | null = null
+
+function resetMessagePage() {
+  messagesHasMore.value = false
+  olderMessagesCursor.value = null
+  loadingOlderMessages.value = false
+}
+
+function applyMessagePage(payload: { hasMore: boolean; nextCursor: string | null }) {
+  messagesHasMore.value = payload.hasMore
+  olderMessagesCursor.value = payload.nextCursor
+}
+
+// Wrap the composable reset so every conversation switch / new chat / unmount
+// also releases the "locally stopped" poll guard. Function declaration is
+// hoisted, so existing call sites need no changes.
+function resetForNewConversation() {
+  clearUserStoppedMarker()
+  resetMessagePage()
+  resetChatForNewConversation()
+}
+
 // ============ 连接状态 ============
 const connectionStatusClass = computed(() => {
   if (isGenerating.value) return 'status-streaming'
@@ -929,6 +988,7 @@ chatSessionRef.value = {
   messages,
   isGenerating,
   agentType: computed(() => currentAgent.value?.agentType),
+  conversationId: computed(() => currentConversationId.value),
 }
 onBeforeUnmount(() => {
   chatSessionRef.value = null
@@ -1134,13 +1194,16 @@ function switchToBestTarget() {
   if (t) selectModel(t.value)
 }
 
-function onModelSelectorFix(provider: { id: string }) {
-  goToModelSettings(provider.id)
+function onModelSelectorFix(provider?: { id?: string | null } | null) {
+  const providerId = provider?.id
+  if (!providerId) return
+  goToModelSettings(providerId)
 }
 
-function providerLabel(providerId: string): string {
-  return providerOptions.value.find(p => p.id === providerId)?.name
-    || providers.value.find(p => p.id === providerId)?.name
+function providerLabel(providerId?: string | null): string {
+  if (!providerId) return ''
+  return providerOptions.value.find(p => p && p.id === providerId)?.name
+    || providers.value.find(p => p && p.id === providerId)?.name
     || providerId
 }
 
@@ -1176,31 +1239,37 @@ const selectorProviders = computed<ProviderInfo[]>(() => {
   if (allowed.length > 0) {
     const grouped = new Map<string, ProviderInfo>()
     for (const entry of allowed) {
+      if (!entry || !entry.providerId) continue
       let provider = grouped.get(entry.providerId)
       if (!provider) {
-        const real = providers.value.find(p => p.id === entry.providerId)
+        const real = providers.value.find(p => p && p.id === entry.providerId)
         provider = real
           ? { ...real, models: [], extraModels: [] }
           : syntheticProvider(entry.providerId, [])
         grouped.set(entry.providerId, provider)
       }
-      if (!provider.models.some(m => m.id === entry.modelName)) {
-        provider.models.push({ id: entry.modelName, name: entry.name || entry.modelName })
+      if (!provider.models?.some(m => m && m.id === entry.modelName)) {
+        provider.models = [
+          ...(provider.models || []),
+          { id: entry.modelName, name: entry.name || entry.modelName },
+        ]
       }
     }
     return [...grouped.values()]
   }
 
-  if (providers.value.length > 0) return providers.value
+  const realProviders = providers.value.filter(p => p && p.id)
+  if (realProviders.length > 0) return realProviders
 
   const grouped = new Map<string, ProviderInfo>()
   for (const model of enabledModels.value) {
+    if (!model || !model.provider) continue
     let provider = grouped.get(model.provider)
     if (!provider) {
       provider = syntheticProvider(model.provider, [])
       grouped.set(model.provider, provider)
     }
-    if (!provider.models.some(m => m.id === model.modelName)) {
+    if (!provider.models.some(m => m && m.id === model.modelName)) {
       provider.models.push({ id: model.modelName, name: model.name || model.modelName })
     }
   }
@@ -1209,7 +1278,9 @@ const selectorProviders = computed<ProviderInfo[]>(() => {
 
 const eligibleModels = computed(() => {
   return selectorProviders.value.flatMap((provider) => {
+    if (!provider || !provider.id) return []
     const allModels = [...(provider.models || []), ...(provider.extraModels || [])]
+      .filter(m => m && m.id)
     return allModels.map((model) => ({
       value: `${provider.id}::${model.id}`,
       label: `${provider.name} / ${model.name || model.id}`,
@@ -1259,6 +1330,36 @@ let activityPollTimer: number | null = null
 // time — late ticks become no-ops until the running cycle returns.
 let activityPolling = false
 const ACTIVITY_POLL_MS = 4000
+// 增量探测：会话消息数 / 最后活跃时间没变时，跳过 /messages 拉取，
+// 把 4s 全量轮询收敛成「运行中只问 /status，完成后拉一次增量」。
+let polledConvId = ''
+let polledActivityKey = ''
+let polledWasRunning = false
+
+/**
+ * Conversation whose run was explicitly stopped from this client. The backend
+ * sets state.done / stream_status=idle asynchronously, so /status can still
+ * report `running` for a few seconds afterwards. The 4s poll would then
+ * reconnect to the finished run and replay its buffered phase/thinking events,
+ * making the loading bar flip from "已停止" back to "思考中". Only the automatic
+ * reconnect in pollActivity consults this marker; explicit navigation paths
+ * (onActivated / route hydrate / selectConversation) still trust /status so
+ * external-channel runs remain attachable.
+ */
+let userStoppedConvId: string | null = null
+/** Number of user bubbles at stop time; a larger count means a new run started
+ *  (e.g. from Feishu) and the poll guard must be released. ID/timestamp
+ *  comparisons are unreliable here because DB reconcile replaces temp IDs and
+ *  client/server clocks can skew. */
+let userStoppedUserCount = 0
+
+function clearUserStoppedMarker(convId?: string | null) {
+  if (!userStoppedConvId) return
+  if (!convId || convId === userStoppedConvId) {
+    userStoppedConvId = null
+    userStoppedUserCount = 0
+  }
+}
 
 // Cron progress placeholder: when a cron job is mid-run on the currently
 // visible conversation (tasks_<wsId> / cron_<id>) the assistant bubble only
@@ -1372,20 +1473,49 @@ async function pollActivity() {
         const statusRes: any = await conversationApi.getStatus(cid)
         if (currentConversationId.value !== cid) return
         const running = statusRes?.data?.streamStatus === 'running'
+        if (!running) clearUserStoppedMarker(cid)
+
+        // 会话列表已在上面刷新过，用 messageCount + lastActiveTime 判断是否有新消息。
+        const conv = conversations.value.find(c => c.conversationId === cid) as any
+        const activityKey = `${conv?.messageCount ?? ''}:${conv?.lastActiveTime ?? ''}`
+        if (polledConvId !== cid) {
+          polledConvId = cid
+          polledActivityKey = activityKey
+          polledWasRunning = running
+        }
+        const changed = activityKey !== polledActivityKey
+        const justFinished = polledWasRunning && !running
+        const shouldSync = changed || justFinished || polledActivityKey === ''
+        polledActivityKey = activityKey
+        polledWasRunning = running
+
         if (running) {
           // 外部渠道正在跑：
-          // 1. 先从 DB 拉消息，把刚插入的 user 消息（"你在干什么"之类）带进来，
-          //    否则只接入流的话前端只能看到 assistant content_delta，看不到用户问题。
+          // 1. 有新消息时才从 DB 拉取（把刚插入的 user 问题带进来）；
           // 2. 再接入流，让后续 content_delta 实时累积到 assistant 气泡。
-          await refreshCurrentConversationMessages(cid)
-          if (currentConversationId.value !== cid || isGenerating.value) return
-          // Match selectConversation's behavior: a stale scroll-escape from an
-          // earlier upward scroll must not suppress follow-scroll on reconnect.
-          messageListRef.value?.resetScrollLock()
-          await reconnectStream(cid)
-        } else if (!hasLocalOnlyFailedTail()) {
-          // 不在跑：从 DB 对齐消息（新 user 消息 / 刚落库 assistant 会合并进来）。
-          // 但若末尾是本地失败气泡（SSE setup 失败一类，后端从未持久化过），
+          if (shouldSync) {
+            await refreshCurrentConversationMessages(cid)
+            if (currentConversationId.value !== cid || isGenerating.value) return
+          }
+
+          // Backend finalizes a Stop asynchronously, so /status may still say
+          // `running` right after we stopped locally. Re-attaching here replays
+          // the finished run's buffered thinking/phase events and makes the
+          // loading bar flip back to "思考中". Keep DB messages in sync, but
+          // wait for `idle` unless a new user bubble proves a new run started.
+          if (cid === userStoppedConvId) {
+            const userCount = messages.value.filter(m => m.role === 'user').length
+            if (userCount > userStoppedUserCount) clearUserStoppedMarker(cid)
+          }
+          if (cid !== userStoppedConvId) {
+            // Match selectConversation's behavior: a stale scroll-escape from an
+            // earlier upward scroll must not suppress follow-scroll on reconnect.
+            messageListRef.value?.resetScrollLock()
+            await reconnectStream(cid)
+          }
+        } else if (shouldSync && !hasLocalOnlyFailedTail()) {
+          // 不在跑且有变化（或刚从 running 结束）：从 DB 拉增量。
+          // 若末尾是本地失败气泡（SSE setup 失败一类，后端从未持久化过），
           // 就跳过对齐 —— 不然这次的 user/失败 assistant 会被 DB 快照覆盖掉，
           // 用户除了上面的 toast 看不到任何痕迹。
           await refreshCurrentConversationMessages(cid)
@@ -1488,6 +1618,8 @@ onActivated(async () => {
 })
 
 watch(() => route.query, () => {
+  if (pendingMessageTarget && !route.query.messageId
+      && currentConversationId.value === pendingMessageTarget.conversationId) return
   // If a fresh action arrives (e.g. user re-fires Ctrl+K via the URL while
   // the view is already alive), pick it up immediately.
   captureRouteAction()
@@ -1543,24 +1675,26 @@ const goalTerminalForCurrent = computed(() =>
     : null,
 )
 const goalSystemLineTitle = computed(() => {
-  const t = goalTerminalForCurrent.value
-  if (!t) return ''
+  const g = goalTerminalForCurrent.value
+  if (!g) return ''
   // The leading icon is owned by GoalSystemLine (✦ / ⚠) so we don't
   // prepend one here — doing so produced "✦ 🎉 …" double-glyph titles.
-  return t.status === 'completed' ? `目标达成 · ${t.title}` : `这次的预算用完了 · ${t.title}`
+  return g.status === 'completed'
+    ? `${t('goal.completedTitle')} · ${g.title}`
+    : `${t('goal.exhaustedTitle')} · ${g.title}`
 })
 const goalSystemLineDetail = computed(() => {
-  const t = goalTerminalForCurrent.value
-  if (!t) return ''
-  if (t.status === 'completed') {
-    return t.score != null
-      ? `已完成 · final score ${t.score.toFixed(2)}`
-      : '已完成 · 总结已存入长期记忆'
+  const g = goalTerminalForCurrent.value
+  if (!g) return ''
+  if (g.status === 'completed') {
+    return g.score != null
+      ? t('goal.completedWithScore', { score: g.score.toFixed(2) })
+      : t('goal.completedDetail')
   }
   // exhausted
-  if (t.reason === 'turn_budget') return '预算轮数用完。'
-  if (t.reason === 'llm_call_budget') return 'LLM 调用预算用完。'
-  return '预算耗尽。'
+  if (g.reason === 'turn_budget') return t('goal.exhaustedTurnsShort')
+  if (g.reason === 'llm_call_budget') return t('goal.exhaustedLlmShort')
+  return t('goal.exhaustedGeneric')
 })
 
 // True when the current conversation's message stream already contains a
@@ -1618,7 +1752,7 @@ const showGoalSetPrompt = computed(() => {
 const goalSuggestedTitle = computed(() => {
   const firstUser = messages.value.find(m => m.role === 'user')
   const raw = (firstUser?.content || '').trim()
-  if (!raw) return '新目标'
+  if (!raw) return t('goal.defaultTitle')
   // 80 char clip mirrors GoalController.create validation.
   return raw.length > 80 ? raw.slice(0, 77) + '...' : raw
 })
@@ -1821,7 +1955,8 @@ async function refreshCurrentConversationMessages(conversationId: string) {
   if (isGenerating.value) return
   if (streamPhase.value === 'awaiting_approval') return
   try {
-    const res: any = await conversationApi.listMessages(conversationId)
+    // 只拉最新一页；已上拉加载的更早历史由 mergeRecentPage 保留
+    const res: any = await conversationApi.listMessages(conversationId, { limit: MESSAGE_PAGE_SIZE })
     // Stale guard：await 返回后确认仍是当前会话
     if (currentConversationId.value !== conversationId) return
     // 二次 isGenerating 检查：如果 await 期间用户已发新消息，不覆盖本地状态
@@ -1831,9 +1966,48 @@ async function refreshCurrentConversationMessages(conversationId: string) {
     const currentMessages = messages.value.filter(
       (m: any) => m.conversationId === conversationId
     )
-    messages.value = reconcileMessages(currentMessages, fetched)
+    messages.value = mergeRecentPage(currentMessages, fetched)
   } catch (e) {
     console.warn('[ChatConsole] Failed to refresh current conversation messages:', e)
+  }
+}
+
+async function loadOlderMessages() {
+  await loadOlderMessagePage(currentConversationId.value)
+}
+
+async function loadOlderMessagePage(
+  cid: string,
+  preserveAnchor = true,
+): Promise<'loaded' | 'exhausted' | 'failed' | 'busy'> {
+  const cursor = olderMessagesCursor.value
+  if (!cid || !messagesHasMore.value) return 'exhausted'
+  if (!cursor || loadingOlderMessages.value) return 'busy'
+  loadingOlderMessages.value = true
+  const anchor = preserveAnchor ? messageListRef.value?.captureScrollAnchor?.() ?? null : null
+  try {
+    const res: any = await conversationApi.listMessages(cid, {
+      beforeId: cursor,
+      limit: MESSAGE_PAGE_SIZE,
+    })
+    if (currentConversationId.value !== cid) return 'failed'
+    const page = extractMessages(res)
+    const older = page.messages.map((msg: Message) => normalizeMessage(msg))
+    if (older.length) {
+      const existingIds = new Set(messages.value.map(m => String(m.id)))
+      const unique = older.filter(m => !existingIds.has(String(m.id)))
+      messages.value = [...unique, ...messages.value]
+    }
+    applyMessagePage(page)
+    return 'loaded'
+  } catch (e) {
+    console.warn('[ChatConsole] Failed to load older messages:', e)
+    return 'failed'
+  } finally {
+    if (currentConversationId.value === cid) {
+      loadingOlderMessages.value = false
+      if (anchor) await messageListRef.value?.restoreScrollAnchor?.(anchor)
+    }
   }
 }
 
@@ -1841,6 +2015,11 @@ async function hydrateStateFromRoute() {
   const seq = ++hydrateSeq
   let agentId = route.query.agentId ? String(route.query.agentId) : ''
   let conversationId = String(route.query.conversationId || '')
+  const routeMessageId = route.query.messageId ? String(route.query.messageId) : ''
+  if (routeMessageId && conversationId) {
+    pendingMessageTarget = { messageId: routeMessageId, conversationId }
+  }
+  const messageTarget = pendingMessageTarget
 
   // The URL can outlive its workspace: switching workspaces remounts this view
   // (via the router-view key) but keeps the query string, so agentId /
@@ -1866,6 +2045,8 @@ async function hydrateStateFromRoute() {
     if (String(routeAgent.workspaceId) !== currentWsId) {
       const query: Record<string, string> = { agentId }
       if (route.query.locked === '1') query.locked = '1'
+      if (messageTarget) query.messageId = messageTarget.messageId
+      if (messageTarget) query.conversationId = messageTarget.conversationId
       await router.replace({ path: '/chat', query })
       await workspaceStoreForGoal.switchWorkspace(String(routeAgent.workspaceId))
       return
@@ -1881,16 +2062,19 @@ async function hydrateStateFromRoute() {
   if (conversationId && conversationId !== currentConversationId.value) {
     const matchedConversation = conversations.value.find(conv => conv.conversationId === conversationId)
     if (matchedConversation) {
-      await selectConversation(matchedConversation)
+      await selectConversation(matchedConversation, true)
       if (seq !== hydrateSeq) return
     } else {
-      // 会话不在已加载列表中（可能来自 Sessions 页面跳转），尝试加载消息
+      // 会话不在已加载列表中（可能来自 Sessions 页面跳转），尝试加载最新一页消息
       currentConversationId.value = conversationId
       messages.value = []
+      resetMessagePage()
       try {
-        const res: any = await conversationApi.listMessages(conversationId)
+        const res: any = await conversationApi.listMessages(conversationId, { limit: MESSAGE_PAGE_SIZE })
         if (currentConversationId.value !== conversationId) return
-      messages.value = extractMessages(res).messages.map((msg: Message) => normalizeMessage(msg, true))
+        const page = extractMessages(res)
+        messages.value = page.messages.map((msg: Message) => normalizeMessage(msg, true))
+        applyMessagePage(page)
       } catch {
         // 消息加载失败，保持空
       }
@@ -1918,6 +2102,32 @@ async function hydrateStateFromRoute() {
   // 左侧只显示该员工的会话。会话内切换员工时该视角保持（见 onAgentPicked），
   // 退出视角时 URL 由 syncRouteState 去掉 locked。刷新/路由同步时以 URL 为准。
   lockedAgentMode.value = route.query.locked === '1' && !!agentId
+
+  if (messageTarget && currentConversationId.value === messageTarget.conversationId) {
+    await locateRequestedMessage(messageTarget.messageId, seq)
+    if (seq === hydrateSeq) pendingMessageTarget = null
+  }
+}
+
+async function locateRequestedMessage(messageId: string, hydrateId: number) {
+  const navigationId = ++messageNavigationSeq
+  const conversationId = currentConversationId.value
+  messageNavigationNotice.value = ''
+  const result = await locateMessageInHistory({
+    targetId: messageId,
+    contains: targetId => messages.value.some(message => message.id != null && String(message.id) === targetId),
+    loadOlder: () => loadOlderMessagePage(conversationId, false),
+    scrollToMessage: targetId => messageListRef.value?.scrollToMessage(targetId) ?? false,
+  })
+  if (navigationId !== messageNavigationSeq || hydrateId !== hydrateSeq || currentConversationId.value !== conversationId) return
+
+  const noticeKeys: Record<MessageLocationResult, string> = {
+    found: '',
+    'not-found': 'chat.messageNavigation.notFound',
+    'limit-reached': 'chat.messageNavigation.limitReached',
+    'load-failed': 'chat.messageNavigation.loadFailed',
+  }
+  messageNavigationNotice.value = noticeKeys[result] ? t(noticeKeys[result]) : ''
 }
 
 function syncRouteState() {
@@ -1928,8 +2138,13 @@ function syncRouteState() {
   router.replace({ path: '/chat', query })
 }
 
-async function selectConversation(conv: Conversation) {
+async function selectConversation(conv: Conversation, preserveMessageNavigation = false) {
   if (isMobile.value) convPanelOpen.value = false
+  if (!preserveMessageNavigation) {
+    messageNavigationSeq++
+    pendingMessageTarget = null
+    messageNavigationNotice.value = ''
+  }
   // 切换到不同会话：只清理本地 UI/SSE（resetForNewConversation 会 stream.disconnect + 清变量），
   // 但不 POST /chat/{A}/stop —— 让 A 的后台 agent run 跑到完成。
   // 用户之后回到 A：pollActivity / selectConversation 的 /status 探测会自动 reconnect 接回实时流；
@@ -1959,13 +2174,15 @@ async function selectConversation(conv: Conversation) {
   markConversationViewed(conv.conversationId, conv.lastActiveTime)
   const requestedConvId = conv.conversationId
   try {
-    const res: any = await conversationApi.listMessages(requestedConvId)
+    const res: any = await conversationApi.listMessages(requestedConvId, { limit: MESSAGE_PAGE_SIZE })
     // Stale guard：await 返回后确认仍是当前会话，否则丢弃
     if (currentConversationId.value !== requestedConvId) return
+    const page = extractMessages(res)
     // 点同一个会话时，若已有 SSE 在跑就不要覆盖本地消息状态
     if (switchingAway || !isGenerating.value) {
       const convRunning = conv.streamStatus === 'running'
-      messages.value = extractMessages(res).messages.map((msg: Message) => normalizeMessage(msg, convRunning))
+      messages.value = page.messages.map((msg: Message) => normalizeMessage(msg, convRunning))
+      applyMessagePage(page)
     }
 
     // Hydrate pending approvals：恢复刷新后丢失的审批卡片（RFC-067 §4.9）
@@ -2074,6 +2291,9 @@ async function selectConversation(conv: Conversation) {
 }
 
 function newConversation() {
+  messageNavigationSeq++
+  pendingMessageTarget = null
+  messageNavigationNotice.value = ''
   // Creating a new chat is just local navigation. Keep any previous backend
   // run alive so the user can return and reconnect to it later.
   resetForNewConversation()
@@ -2091,8 +2311,15 @@ function newConversation() {
 function onConversationsDeleted(ids: string[]) {
   conversations.value = conversations.value.filter(c => !ids.includes(c.conversationId))
   if (ids.includes(currentConversationId.value)) {
+    messageNavigationSeq++
+    pendingMessageTarget = null
+    messageNavigationNotice.value = ''
     resetStreamingState()
     messages.value = []
+    resetMessagePage()
+    polledConvId = ''
+    polledActivityKey = ''
+    polledWasRunning = false
     currentConversationId.value = ''
     // Deleting the open conversation drops us back to a blank slate — clear the
     // manual-pick guard so the next message (which mints a fresh conversation)
@@ -2221,6 +2448,7 @@ async function handleSendMessage(content: string) {
         agentId: selectedAgentId.value,
         contentParts: [],
       })
+      clearUserStoppedMarker(currentConversationId.value)
     } catch (e: any) {
       console.error('Approval stream failed:', e)
       // 回滚乐观更新
@@ -2276,6 +2504,7 @@ async function handleSendMessage(content: string) {
         path: a.path,
       })),
     })
+    clearUserStoppedMarker(currentConversationId.value)
     // 发送成功后释放 ObjectURL
     revokeAllPreviewUrls()
   } catch (e) {
@@ -2287,6 +2516,15 @@ async function handleSendMessage(content: string) {
 }
 
 function handleStopStream() {
+  // Mirror useChat's `activelyStreaming` gate: only arm the poll guard when the
+  // Stop actually applies to a run we are attached to.
+  const activelyStreaming = isGenerating.value
+    || streamPhase.value === 'reconnecting'
+    || streamPhase.value === 'awaiting_approval'
+  if (activelyStreaming && currentConversationId.value) {
+    userStoppedConvId = currentConversationId.value
+    userStoppedUserCount = messages.value.filter(m => m.role === 'user').length
+  }
   stopChatGeneration()
 }
 
@@ -2386,7 +2624,7 @@ async function handleApproveAlways(
     // Login persists the id under 'userId' (see Login.vue); the old 'mc-user-id'
     // key was never written, so USER-scope always-approve silently failed to
     // resolve a scopeId and fell back to a one-shot /approve without a grant.
-    const me = localStorage.getItem('userId')
+    const me = localStorage.getItem(STORAGE_KEYS.userId)
     if (me) scopeId = me
   }
   if (!scopeId) {
@@ -2670,17 +2908,24 @@ function handleCodeCopy(e: MouseEvent) {
 .ctx-usage-row {
   display: flex;
   justify-content: flex-end;
+  width: calc(100% - 48px);
+  max-width: var(--mc-content-reading-width);
+  margin: 0 auto;
   padding: 0 4px 4px;
+  box-sizing: border-box;
 }
 .cron-running-bar {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  width: calc(100% - 48px);
+  max-width: var(--mc-content-reading-width);
+  margin: 0 auto;
   padding: 10px 16px;
-  margin: 0 12px;
-  background: var(--mc-warning-bg, rgba(255, 159, 67, 0.08));
-  border: 1px solid var(--mc-warning, rgba(255, 159, 67, 0.35));
-  border-radius: 10px;
+  box-sizing: border-box;
+  background: var(--mc-warning-bg);
+  border: 1px solid var(--mc-warning);
+  border-radius: var(--mc-radius-md);
   color: var(--mc-text-primary);
   font-size: 13px;
 }
@@ -2726,7 +2971,7 @@ function handleCodeCopy(e: MouseEvent) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: linear-gradient(180deg, var(--mc-chat-header-bg), var(--mc-chat-bg));
+  background: var(--mc-chat-bg);
   position: relative;
   min-height: 0;
 }
@@ -2739,7 +2984,7 @@ function handleCodeCopy(e: MouseEvent) {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(51, 112, 255, 0.06);
+  background: var(--chat-console-drop-overlay-bg);
   backdrop-filter: blur(2px);
 }
 
@@ -2749,10 +2994,10 @@ function handleCodeCopy(e: MouseEvent) {
   align-items: center;
   gap: 12px;
   padding: 40px 60px;
-  border: 2px dashed var(--mc-primary, #3370ff);
+  border: 2px dashed var(--mc-primary);
   border-radius: 16px;
-  background: var(--mc-bg-elevated, #f8fafc);
-  color: var(--mc-primary, #3370ff);
+  background: var(--mc-bg-elevated);
+  color: var(--mc-primary);
   font-size: 16px;
   font-weight: 500;
 }
@@ -2771,12 +3016,12 @@ function handleCodeCopy(e: MouseEvent) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 16px;
-  background: linear-gradient(180deg, var(--mc-panel-raised), var(--mc-surface-overlay));
+  padding: 12px 24px;
+  background: var(--mc-card-bg);
   border-bottom: 1px solid var(--mc-border);
-  min-height: 52px;
-  backdrop-filter: blur(12px);
-  gap: 10px;
+  min-height: 64px;
+  box-sizing: border-box;
+  gap: 16px;
 }
 
 .chat-header-left {
@@ -2800,21 +3045,12 @@ function handleCodeCopy(e: MouseEvent) {
   min-width: 0;
 }
 
-.chat-stage-kicker {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--mc-accent);
-}
-
 .agent-badge {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  background: var(--mc-primary-bg);
-  border-radius: 999px;
+  gap: 10px;
+  padding: 0;
+  background: transparent;
   max-width: 100%;
 }
 
@@ -2832,7 +3068,7 @@ function handleCodeCopy(e: MouseEvent) {
   justify-content: center;
   border-radius: 50%;
   overflow: hidden;
-  background: #fff;
+  background: var(--chat-console-agent-badge-avatar-bg);
 }
 
 .agent-badge-logo {
@@ -2851,13 +3087,13 @@ function handleCodeCopy(e: MouseEvent) {
 }
 
 .agent-badge-name {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--mc-primary);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--mc-text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  line-height: 1.2;
+  line-height: 1.4;
 }
 
 
@@ -2865,9 +3101,9 @@ function handleCodeCopy(e: MouseEvent) {
   width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin-left: 2px;
   transition: background 0.3s;
 }
-.status-idle { background: #34d399; box-shadow: 0 0 4px rgba(52, 211, 153, 0.5); }
-.status-streaming { background: #fbbf24; box-shadow: 0 0 4px rgba(251, 191, 36, 0.5); animation: pulse-dot 1.2s infinite; }
-.status-error { background: #f87171; box-shadow: 0 0 4px rgba(248, 113, 113, 0.5); }
+.status-idle { background: var(--chat-console-status-idle-bg); box-shadow: 0 0 4px var(--chat-console-status-idle-shadow); }
+.status-streaming { background: var(--chat-console-status-streaming-bg); box-shadow: 0 0 4px var(--chat-console-status-streaming-shadow); animation: pulse-dot 1.2s infinite; }
+.status-error { background: var(--chat-console-status-error-bg); box-shadow: 0 0 4px var(--chat-console-status-error-shadow); }
 @keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
 
 .no-agent-hint {
@@ -2884,17 +3120,18 @@ function handleCodeCopy(e: MouseEvent) {
 }
 
 .header-btn {
-  width: 30px;
-  height: 30px;
+  width: var(--mc-icon-button-size);
+  height: var(--mc-icon-button-size);
+  padding: 0;
   border: 1px solid var(--mc-border);
-  background: var(--mc-panel-raised);
-  border-radius: 10px;
+  background: var(--mc-card-bg);
+  border-radius: var(--mc-radius-sm);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--mc-text-secondary);
-  transition: all 0.15s;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
 }
 
 .header-btn:hover {
@@ -2902,15 +3139,37 @@ function handleCodeCopy(e: MouseEvent) {
   color: var(--mc-danger);
 }
 
+.header-btn:focus-visible,
+.conv-toggle-btn:focus-visible {
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 2px;
+}
+
+.message-navigation-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 8px 24px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--mc-border-light);
+  border-radius: 8px;
+  background: var(--mc-bg-sunken);
+  color: var(--mc-text-secondary);
+  font-size: 13px;
+}
+
 .model-prompt {
   margin: 24px auto 0;
-  max-width: 540px;
-  padding: 20px;
+  width: 100%;
+  max-width: var(--mc-content-reading-width);
+  padding: 24px;
   background: var(--mc-bg-elevated);
   border: 1px solid var(--mc-border);
-  border-radius: 16px;
+  border-radius: var(--mc-radius-xl);
   text-align: center;
-  box-shadow: 0 8px 24px rgba(124, 63, 30, 0.06);
+  box-shadow: var(--mc-shadow-soft);
+  box-sizing: border-box;
 }
 
 .model-prompt-title {
@@ -2928,11 +3187,12 @@ function handleCodeCopy(e: MouseEvent) {
 }
 
 .btn-primary {
+  min-height: var(--mc-control-height);
   padding: 8px 16px;
-  background: linear-gradient(135deg, var(--mc-primary), var(--mc-primary-hover));
+  background: var(--mc-primary);
   color: white;
   border: none;
-  border-radius: 12px;
+  border-radius: var(--mc-radius-sm);
   font-size: 14px;
   cursor: pointer;
   transition: background 0.15s;
@@ -2940,6 +3200,12 @@ function handleCodeCopy(e: MouseEvent) {
 
 .btn-primary:hover {
   background: var(--mc-primary-hover);
+}
+
+.btn-primary:focus-visible,
+.btn-secondary:focus-visible {
+  outline: 2px solid var(--mc-primary);
+  outline-offset: 2px;
 }
 
 /* Issue #81: side-by-side primary + secondary actions in the model prompt. */
@@ -2951,11 +3217,12 @@ function handleCodeCopy(e: MouseEvent) {
 }
 
 .btn-secondary {
-  padding: 8px 14px;
+  min-height: var(--mc-control-height);
+  padding: 8px 16px;
   background: transparent;
   color: var(--mc-text-primary);
   border: 1px solid var(--mc-border);
-  border-radius: 12px;
+  border-radius: var(--mc-radius-sm);
   font-size: 14px;
   cursor: pointer;
   transition: background 0.15s, color 0.15s, border-color 0.15s;
@@ -2998,7 +3265,7 @@ function handleCodeCopy(e: MouseEvent) {
     position: fixed;
     inset: 0;
     z-index: 99;
-    background: rgba(0, 0, 0, 0.3);
+    background: var(--chat-console-conv-backdrop-bg);
   }
 
   .conv-toggle-btn {
@@ -3022,20 +3289,16 @@ function handleCodeCopy(e: MouseEvent) {
   }
 
   .chat-header {
-    padding: 9px 12px;
+    padding: 12px 16px;
     gap: 8px;
   }
 
   .agent-badge {
-    padding: 4px 8px;
-  }
-
-  .chat-stage-kicker {
-    display: none;
+    min-width: 0;
   }
 
   .agent-badge-text {
-    display: none;
+    min-width: 0;
   }
 
   .model-select-trigger {
@@ -3054,8 +3317,8 @@ function handleCodeCopy(e: MouseEvent) {
 
 @media (max-width: 480px) {
   .chat-header {
-    padding: 6px 8px;
-    min-height: 44px;
+    padding: 8px 12px;
+    min-height: 56px;
   }
 
   .chat-header-right {

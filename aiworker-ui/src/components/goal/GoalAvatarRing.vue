@@ -192,16 +192,16 @@ const progressLabel = computed(() => {
 
 /* Both track and fill inherit color from these classes — track via
  * currentColor at low opacity, fill via explicit stroke + filter glow. */
-.avatar-with-ring.has-goal { color: #d97757; }
+.avatar-with-ring.has-goal { color: var(--goal-avatar-ring-avatar-with-ring-has-goal-text); }
 .avatar-with-ring.has-goal .ring-fill.stroke-evaluating,
-.avatar-with-ring.is-evaluating { color: #b6905b; }
-.avatar-with-ring.has-goal .ring-fill.stroke-completed { color: #2f8a6d; }
-.avatar-with-ring.has-goal .ring-fill.stroke-exhausted { color: #c5663d; }
+.avatar-with-ring.is-evaluating { color: var(--goal-avatar-ring-avatar-with-ring-has-goal-text-2); }
+.avatar-with-ring.has-goal .ring-fill.stroke-completed { color: var(--goal-avatar-ring-avatar-with-ring-has-goal-text-3); }
+.avatar-with-ring.has-goal .ring-fill.stroke-exhausted { color: var(--goal-avatar-ring-avatar-with-ring-has-goal-text-4); }
 
-.stroke-active { stroke: #d97757; }
-.stroke-evaluating { stroke: #b6905b; }
-.stroke-completed { stroke: #2f8a6d; }
-.stroke-exhausted { stroke: #c5663d; }
+.stroke-active { stroke: var(--goal-avatar-ring-stroke-active-icon); }
+.stroke-evaluating { stroke: var(--goal-avatar-ring-stroke-evaluating-icon); }
+.stroke-completed { stroke: var(--goal-avatar-ring-stroke-completed-icon); }
+.stroke-exhausted { stroke: var(--goal-avatar-ring-stroke-exhausted-icon); }
 
 /* Breathing halo only while the evaluator is in flight. Sized to sit
  * outside the new ring radius so it doesn't bleed into the avatar. */
@@ -213,7 +213,7 @@ const progressLabel = computed(() => {
   right: -9px;
   bottom: -9px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(182, 144, 91, 0.32) 0%, transparent 65%);
+  background: radial-gradient(circle, var(--goal-avatar-ring-avatar-with-ring-is-evaluating-before-bg) 0%, transparent 65%);
   animation: goal-breathe 1.6s ease-in-out infinite;
   pointer-events: none;
 }
@@ -229,14 +229,14 @@ const progressLabel = computed(() => {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: var(--mc-bg-elevated, #ffffff);
-  border: 1px solid var(--mc-border-light, #ebe3db);
-  color: var(--mc-text-tertiary, #9b7d6c);
+  background: var(--mc-bg-elevated);
+  border: 1px solid var(--mc-border-light);
+  color: var(--mc-text-tertiary);
   font-size: 9px;
   line-height: 12px;
   text-align: center;
   font-weight: 600;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 1px 2px var(--goal-avatar-ring-followup-mark-shadow);
 }
 
 /* Tooltip: shown on hover only — keeps the steady state quiet. */
@@ -251,13 +251,13 @@ const progressLabel = computed(() => {
   max-width: 360px;
   text-overflow: ellipsis;
   overflow: hidden;
-  background: var(--mc-text-primary, #1d1612);
-  color: var(--mc-bg-elevated, #ffffff);
+  background: var(--mc-text-primary);
+  color: var(--mc-bg-elevated);
   padding: 7px 12px;
   border-radius: 8px;
   font-size: 12px;
   line-height: 1.4;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 10px 30px var(--goal-avatar-ring-goal-tip-shadow);
   transition: opacity 150ms ease, transform 150ms ease;
   z-index: 10;
   pointer-events: none;
@@ -278,11 +278,11 @@ const progressLabel = computed(() => {
   top: 50%;
   transform: translateY(-50%);
   width: 280px;
-  background: var(--mc-text-primary, #1d1612);
-  color: var(--mc-bg-elevated, #ffffff);
+  background: var(--mc-text-primary);
+  color: var(--mc-bg-elevated);
   padding: 10px 12px;
   border-radius: 10px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 10px 30px var(--goal-avatar-ring-goal-card-shadow);
   transition: opacity 150ms ease, transform 150ms ease;
   z-index: 10;
   pointer-events: none;
@@ -308,7 +308,7 @@ const progressLabel = computed(() => {
 }
 .goal-card-count {
   font-size: 11px;
-  color: #b6905b;
+  color: var(--goal-avatar-ring-goal-card-count-text);
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }
@@ -326,19 +326,19 @@ const progressLabel = computed(() => {
   gap: 7px;
   font-size: 12px;
   line-height: 1.35;
-  color: rgba(255, 255, 255, 0.82);
+  color: var(--goal-avatar-ring-goal-card-list-text);
 }
 .goal-card-list li.done .goal-card-text {
-  color: rgba(255, 255, 255, 0.5);
+  color: var(--goal-avatar-ring-goal-card-list-done-text);
   text-decoration: line-through;
 }
 .goal-card-mark {
   flex-shrink: 0;
   width: 12px;
   text-align: center;
-  color: #9b7d6c;
+  color: var(--goal-avatar-ring-goal-card-mark-text);
 }
 .goal-card-list li.done .goal-card-mark {
-  color: #2f8a6d;
+  color: var(--goal-avatar-ring-goal-card-list-done-text-2);
 }
 </style>

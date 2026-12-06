@@ -89,8 +89,8 @@ function toggle() {
    * effect (works on the orange user-bubble and on dark mode alike).
    */
   position: relative;
-  -webkit-mask-image: linear-gradient(to bottom, currentColor 70%, rgba(0, 0, 0, 0.35) 100%);
-  mask-image: linear-gradient(to bottom, currentColor 70%, rgba(0, 0, 0, 0.35) 100%);
+  -webkit-mask-image: linear-gradient(to bottom, currentColor 70%, var(--user-message-content-user-msg-plain-text-is-collapsed-webkit-mask-image) 100%);
+  mask-image: linear-gradient(to bottom, currentColor 70%, var(--user-message-content-user-msg-plain-text-is-collapsed-mask-image) 100%);
 }
 
 .user-msg-plain__toggle {
@@ -100,7 +100,7 @@ function toggle() {
   gap: 4px;
   padding: 2px 8px;
   border: none;
-  background: rgba(125, 140, 165, 0.16);
+  background: var(--user-message-content-user-msg-plain-toggle-bg);
   color: inherit;
   border-radius: 999px;
   font-size: 12px;
@@ -109,7 +109,7 @@ function toggle() {
 }
 
 .user-msg-plain__toggle:hover {
-  background: rgba(125, 140, 165, 0.26);
+  background: var(--user-message-content-user-msg-plain-toggle-hover-bg);
 }
 
 .user-msg-plain__toggle-icon {

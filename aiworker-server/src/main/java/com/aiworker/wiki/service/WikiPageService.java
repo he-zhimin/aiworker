@@ -1,6 +1,7 @@
 package com.aiworker.wiki.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -610,6 +611,72 @@ public class WikiPageService {
         pageMapper.updateById(existing);
         evictSummaryCache(kbId);
         return existing;
+    }
+
+    /**
+     * Replace a page's alternate concept names. Uses a column-scoped update so
+     * the {@code ALWAYS} fields on {@link WikiPageEntity} (content, summary,
+     * metadata…) are never nulled out by a partial entity update.
+     */
+    public void setAliases(Long pageId, List<String> aliases) {
+        if (pageId == null) {
+            return;
+        }
+        try {
+            String json = objectMapper.writeValueAsString(
+                    aliases != null ? aliases : List.of());
+            pageMapper.update(null, new LambdaUpdateWrapper<WikiPageEntity>()
+                    .eq(WikiPageEntity::getId, pageId)
+                    .set(WikiPageEntity::getAliases, json)
+                    .set(WikiPageEntity::getUpdateTime, LocalDateTime.now()));
+        } catch (Exception e) {
+            log.warn("[Wiki] Failed to set aliases for page {}: {}", pageId, e.getMessage());
+        }
+    }
+
+    /**
+     * Flag a page as human-curated after an OKF bundle import. Downstream AI
+     * updates respect this via the standard {@code lastUpdatedBy=manual}
+     * guard in {@link #updatePageByAi}.
+     */
+    public void markImported(Long pageId) {
+        if (pageId == null) {
+            return;
+        }
+        pageMapper.update(null, new LambdaUpdateWrapper<WikiPageEntity>()
+                .eq(WikiPageEntity::getId, pageId)
+                .set(WikiPageEntity::getLastUpdatedBy, "manual")
+                .set(WikiPageEntity::getUpdateTime, LocalDateTime.now()));
+    }
+
+    /**
+     * Recompute outgoing/broken link metadata for every page in a KB.
+     *
+     * <p>Bulk import (OKF bundles) creates pages one by one, so a page that
+     * links to a page created later is initially marked broken. This second
+     * pass runs after all pages exist and repairs those transient results.
+     */
+    @Transactional
+    public void recomputeLinks(Long kbId) {
+        if (kbId == null) {
+            return;
+        }
+        List<WikiPageEntity> pages = listByKbIdWithContent(kbId);
+        Set<String> resolvable = linkService.resolvableTargetKeys(pages);
+        for (WikiPageEntity page : pages) {
+            if (page.getId() == null) {
+                continue;
+            }
+            WikiLinkService.LinkAnalysis analysis = linkService.analyze(page.getContent(), resolvable);
+            pageMapper.update(null, new LambdaUpdateWrapper<WikiPageEntity>()
+                    .eq(WikiPageEntity::getId, page.getId())
+                    .set(WikiPageEntity::getOutgoingLinks,
+                            linkService.toJsonArray(analysis.outgoingLinks()))
+                    .set(WikiPageEntity::getBrokenLinks,
+                            linkService.toJsonArray(analysis.brokenLinks()))
+                    .set(WikiPageEntity::getBrokenLinksScannedAt, LocalDateTime.now()));
+        }
+        evictSummaryCache(kbId);
     }
 
     /**

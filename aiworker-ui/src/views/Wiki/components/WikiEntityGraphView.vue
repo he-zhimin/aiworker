@@ -228,7 +228,7 @@ function buildOption() {
         if (!node) return ''
         const desc = (node.description || '').substring(0, 80)
         return `<div style="max-width:220px;white-space:normal"><strong>${node.canonicalName}</strong>`
-          + `<small style="color:#999;display:block">${formatType(node.type)}</small>`
+          + `<small style="color:var(--mc-text-tertiary);display:block">${formatType(node.type)}</small>`
           + (desc ? `<span style="font-size:11px">${desc}</span>` : '') + '</div>'
       },
     },
@@ -345,25 +345,25 @@ defineExpose({ reload: load })
 .entity-panel {
   position: absolute; top: 12px; right: 12px; width: 280px; max-height: calc(100% - 24px);
   overflow-y: auto; padding: 16px; border-radius: 10px;
-  background: var(--mc-bg-elevated, #fff); border: 1px solid var(--mc-border, #e5e7eb);
-  box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+  background: var(--mc-bg-elevated); border: 1px solid var(--mc-border);
+  box-shadow: 0 4px 20px var(--wiki-entity-graph-view-entity-panel-shadow);
 }
 .entity-panel__close {
   position: absolute; top: 8px; right: 10px; border: none; background: none;
   font-size: 20px; line-height: 1; cursor: pointer; color: var(--mc-text-tertiary);
 }
 .entity-panel__title { margin: 0 20px 8px 0; font-size: 15px; font-weight: 600; }
-.entity-panel__type { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11px; color: #fff; }
+.entity-panel__type { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11px; color: var(--wiki-entity-graph-view-entity-panel-type-text); }
 .entity-panel__count { margin-left: 8px; font-size: 11px; color: var(--mc-text-tertiary); }
 .entity-panel__desc { margin: 10px 0 0; font-size: 12px; line-height: 1.5; color: var(--mc-text-secondary); }
 .entity-panel__section { margin-top: 14px; }
 .entity-panel__section h4 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; color: var(--mc-text-tertiary); }
 .entity-panel__tags { display: flex; flex-wrap: wrap; gap: 4px; }
-.entity-panel__tag { padding: 1px 6px; border-radius: 6px; font-size: 11px; background: var(--mc-bg-subtle, #f3f4f6); }
+.entity-panel__tag { padding: 1px 6px; border-radius: 6px; font-size: 11px; background: var(--mc-bg-subtle); }
 .entity-panel__list { margin: 0; padding: 0; list-style: none; font-size: 12px; }
 .entity-panel__list li { padding: 2px 0; }
 .entity-panel__pred { color: var(--mc-text-tertiary); margin-right: 6px; }
 .entity-panel__rel-target { font-weight: 500; }
-.entity-panel__link { color: var(--mc-primary, #5b8ff9); cursor: pointer; }
+.entity-panel__link { color: var(--mc-primary); cursor: pointer; }
 .entity-panel__link:hover { text-decoration: underline; }
 </style>

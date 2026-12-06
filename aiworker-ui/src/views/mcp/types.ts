@@ -7,7 +7,13 @@ export interface McpServer {
   id: number
   name: string
   description: string
-  transport: 'stdio' | 'sse' | 'streamable_http'
+  transport: 'stdio' | 'sse' | 'streamable_http' | 'internal'
+  /** 'external' (operator-configured) or 'datasource' (auto-managed). */
+  serverType?: 'external' | 'datasource' | string
+  /** Owning datasource id when serverType === 'datasource'. */
+  datasourceId?: number | null
+  /** True when the server is scoped to one business resource (datasource). */
+  exclusiveBinding?: boolean
   url: string
   headersJson: string
   command: string

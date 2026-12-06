@@ -77,6 +77,17 @@ public class StateGraphReActAgent extends BaseAgent implements StructuredStreamC
         this.persistEveryIterationReasoning = persistEveryIterationReasoning;
     }
 
+    /**
+     * Optional SOP router. Invoked once per turn before the graph runs; it
+     * activates a published SOP only when the conversation has none yet.
+     * Setter injection keeps the existing constructors source-compatible.
+     */
+    private com.aiworker.sop.service.SopRouterService sopRouterService;
+
+    public void setSopRouterService(com.aiworker.sop.service.SopRouterService sopRouterService) {
+        this.sopRouterService = sopRouterService;
+    }
+
     public StateGraphReActAgent(ChatClient chatClient, ConversationService conversationService,
                                 CompiledGraph compiledGraph,
                                 org.springframework.ai.chat.model.ChatModel chatModel,
@@ -584,6 +595,22 @@ public class StateGraphReActAgent extends BaseAgent implements StructuredStreamC
     }
 
     private Map<String, Object> buildInitialState(String userMessage, String conversationId) {
+        // SOP router: activate a published SOP on the first matching turn.
+        // Fail-open — routing failures must never block the normal ReAct path.
+        if (sopRouterService != null && conversationId != null && !conversationId.isBlank()) {
+            try {
+                Long parsedAgentId = null;
+                try {
+                    parsedAgentId = Long.valueOf(agentId);
+                } catch (Exception ignored) {
+                    // agentId may be a non-numeric label in tests
+                }
+                sopRouterService.routeIfIdle(conversationId, parsedAgentId, userMessage);
+            } catch (Exception e) {
+                log.warn("[SOP] Router failed for conversation {}: {}", conversationId, e.getMessage());
+            }
+        }
+
         // 加载会话历史
         List<Message> historyMessages = buildConversationHistory(conversationId, userMessage);
 
@@ -653,7 +680,9 @@ public class StateGraphReActAgent extends BaseAgent implements StructuredStreamC
         inputs.put(REASONING_TOKENS, 0);
         inputs.put(RUNTIME_MODEL_NAME, modelName != null ? modelName : "");
         inputs.put(RUNTIME_PROVIDER_ID, runtimeProviderId != null ? runtimeProviderId : "");
-        inputs.put(TRACE_ID, UUID.randomUUID().toString().substring(0, 8));
+        inputs.put(TRACE_ID, com.aiworker.common.observability.TraceContext.current() != null
+                ? com.aiworker.common.observability.TraceContext.current()
+                : UUID.randomUUID().toString().substring(0, 8));
 
         // Multimodal sidecar routing — null when the turn carries no media or
         // the primary model already covers the modalities. Stored as a Map so

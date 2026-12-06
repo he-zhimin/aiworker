@@ -30,6 +30,13 @@ public class WikiContextService {
     private final WikiProperties properties;
 
     /**
+     * Optional OKF concept index. Field-injected (not final) so existing
+     * constructor-based unit tests keep compiling; absent in minimal setups.
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.aiworker.wiki.okf.OkfConceptSearchService okfConceptSearchService;
+
+    /**
      * Continuation / acknowledgement tokens. When the user message reduces to
      * one of these the per-turn retrieval is skipped — these queries carry no
      * topical signal and the retriever otherwise returns whichever pages
@@ -84,6 +91,34 @@ public class WikiContextService {
         List<PageSearchResult> hits = hybridRetriever.search(kbId, userMessage, "hybrid", 5);
         if (hits.isEmpty()) {
             return "";
+        }
+
+        // OKF concept-first routing: when enabled, keep only chunk/page hits
+        // whose page also cleared the cheap concept scoring pass. This both
+        // improves precision and mirrors the bundle's "find the page first"
+        // navigation model. Falls back to the unfiltered hits when the
+        // concept pass yields nothing (never makes recall worse).
+        if (okfConceptSearchService != null
+                && properties.getOkf() != null
+                && properties.getOkf().getConceptFirstEnabled()) {
+            try {
+                List<WikiPageEntity> concepts =
+                        okfConceptSearchService.searchPages(kbId, userMessage, 5);
+                if (!concepts.isEmpty()) {
+                    Set<String> slugs = concepts.stream()
+                            .map(WikiPageEntity::getSlug)
+                            .filter(s -> s != null && !s.isBlank())
+                            .collect(java.util.stream.Collectors.toSet());
+                    List<PageSearchResult> focused = hits.stream()
+                            .filter(h -> h.slug() != null && slugs.contains(h.slug()))
+                            .toList();
+                    if (!focused.isEmpty()) {
+                        hits = focused;
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("[WikiContext] Concept-first routing failed for kb {}: {}", kbId, e.getMessage());
+            }
         }
 
         // Drop tail hits that score far below the top hit so a single strong

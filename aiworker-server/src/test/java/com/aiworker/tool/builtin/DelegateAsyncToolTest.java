@@ -61,6 +61,7 @@ class DelegateAsyncToolTest {
     @Mock private SubagentRegistry subagentRegistry;
     @Mock private AuditEventService auditEventService;
     @Mock private AsyncTaskService asyncTaskService;
+    @Mock private com.aiworker.agent.delegation.DelegationBoundaryService delegationBoundary;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private DelegateAgentTool tool;
@@ -70,7 +71,11 @@ class DelegateAsyncToolTest {
         tool = new DelegateAgentTool(
                 agentService, agentMapper, streamTracker, conversationService,
                 objectMapper, subagentRegistry, auditEventService, asyncTaskService,
-                new com.aiworker.agent.delegation.DelegatedUsageAccumulator());
+                new com.aiworker.agent.delegation.DelegatedUsageAccumulator(), delegationBoundary);
+        when(delegationBoundary.evaluate(any(), any()))
+                .thenReturn(com.aiworker.agent.delegation.DelegationBoundaryService.Decision.allow(
+                        com.aiworker.agent.delegation.DelegationBoundaryService.Outcome.SAME_TEAM, "test"));
+        when(delegationBoundary.filterVisible(any(), any())).thenAnswer(inv -> inv.getArgument(1));
         // resolveParentConversationId reads from ToolExecutionContext first;
         // seed it so the async delegation has a parent to attach the task to.
         ToolExecutionContext.set("parent-conv-1", "user-1");

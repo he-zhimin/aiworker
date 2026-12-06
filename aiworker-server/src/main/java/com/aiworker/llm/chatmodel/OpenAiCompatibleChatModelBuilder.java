@@ -262,6 +262,15 @@ public class OpenAiCompatibleChatModelBuilder implements ChatModelBuilder {
             });
         }
 
+        // SSE 不能带 Connection: close（用户没显式配置时才剥离）。JDK HttpClient 在
+        // 请求头带 Connection: close 时会在写完请求后立即 shutdownOutput，Node 系网关
+        // （llhttp）把这次 FIN 当成解析错误回一个空 400，与流式响应竞速；实测 60 并发下
+        // 约一半流的 done 状态是 error。复用连接后的死 socket 由 CONNECT_ERROR 的亚秒重试
+        // 兜底，见 NodeStreamingChatHelper。
+        if (!hasConfiguredHeader(kwargs, "Connection")) {
+            webClientBuilder = webClientBuilder.filter(stripConnectionHeaderFilter());
+        }
+
         boolean kimiSearchEnabled = isKimiProvider(provider)
                 && Boolean.TRUE.equals(kwargs.get("enableSearch"));
 
@@ -352,12 +361,17 @@ public class OpenAiCompatibleChatModelBuilder implements ChatModelBuilder {
     private MultiValueMap<String, String> buildOpenAiHeaders(Map<String, Object> kwargs) {
         LinkedMultiValueMap<String, String> headers = new LinkedMultiValueMap<>();
         headers.add("User-Agent", "aiworker/1.0");
-        // Force a fresh TCP connection per request (no keep-alive pooling). Self-hosted
-        // OpenAI-compatible gateways frequently idle-close connections faster than the
-        // JDK HttpClient evicts them from its pool, so a reused-but-dead socket gets reset
-        // by the peer before any response byte arrives — "header parser received no bytes".
-        // This mirrors curl's one-connection-per-call behavior. "Connection" is a JDK
-        // restricted header, enabled at startup via jdk.httpclient.allowRestrictedHeaders.
+        // Force a fresh TCP connection per REST (sync) call — no keep-alive pooling.
+        // Self-hosted OpenAI-compatible gateways frequently idle-close connections
+        // faster than the JDK HttpClient evicts them from its pool, so a reused-but-dead
+        // socket gets reset by the peer before any response byte arrives — "header parser
+        // received no bytes". This mirrors curl's one-connection-per-call behavior.
+        // "Connection" is a JDK restricted header, enabled at startup via
+        // jdk.httpclient.allowRestrictedHeaders.
+        // SSE requests strip this header again in build(): the JDK half-closes the
+        // socket right after writing the request, which Node-based gateways answer
+        // with a spurious 400 racing the stream. Stale pooled sockets on the SSE
+        // path are absorbed by CONNECT_ERROR's sub-second retry instead.
         // A user-supplied Connection header in kwargs.headers overrides this (set() below).
         headers.add("Connection", "close");
         Object headerObject = kwargs.get("headers");
@@ -387,6 +401,33 @@ public class OpenAiCompatibleChatModelBuilder implements ChatModelBuilder {
             });
         }
         return result;
+    }
+
+    /** Whether {@code generateKwargs.headers} carries a header (case-insensitive). */
+    private static boolean hasConfiguredHeader(Map<String, Object> kwargs, String name) {
+        Object headerObject = kwargs.get("headers");
+        if (!(headerObject instanceof Map<?, ?> headerMap)) {
+            return false;
+        }
+        return headerMap.keySet().stream()
+                .anyMatch(key -> key != null && name.equalsIgnoreCase(String.valueOf(key)));
+    }
+
+    /**
+     * SSE-only filter that removes a {@code Connection} header. See the call site
+     * in {@link #build} for why: the JDK HttpClient half-closes the socket when
+     * the header is present, and Node-based gateways (llhttp) answer that FIN
+     * with a spurious empty 400 that races the streaming response.
+     */
+    static org.springframework.web.reactive.function.client.ExchangeFilterFunction
+            stripConnectionHeaderFilter() {
+        return org.springframework.web.reactive.function.client.ExchangeFilterFunction.ofRequestProcessor(
+                request -> reactor.core.publisher.Mono.just(
+                        request.headers().containsKey("Connection")
+                                ? org.springframework.web.reactive.function.client.ClientRequest.from(request)
+                                        .headers(h -> h.remove("Connection"))
+                                        .build()
+                                : request));
     }
 
     // Trailing "/v{digits}" segment in a base URL — the OpenAI-compatible convention
@@ -429,11 +470,7 @@ public class OpenAiCompatibleChatModelBuilder implements ChatModelBuilder {
      * layer takes over once it times out).
      */
     private RestClient.Builder applyHttpTimeouts(RestClient.Builder builder, Integer readTimeoutOverride) {
-        HttpClient httpClient = HttpClient.newBuilder()
-                .connectTimeout(HttpTimeouts.CONNECT_TIMEOUT)
-                .version(HttpClient.Version.HTTP_1_1)
-                .build();
-        JdkClientHttpRequestFactory rf = new JdkClientHttpRequestFactory(httpClient);
+        JdkClientHttpRequestFactory rf = new JdkClientHttpRequestFactory(LlmHttpClient.sharedHttp1());
         rf.setReadTimeout(HttpTimeouts.resolveReadTimeout(readTimeoutOverride));
         return builder.requestFactory(rf);
     }
@@ -453,12 +490,8 @@ public class OpenAiCompatibleChatModelBuilder implements ChatModelBuilder {
         // llama.cpp, ollama — all uvicorn/ASGI based) only speak HTTP/1.1 over
         // cleartext and slam the socket on the JDK client's default H2C upgrade
         // probe, surfacing as "header parser received no bytes" with no body sent.
-        HttpClient httpClient = HttpClient.newBuilder()
-                .connectTimeout(HttpTimeouts.CONNECT_TIMEOUT)
-                .version(HttpClient.Version.HTTP_1_1)
-                .build();
         org.springframework.http.client.reactive.JdkClientHttpConnector connector =
-                new org.springframework.http.client.reactive.JdkClientHttpConnector(httpClient);
+                new org.springframework.http.client.reactive.JdkClientHttpConnector(LlmHttpClient.sharedHttp1());
         connector.setReadTimeout(HttpTimeouts.resolveReadTimeout(readTimeoutOverride));
         return builder.clientConnector(connector);
     }
@@ -466,8 +499,14 @@ public class OpenAiCompatibleChatModelBuilder implements ChatModelBuilder {
     // ==================== logging ====================
 
     private void logOpenAiRequest(ModelProviderEntity provider, OpenAiApi.ChatCompletionRequest chatRequest) {
+        // The body carries the full system prompt and every tool schema — hundreds
+        // of KB per turn. Serializing and writing it at INFO blocked the sync file
+        // appender and leaked prompts into logs; keep it opt-in for debugging.
+        if (!log.isDebugEnabled()) {
+            return;
+        }
         try {
-            log.info("OpenAI-compatible request: provider={}, body={}",
+            log.debug("OpenAI-compatible request: provider={}, body={}",
                     provider.getProviderId(), objectMapper.writeValueAsString(chatRequest));
         } catch (Exception e) {
             log.warn("Failed to serialize OpenAI-compatible request for {}: {}",

@@ -6,26 +6,31 @@
         <p class="panel-desc">{{ t('wiki.transformations.desc') }}</p>
       </div>
       <div class="header-actions">
-        <button class="btn-primary" :disabled="!store.currentKB" @click="openCreate">
+        <button class="mc-btn mc-btn--primary" :disabled="!store.currentKB" @click="openCreate">
           + {{ t('wiki.transformations.createBtn') }}
         </button>
       </div>
     </header>
 
-    <div v-if="loading" class="state-row">
-      <el-icon class="is-loading"><Loading /></el-icon>
-      <span>{{ t('common.loading') }}</span>
-    </div>
+    <McStateView
+      v-if="loading"
+      state="loading"
+      :title="t('common.loading')"
+    />
 
-    <div v-else-if="error" class="state-row state-row--error">
-      <el-icon><WarningFilled /></el-icon>
-      <span>{{ error }}</span>
-      <button class="btn-secondary" @click="loadAll">{{ t('common.retry', 'Retry') }}</button>
-    </div>
+    <McStateView
+      v-else-if="error"
+      state="error"
+      :title="error"
+      :retry-text="t('common.retry', 'Retry')"
+      @retry="loadAll"
+    />
 
-    <div v-else-if="templates.length === 0" class="state-row state-row--empty">
-      <span>{{ t('wiki.transformations.empty') }}</span>
-    </div>
+    <McStateView
+      v-else-if="templates.length === 0"
+      state="empty"
+      :title="t('wiki.transformations.empty')"
+    />
 
     <div v-else class="templates-list">
       <article v-for="tpl in templates" :key="tpl.id" class="template-card">
@@ -71,22 +76,22 @@
             </option>
           </select>
           <button
-            class="btn-primary"
+            class="mc-btn mc-btn--primary"
             :disabled="!selectedRawByTemplate[tpl.id] || runningTemplateId === tpl.id"
             @click="onApply(tpl)"
           >
             <span v-if="runningTemplateId === tpl.id">{{ t('wiki.transformations.running') }}</span>
             <span v-else>{{ t('wiki.transformations.runApply') }}</span>
           </button>
-          <button class="btn-secondary"
+          <button class="mc-btn mc-btn--secondary"
                   :disabled="aggregatingTemplateId === tpl.id"
                   @click="onAggregate(tpl)">
             {{ aggregatingTemplateId === tpl.id
                 ? t('wiki.transformations.aggregating')
                 : t('wiki.transformations.aggregateBtn') }}
           </button>
-          <button class="btn-secondary" @click="openEdit(tpl)">{{ t('wiki.transformations.editBtn') }}</button>
-          <button class="btn-secondary btn-danger" @click="onDelete(tpl)">{{ t('wiki.transformations.deleteBtn') }}</button>
+          <button class="mc-btn mc-btn--secondary" @click="openEdit(tpl)">{{ t('wiki.transformations.editBtn') }}</button>
+          <button class="mc-btn mc-btn--secondary btn-danger" @click="onDelete(tpl)">{{ t('wiki.transformations.deleteBtn') }}</button>
         </div>
 
         <div v-if="runsByTemplate[tpl.id]?.length" class="runs-list">
@@ -94,7 +99,7 @@
             <div class="runs-title">{{ t('wiki.transformations.runs') }}</div>
             <button
               v-if="selectedForCompare[tpl.id]?.length === 2"
-              class="btn-secondary btn-compare"
+              class="mc-btn mc-btn--secondary btn-compare"
               @click="openCompare(tpl)"
             >
               {{ t('wiki.transformations.compareBtn') }} ({{ selectedForCompare[tpl.id].length }})
@@ -130,7 +135,7 @@
               <div class="run-actions">
                 <button
                   v-if="!run.outputPageId"
-                  class="btn-secondary"
+                  class="mc-btn mc-btn--secondary"
                   :disabled="savingRunId === run.id"
                   @click="onSaveRunAsPage(tpl, run)"
                 >
@@ -140,12 +145,12 @@
                 </button>
                 <button
                   v-else
-                  class="btn-secondary"
+                  class="mc-btn mc-btn--secondary"
                   @click="onOpenSavedPage(run)"
                 >
                   {{ t('wiki.transformations.openPage') }}
                 </button>
-                <button class="btn-secondary" :disabled="rerunningRunId === run.id" @click="onRerun(tpl, run)">
+                <button class="mc-btn mc-btn--secondary" :disabled="rerunningRunId === run.id" @click="onRerun(tpl, run)">
                   {{ rerunningRunId === run.id
                       ? t('wiki.transformations.rerunning')
                       : t('wiki.transformations.rerunBtn') }}
@@ -155,7 +160,7 @@
             </template>
             <template v-else-if="run.status === 'failed' || run.status === 'cancelled'">
               <div class="run-actions">
-                <button class="btn-secondary" :disabled="rerunningRunId === run.id" @click="onRerun(tpl, run)">
+                <button class="mc-btn mc-btn--secondary" :disabled="rerunningRunId === run.id" @click="onRerun(tpl, run)">
                   {{ rerunningRunId === run.id
                       ? t('wiki.transformations.rerunning')
                       : t('wiki.transformations.rerunBtn') }}
@@ -165,7 +170,7 @@
             </template>
             <template v-else>
               <div class="run-actions">
-                <button class="btn-secondary btn-danger"
+                <button class="mc-btn mc-btn--secondary btn-danger"
                         :disabled="cancellingRunId === run.id"
                         @click="onCancelRun(tpl, run)">
                   {{ cancellingRunId === run.id
@@ -298,8 +303,8 @@
         </div>
 
         <div class="modal-actions">
-          <button class="btn-secondary" @click="closeEditor">{{ t('wiki.transformations.cancelBtn') }}</button>
-          <button class="btn-primary" :disabled="saving" @click="onSave">
+          <button class="mc-btn mc-btn--secondary" @click="closeEditor">{{ t('wiki.transformations.cancelBtn') }}</button>
+          <button class="mc-btn mc-btn--primary" :disabled="saving" @click="onSave">
             {{ saving ? t('common.loading') : t('wiki.transformations.saveBtn') }}
           </button>
         </div>
@@ -334,7 +339,7 @@
           </article>
         </div>
         <div class="modal-actions">
-          <button class="btn-secondary" @click="closeCompare">{{ t('wiki.transformations.cancelBtn') }}</button>
+          <button class="mc-btn mc-btn--secondary" @click="closeCompare">{{ t('wiki.transformations.cancelBtn') }}</button>
         </div>
       </div>
     </div>
@@ -345,9 +350,9 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { mcToast } from '@/composables/useMcToast'
-import { Loading, WarningFilled } from '@element-plus/icons-vue'
 import { wikiApi, modelApi } from '@/api/index'
 import { useWikiStore, type WikiRawMaterial } from '@/stores/useWikiStore'
+import McStateView from '@/components/common/McStateView.vue'
 
 interface WikiTransformation {
   id: number
@@ -810,44 +815,18 @@ onMounted(async () => {
   flex-wrap: wrap;
 }
 .header-text { flex: 1; min-width: 240px; }
-.header-actions { display: flex; gap: 8px; }
+.header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .panel-title { font-size: 18px; font-weight: 700; margin: 0 0 4px; color: var(--mc-text-primary); }
 .panel-desc { font-size: 13px; color: var(--mc-text-secondary); margin: 0; line-height: 1.5; }
 
-.btn-primary, .btn-secondary {
-  border-radius: 8px;
-  padding: 7px 14px;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.15s;
-  border: 1px solid transparent;
-}
-.btn-primary { background: var(--mc-primary); color: white; }
-.btn-primary:hover:not(:disabled) { background: var(--mc-primary-hover); }
-.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
-.btn-secondary { background: var(--mc-bg-elevated); color: var(--mc-text-primary); border-color: var(--mc-border); }
-.btn-secondary:hover:not(:disabled) { background: var(--mc-bg-sunken); }
-.btn-danger:hover { color: var(--el-color-danger); border-color: var(--el-color-danger-light-5); }
-
-.state-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 24px;
-  background: var(--mc-bg-muted);
-  border-radius: 10px;
-  color: var(--mc-text-secondary);
-  font-size: 14px;
-}
-.state-row--error { color: var(--el-color-danger); background: var(--el-color-danger-light-9); }
-.state-row--empty { justify-content: center; }
+.btn-danger { color: var(--mc-danger); }
+.btn-danger:hover:not(:disabled) { border-color: var(--mc-danger); color: var(--mc-danger); }
 
 .templates-list { display: flex; flex-direction: column; gap: 12px; }
 .template-card {
-  background: var(--mc-bg-elevated);
+  background: var(--mc-card-bg);
   border: 1px solid var(--mc-border-light);
-  border-radius: 10px;
+  border-radius: var(--mc-radius-lg);
   padding: 14px 16px;
   display: flex;
   flex-direction: column;
@@ -876,18 +855,19 @@ onMounted(async () => {
 .template-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .raw-select {
   padding: 7px 10px;
-  border-radius: 8px;
+  border-radius: var(--mc-radius-sm);
   border: 1px solid var(--mc-border);
   background: var(--mc-bg-elevated);
   color: var(--mc-text-primary);
   font-size: 13px;
   min-width: 220px;
 }
+.raw-select:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 
 .runs-list { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px dashed var(--mc-border-light); }
-.runs-head-row { display: flex; align-items: center; gap: 10px; }
+.runs-head-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .runs-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--mc-text-tertiary); flex: 1; }
-.btn-compare { font-size: 12px; padding: 4px 12px; }
+.btn-compare { font-size: 12px; min-height: 26px; padding: 0 12px; }
 .compare-hint { font-size: 11px; color: var(--mc-text-tertiary); }
 .compare-check { margin-right: 6px; accent-color: var(--mc-primary); cursor: pointer; }
 .run-item summary {
@@ -895,10 +875,12 @@ onMounted(async () => {
   display: flex;
   gap: 8px;
   align-items: center;
+  flex-wrap: wrap;
   font-size: 12px;
   color: var(--mc-text-secondary);
   padding: 4px 0;
 }
+.run-item summary:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 .run-status {
   font-size: 10px;
   text-transform: uppercase;
@@ -907,8 +889,8 @@ onMounted(async () => {
   font-weight: 600;
   letter-spacing: 0.04em;
 }
-.run-status--completed { background: var(--el-color-success-light-9); color: var(--el-color-success); }
-.run-status--failed { background: var(--el-color-danger-light-9); color: var(--el-color-danger); }
+.run-status--completed { background: var(--mc-success-bg); color: var(--mc-success); }
+.run-status--failed { background: var(--mc-danger-bg); color: var(--mc-danger); }
 .run-status--running, .run-status--pending { background: var(--mc-bg-muted); color: var(--mc-text-secondary); }
 .run-status--cancelled { background: var(--mc-bg-muted); color: var(--mc-text-tertiary); }
 .run-meta { color: var(--mc-text-tertiary); }
@@ -926,7 +908,8 @@ onMounted(async () => {
   overflow-y: auto;
 }
 .run-output--muted { color: var(--mc-text-tertiary); font-style: italic; }
-.run-actions { display: flex; gap: 8px; padding: 8px 0 6px; }
+.run-actions { display: flex; gap: 8px; padding: 8px 0 6px; flex-wrap: wrap; }
+.run-actions .mc-btn { min-height: 28px; padding: 0 12px; font-size: 12px; }
 .run-saved-badge {
   font-size: 10px;
   text-transform: uppercase;
@@ -934,16 +917,17 @@ onMounted(async () => {
   padding: 2px 8px;
   border-radius: 4px;
   background: var(--mc-primary);
-  color: white;
+  color: var(--mc-text-inverse);
   margin-left: auto;
   white-space: nowrap;
 }
 .run-error {
   margin-top: 6px;
   padding: 10px 12px;
-  background: var(--el-color-danger-light-9);
-  color: var(--el-color-danger);
-  border-radius: 8px;
+  background: var(--mc-danger-bg);
+  color: var(--mc-danger);
+  border: 1px solid var(--mc-danger-border);
+  border-radius: var(--mc-radius-sm);
   font-size: 12px;
   white-space: pre-wrap;
 }
@@ -952,7 +936,7 @@ onMounted(async () => {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.45);
+  background: var(--transformations-panel-modal-overlay-bg);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -960,13 +944,14 @@ onMounted(async () => {
 }
 .modal {
   width: min(640px, 90vw);
-  background: var(--mc-bg-elevated);
-  border-radius: 14px;
+  background: var(--mc-card-bg);
+  border: 1px solid var(--mc-border);
+  border-radius: var(--mc-radius-xl);
   display: flex;
   flex-direction: column;
   max-height: 90vh;
   overflow: hidden;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--mc-shadow-strong);
 }
 .modal--compare { width: min(1200px, 96vw); }
 .compare-body { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 14px 16px; overflow-y: auto; }
@@ -1017,7 +1002,10 @@ onMounted(async () => {
   cursor: pointer;
   color: var(--mc-text-secondary);
   line-height: 1;
+  border-radius: var(--mc-radius-sm);
 }
+.modal-close:hover { color: var(--mc-text-primary); }
+.modal-close:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 .modal-body { padding: 16px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
 .modal-actions {
   display: flex;
@@ -1031,7 +1019,7 @@ onMounted(async () => {
 .field-label { font-size: 12px; color: var(--mc-text-secondary); font-weight: 500; }
 .field-input, .field-textarea {
   border: 1px solid var(--mc-border);
-  border-radius: 8px;
+  border-radius: var(--mc-radius-sm);
   padding: 8px 10px;
   font-size: 13px;
   background: var(--mc-bg-elevated);
@@ -1040,6 +1028,7 @@ onMounted(async () => {
   width: 100%;
   box-sizing: border-box;
 }
+.field-input:focus-visible, .field-textarea:focus-visible { outline: 2px solid var(--mc-primary); outline-offset: 2px; }
 .field-textarea { font-family: var(--mc-font-mono, ui-monospace, Menlo, monospace); resize: vertical; }
 .field-hint { font-size: 11px; color: var(--mc-text-tertiary); }
 .field-row { display: flex; gap: 16px; }

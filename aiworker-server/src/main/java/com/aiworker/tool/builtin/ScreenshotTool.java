@@ -17,6 +17,7 @@ import org.springframework.lang.Nullable;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
+import com.aiworker.agent.context.ChatOrigin;
 import com.aiworker.auth.service.AuthService;
 import com.aiworker.tool.browser.BrowserLauncher;
 import com.aiworker.tool.document.FilenameSanitizer;
@@ -90,7 +91,7 @@ public class ScreenshotTool {
             return "Error: only relative in-app paths are allowed (must start with '/', no scheme/host). Got: " + path;
         }
 
-        String token = mintToken();
+        String token = mintToken(ctx);
         if (token == null || token.isBlank()) {
             return "Error: could not mint an auth token to render the console (no resolvable user).";
         }
@@ -153,15 +154,22 @@ public class ScreenshotTool {
         }
     }
 
-    /** Mint a token for the current user, falling back to the default admin. */
+    /**
+     * Mint a token for the user driving the conversation. Resolves the
+     * SecurityContext first (sync tool calls), then the ChatOrigin carried in
+     * the ToolContext (async agent threads). Returns null when no authenticated
+     * account can be identified — never falls back to a privileged account.
+     */
     @Nullable
-    private String mintToken() {
+    private String mintToken(@Nullable ToolContext ctx) {
         String username = currentUsername();
-        String token = username != null ? authService.renewToken(username) : null;
-        if (token == null) {
-            token = authService.renewToken("admin");
+        if (username == null) {
+            String requester = ChatOrigin.from(ctx).requesterId();
+            if (requester != null && !requester.isBlank()) {
+                username = requester;
+            }
         }
-        return token;
+        return username != null ? authService.renewToken(username) : null;
     }
 
     @Nullable
@@ -173,7 +181,8 @@ public class ScreenshotTool {
                 return auth.getName();
             }
         } catch (Exception ignored) {
-            // Async agent thread may have no security context — fall back to admin.
+            // Async agent thread may have no security context — the caller then
+            // falls back to the ChatOrigin requester, never to a privileged account.
         }
         return null;
     }

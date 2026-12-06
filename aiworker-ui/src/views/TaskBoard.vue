@@ -1,133 +1,139 @@
 <template>
-  <div class="page-container">
-    <div class="page-shell">
-      <div class="page-header">
-        <div class="page-lead">
-          <div class="page-kicker">{{ t('taskBoard.kicker') }}</div>
-          <h1 class="page-title">{{ t('taskBoard.title') }}</h1>
-          <p class="page-desc">{{ t('taskBoard.desc') }}</p>
-        </div>
-        <div class="header-actions">
-          <button class="action-btn" :disabled="loading" @click="fetchData">
-            {{ t('taskBoard.refresh') }}
-          </button>
-          <button class="action-btn" :disabled="loading" @click="reconcile">
-            {{ t('taskBoard.reconcile') }}
-          </button>
-        </div>
-      </div>
-
-      <div class="page-body">
-        <div class="board-filters">
-          <el-select
-            v-model="sources"
-            multiple
-            collapse-tags
-            clearable
-            :placeholder="t('taskBoard.filterSource')"
-            style="min-width: 240px"
-          >
-            <el-option
-              v-for="s in sourceOptions"
-              :key="s"
-              :label="t(`taskBoard.source.${s}`)"
-              :value="s"
-            />
-          </el-select>
-
-          <el-select
-            v-model="statuses"
-            multiple
-            collapse-tags
-            clearable
-            :placeholder="t('taskBoard.filterStatus')"
-            style="min-width: 260px"
-          >
-            <el-option
-              v-for="s in statusOptions"
-              :key="s"
-              :label="t(`taskBoard.status.${s}`)"
-              :value="s"
-            />
-          </el-select>
-
-          <el-input
-            v-model="agentId"
-            clearable
-            :placeholder="t('taskBoard.filterAgent')"
-            style="max-width: 200px"
-          />
-        </div>
-
-        <div v-if="stats" class="summary-cards">
-          <div class="summary-card">
-            <div class="card-kicker">{{ t('taskBoard.stats.total') }}</div>
-            <div class="card-value">{{ stats.total }}</div>
-          </div>
-          <div class="summary-card">
-            <div class="card-kicker">{{ t('taskBoard.stats.actionable') }}</div>
-            <div class="card-value">{{ stats.actionable }}</div>
-          </div>
-          <div class="summary-card">
-            <div class="card-kicker">{{ t('taskBoard.stats.withFailures') }}</div>
-            <div class="card-value">{{ stats.withFailures }}</div>
-          </div>
-        </div>
-
-        <div v-if="loading && !rows.length" class="loading-state">
-          <div class="spinner"></div>
-          <p>{{ t('taskBoard.loading') }}</p>
-        </div>
-
-        <div v-else-if="error" class="empty-state">
-          <span class="empty-icon">⚠️</span>
-          <p>{{ error }}</p>
-          <button class="action-btn" @click="fetchData">{{ t('taskBoard.refresh') }}</button>
-        </div>
-
-        <el-table v-else :data="rows" stripe size="default" empty-text="">
-          <el-table-column :label="t('taskBoard.column.title')" min-width="260">
-            <template #default="{ row }">
-              <span class="board-title">{{ row.title || row.sourceId }}</span>
-            </template>
-          </el-table-column>
-
-          <el-table-column :label="t('taskBoard.column.source')" width="120">
-            <template #default="{ row }">
-              {{ t(`taskBoard.source.${row.sourceType}`) }}
-            </template>
-          </el-table-column>
-
-          <el-table-column :label="t('taskBoard.column.status')" width="170">
-            <template #default="{ row }">
-              <span class="status-tag" :class="statusClass(row.status)">
-                {{ t(`taskBoard.status.${row.status}`) }}
-                <span v-if="row.failureCount" class="fail-badge">+{{ row.failureCount }}</span>
-              </span>
-              <div v-if="row.waitingReason" class="waiting-hint">
-                {{ t(`taskBoard.waiting.${row.waitingReason}`) }}
-              </div>
-            </template>
-          </el-table-column>
-
-          <el-table-column :label="t('taskBoard.column.agent')" width="140">
-            <template #default="{ row }">{{ row.agentId || '—' }}</template>
-          </el-table-column>
-
-          <el-table-column :label="t('taskBoard.column.channel')" width="110">
-            <template #default="{ row }">{{ row.channel || '—' }}</template>
-          </el-table-column>
-
-          <el-table-column :label="t('taskBoard.column.started')" width="180">
-            <template #default="{ row }">{{ formatTime(row.startedAt) }}</template>
-          </el-table-column>
-
-          <template #empty>
-            <div class="empty-state">
-              <p>{{ t('taskBoard.empty') }}</p>
-            </div>
+  <div class="mc-page-shell">
+    <div class="mc-page-frame">
+      <div class="mc-page-inner taskboard-page">
+        <McPageHeader
+          :kicker="t('taskBoard.kicker')"
+          :title="t('taskBoard.title')"
+          :description="t('taskBoard.desc')"
+        >
+          <template #actions>
+            <button class="mc-btn mc-btn--secondary" :disabled="loading" @click="fetchData">
+              {{ t('taskBoard.refresh') }}
+            </button>
+            <button class="mc-btn mc-btn--secondary" :disabled="loading" @click="reconcile">
+              {{ t('taskBoard.reconcile') }}
+            </button>
           </template>
-        </el-table>
+        </McPageHeader>
+
+        <div class="page-body">
+          <div class="board-filters mc-table-toolbar">
+            <el-select
+              v-model="sources"
+              multiple
+              collapse-tags
+              clearable
+              :placeholder="t('taskBoard.filterSource')"
+              style="min-width: 240px"
+            >
+              <el-option
+                v-for="s in sourceOptions"
+                :key="s"
+                :label="t(`taskBoard.source.${s}`)"
+                :value="s"
+              />
+            </el-select>
+
+            <el-select
+              v-model="statuses"
+              multiple
+              collapse-tags
+              clearable
+              :placeholder="t('taskBoard.filterStatus')"
+              style="min-width: 260px"
+            >
+              <el-option
+                v-for="s in statusOptions"
+                :key="s"
+                :label="t(`taskBoard.status.${s}`)"
+                :value="s"
+              />
+            </el-select>
+
+            <el-input
+              v-model="agentId"
+              clearable
+              :placeholder="t('taskBoard.filterAgent')"
+              style="max-width: 200px"
+            />
+          </div>
+
+          <div v-if="stats" class="summary-cards">
+            <div class="summary-card mc-surface-card">
+              <div class="card-kicker">{{ t('taskBoard.stats.total') }}</div>
+              <div class="card-value">{{ stats.total }}</div>
+            </div>
+            <div class="summary-card mc-surface-card">
+              <div class="card-kicker">{{ t('taskBoard.stats.actionable') }}</div>
+              <div class="card-value">{{ stats.actionable }}</div>
+            </div>
+            <div class="summary-card mc-surface-card">
+              <div class="card-kicker">{{ t('taskBoard.stats.withFailures') }}</div>
+              <div class="card-value">{{ stats.withFailures }}</div>
+            </div>
+          </div>
+
+          <McStateView
+            v-if="loading && !rows.length"
+            state="loading"
+            :title="t('taskBoard.loading')"
+          />
+
+          <McStateView
+            v-else-if="error"
+            state="error"
+            :description="error"
+            :retry-text="t('taskBoard.refresh')"
+            @retry="fetchData"
+          />
+
+          <div v-else class="mc-table-container">
+            <el-table :data="rows" stripe size="default" empty-text="">
+              <el-table-column :label="t('taskBoard.column.title')" min-width="260">
+                <template #default="{ row }">
+                  <span class="board-title">{{ row.title || row.sourceId }}</span>
+                </template>
+              </el-table-column>
+
+              <el-table-column :label="t('taskBoard.column.source')" width="120">
+                <template #default="{ row }">
+                  {{ t(`taskBoard.source.${row.sourceType}`) }}
+                </template>
+              </el-table-column>
+
+              <el-table-column :label="t('taskBoard.column.status')" width="170">
+                <template #default="{ row }">
+                  <span class="status-tag" :class="statusClass(row.status)">
+                    {{ t(`taskBoard.status.${row.status}`) }}
+                    <span v-if="row.failureCount" class="fail-badge">+{{ row.failureCount }}</span>
+                  </span>
+                  <div v-if="row.waitingReason" class="waiting-hint">
+                    {{ t(`taskBoard.waiting.${row.waitingReason}`) }}
+                  </div>
+                </template>
+              </el-table-column>
+
+              <el-table-column :label="t('taskBoard.column.agent')" width="140">
+                <template #default="{ row }">{{ row.agentId || '—' }}</template>
+              </el-table-column>
+
+              <el-table-column :label="t('taskBoard.column.channel')" width="110">
+                <template #default="{ row }">{{ row.channel || '—' }}</template>
+              </el-table-column>
+
+              <el-table-column :label="t('taskBoard.column.started')" width="180">
+                <template #default="{ row }">{{ formatTime(row.startedAt) }}</template>
+              </el-table-column>
+
+              <template #empty>
+                <div class="empty-state">
+                  <p>{{ t('taskBoard.empty') }}</p>
+                </div>
+              </template>
+            </el-table>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -144,6 +150,8 @@ import type {
   TaskBoardStatusValue,
 } from '@/api/index'
 import { mcToast } from '@/composables/useMcToast'
+import McPageHeader from '@/components/common/McPageHeader.vue'
+import McStateView from '@/components/common/McStateView.vue'
 
 const { t } = useI18n()
 
@@ -259,32 +267,32 @@ onMounted(fetchData)
 }
 
 .status-tag.is-queued {
-  background: rgba(148, 163, 184, 0.14);
-  color: #64748b;
+  background: var(--task-board-status-tag-is-queued-bg);
+  color: var(--task-board-status-tag-is-queued-text);
 }
 .status-tag.is-running {
-  background: rgba(59, 130, 246, 0.14);
-  color: #2563eb;
+  background: var(--task-board-status-tag-is-running-bg);
+  color: var(--task-board-status-tag-is-running-text);
 }
 .status-tag.is-waiting {
-  background: rgba(245, 158, 11, 0.16);
-  color: #b45309;
+  background: var(--task-board-status-tag-is-waiting-bg);
+  color: var(--task-board-status-tag-is-waiting-text);
 }
 .status-tag.is-done {
-  background: rgba(16, 185, 129, 0.14);
-  color: #059669;
+  background: var(--task-board-status-tag-is-done-bg);
+  color: var(--task-board-status-tag-is-done-text);
 }
 .status-tag.is-partial {
-  background: rgba(217, 119, 6, 0.14);
-  color: #c2410c;
+  background: var(--task-board-status-tag-is-partial-bg);
+  color: var(--task-board-status-tag-is-partial-text);
 }
 .status-tag.is-failed {
-  background: rgba(239, 68, 68, 0.14);
-  color: #dc2626;
+  background: var(--task-board-status-tag-is-failed-bg);
+  color: var(--task-board-status-tag-is-failed-text);
 }
 .status-tag.is-cancelled {
-  background: rgba(100, 116, 139, 0.12);
-  color: #94a3b8;
+  background: var(--task-board-status-tag-is-cancelled-bg);
+  color: var(--task-board-status-tag-is-cancelled-text);
 }
 
 .fail-badge {
@@ -295,7 +303,7 @@ onMounted(fetchData)
 .waiting-hint {
   margin-top: 2px;
   font-size: 11px;
-  color: #b45309;
+  color: var(--task-board-waiting-hint-text);
 }
 
 .summary-cards {
@@ -306,8 +314,6 @@ onMounted(fetchData)
 }
 
 .summary-card {
-  border: 1px solid var(--el-border-color-lighter, #ebeef5);
-  border-radius: 10px;
   padding: 12px 14px;
 }
 

@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Agent-callable employee authoring tool.
@@ -142,12 +143,12 @@ public class AgentAuthoringTool {
                 .eq(SkillEntity::getEnabled, true)
                 .eq(SkillEntity::getDeleted, 0)
                 .orderByAsc(SkillEntity::getName));
-        long effectiveWs = workspaceId == null ? 1L : workspaceId;
+        long effectiveWs = WorkspaceDefaults.orDefault(workspaceId);
         List<Map<String, String>> skillCatalog = new ArrayList<>();
         for (SkillEntity s : skills) {
             if (s.getName() == null || s.getName().isBlank()) continue;
             boolean builtin = Boolean.TRUE.equals(s.getBuiltin());
-            long skillWs = s.getWorkspaceId() == null ? 1L : s.getWorkspaceId();
+            long skillWs = WorkspaceDefaults.orDefault(s.getWorkspaceId());
             if (!builtin && skillWs != effectiveWs) continue;
             Map<String, String> m = new LinkedHashMap<>();
             m.put("name", s.getName());
@@ -203,7 +204,7 @@ public class AgentAuthoringTool {
             SkillEntity chosen = matches.stream()
                     .filter(s -> {
                         if (Boolean.TRUE.equals(s.getBuiltin())) return true;
-                        long ws = s.getWorkspaceId() == null ? 1L : s.getWorkspaceId();
+                        long ws = WorkspaceDefaults.orDefault(s.getWorkspaceId());
                         return ws == workspaceId;
                     })
                     .findFirst()

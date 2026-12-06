@@ -137,6 +137,32 @@ Children deny a default set of tools so the tree can't run away:
 
 This default deny list is tunable via `aiworker.delegation.child-denied-tools`.
 
+### Delegation boundaries — team-relationship driven
+
+::: tip New
+Delegation is no longer "any enabled employee can call any other." It is now scoped by **team relationship**, so team collaboration keeps working while employees can't run outside their lane.
+:::
+
+Decision order:
+
+1. **No self-delegation** — an employee can't hand a task to itself (hard rule)
+2. **No cross-workspace delegation** — blocked when the target belongs to another workspace (hard rule)
+3. **Same team allowed** — members of the same team delegate freely; team execution is unchanged
+4. **Allowlist allowed** — an entry `from->to` in `aiworker.delegation.cross-team-allowlist` permits the pair
+5. **Policy fallback** — when `aiworker.delegation.cross-team-policy` is `allow`, everything is permitted (the old behavior)
+6. Otherwise the call is **blocked as cross-team**
+
+When blocked, the model gets an actionable message naming both employees, the reason, and three remedies (put both in one team / add an allowlist entry / switch the policy to allow). `listAvailableAgents` and the "agent not found" hint are filtered through the same boundary, so the model is never shown an employee it cannot call.
+
+Both allow and block decisions are audited (`delegation.cross_team_allowed` / `delegation.blocked`) with the actor recorded as `agent:<name>`.
+
+| Setting | Default | Meaning |
+|---------|---------|---------|
+| `aiworker.delegation.cross-team-policy` | `deny` | `deny` blocks cross-team; `allow` restores open delegation |
+| `aiworker.delegation.cross-team-allowlist` | empty | Comma-separated `from->to` pairs |
+
+Env vars: `AIWORKER_DELEGATION_CROSS_TEAM_POLICY`, `AIWORKER_DELEGATION_CROSS_TEAM_ALLOWLIST`.
+
 Delegation pairs with the [Goals](./goals) system — the parent sets goals, breaks the work down, and delegates sub-tasks; children focus on execution.
 
 ### UI — nested subagent timeline + always-on plan panel

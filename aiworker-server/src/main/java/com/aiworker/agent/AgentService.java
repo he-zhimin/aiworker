@@ -37,6 +37,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * Agent 业务服务
@@ -60,6 +61,11 @@ public class AgentService {
     /** Read-only lookup of a conversation's pinned model. Mapper (not service)
      *  to keep this a leaf dependency with no risk of a bean cycle. */
     private final ConversationMapper conversationMapper;
+
+    /** 同步等待流结束的上限（秒）：aiworker.agent.sync-wait-timeout-secs。
+     *  原为写死的 10 分钟；长任务部署可按需调大。 */
+    @org.springframework.beans.factory.annotation.Value("${aiworker.agent.sync-wait-timeout-secs:600}")
+    private long syncWaitTimeoutSecs = 600;
 
     /** 跨工作区聚合：列出当前用户可见工作区的员工（含工作区名）。 */
     private final WorkspaceService workspaceService;
@@ -85,6 +91,10 @@ public class AgentService {
      */
     @Autowired(required = false)
     private ProgressLedgerService progressLedgerService;
+
+    /** Startup prewarm runs only in a real servlet container (see below). */
+    @Autowired(required = false)
+    private org.springframework.context.ApplicationContext applicationContext;
 
     /**
      * Runtime Agent instance cache. Keyed first by agentId, then by a model
@@ -181,17 +191,19 @@ public class AgentService {
         // intent rather than every metadata edit. Reading the prior row
         // is cheap and gives us a clean diff source.
         AgentEntity prior = agentMapper.selectById(agent.getId());
-        // Only re-validate uniqueness when the name actually changes —
-        // a pure metadata edit (icon, prompt, ...) shouldn't pay the
-        // SELECT cost or risk a false positive against the row itself.
-        if (prior != null
+        if (prior != null && agent.getWorkspaceId() == null) {
+            agent.setWorkspaceId(prior.getWorkspaceId());
+        }
+        // Re-validate uniqueness when either half of the (workspace_id, name)
+        // key changes. A workspace rebind keeps the name unchanged but can
+        // still collide with an existing row in the target workspace.
+        boolean nameChanged = prior != null
                 && agent.getName() != null
-                && !agent.getName().equals(prior.getName())) {
-            // Workspace cannot be moved (Controller pins it to prior.workspaceId),
-            // so reuse it for the lookup even if the incoming DTO left it null.
-            if (agent.getWorkspaceId() == null) {
-                agent.setWorkspaceId(prior.getWorkspaceId());
-            }
+                && !agent.getName().equals(prior.getName());
+        boolean workspaceChanged = prior != null
+                && agent.getWorkspaceId() != null
+                && !agent.getWorkspaceId().equals(prior.getWorkspaceId());
+        if (nameChanged || workspaceChanged) {
             requireUniqueName(agent, agent.getId());
         }
         agentMapper.updateById(agent);
@@ -224,7 +236,7 @@ public class AgentService {
         if (agent.getName() == null || agent.getName().isBlank()) {
             throw new aiworkerException("err.agent.name_required", 400, "Agent 名称不能为空");
         }
-        Long workspaceId = agent.getWorkspaceId() == null ? 1L : agent.getWorkspaceId();
+        Long workspaceId = WorkspaceDefaults.orDefault(agent.getWorkspaceId());
         LambdaQueryWrapper<AgentEntity> q = new LambdaQueryWrapper<AgentEntity>()
                 .eq(AgentEntity::getWorkspaceId, workspaceId)
                 .eq(AgentEntity::getName, agent.getName());
@@ -350,7 +362,7 @@ public class AgentService {
         clearAutoRecordedForNewTurn(conversationId);
         memoryRecallTracker.trackRecalls(agentId, message);
         BaseAgent agent = getOrBuildAgentForConversation(agentId, conversationId);
-        ChatOriginHolder.set(origin != null ? origin : ChatOrigin.EMPTY);
+        ChatOriginHolder.set(withRunId(origin));
         com.aiworker.agent.delegation.SubagentSandboxHolder.set(sandbox);
         try {
             return withLifecycleSync(agentId, message, conversationId,
@@ -401,7 +413,7 @@ public class AgentService {
         BaseAgent agent = getOrBuildAgentForConversation(agentId, conversationId);
         // Capture the origin into a request-scoped holder; cleared on Flux
         // termination so the next reactive subscriber doesn't inherit stale state.
-        ChatOrigin captured = origin != null ? origin : ChatOrigin.EMPTY;
+        ChatOrigin captured = withRunId(origin);
         return Flux.defer(() -> {
             ChatOriginHolder.set(captured);
             return withLifecycleFlux(agentId, message, conversationId,
@@ -462,7 +474,7 @@ public class AgentService {
             }
         }
 
-        ChatOrigin captured = origin != null ? origin : ChatOrigin.EMPTY;
+        ChatOrigin captured = withRunId(origin);
         if (agent instanceof StructuredStreamCapable capable) {
             return Flux.defer(() -> {
                         ChatOriginHolder.set(captured);
@@ -503,7 +515,7 @@ public class AgentService {
         clearAutoRecordedForNewTurn(conversationId);
         memoryRecallTracker.trackRecalls(agentId, goal);
         BaseAgent agent = getOrBuildAgentForConversation(agentId, conversationId);
-        ChatOriginHolder.set(origin != null ? origin : ChatOrigin.EMPTY);
+        ChatOriginHolder.set(withRunId(origin));
         try {
             return withLifecycleSync(agentId, goal, conversationId,
                     (msg, convId) -> agent.execute(msg, convId));
@@ -530,7 +542,7 @@ public class AgentService {
                                   String toolCallPayload, ChatOrigin origin) {
         memoryRecallTracker.trackRecalls(agentId, userMessage);
         BaseAgent agent = getOrBuildAgentForConversation(agentId, conversationId);
-        ChatOriginHolder.set(origin != null ? origin : ChatOrigin.EMPTY);
+        ChatOriginHolder.set(withRunId(origin));
         try {
             return withLifecycleSync(agentId, userMessage, conversationId,
                     (msg, convId) -> agent.chatWithReplay(msg, convId, toolCallPayload));
@@ -547,7 +559,7 @@ public class AgentService {
     public ChatResult chatWithReplayWithUsage(Long agentId, String userMessage, String conversationId,
                                                String toolCallPayload, ChatOrigin origin) {
         return collectChatResult(chatWithReplayStream(agentId, userMessage, conversationId,
-                toolCallPayload, "", origin != null ? origin : ChatOrigin.EMPTY));
+                toolCallPayload, "", withRunId(origin)));
     }
 
     /**
@@ -557,13 +569,16 @@ public class AgentService {
      */
     private ChatResult collectChatResult(Flux<StreamDelta> stream) {
         StringBuilder content = new StringBuilder();
-        final int[] usage = {0, 0};
+        final int[] usage = {0, 0, 0, 0, 0};
         final String[] modelInfo = {null, null};
         stream.doOnNext(delta -> {
             if (delta.isEvent() && "_usage_final".equals(delta.eventType())) {
                 Map<String, Object> data = delta.eventData();
                 usage[0] = ((Number) data.getOrDefault("promptTokens", 0)).intValue();
                 usage[1] = ((Number) data.getOrDefault("completionTokens", 0)).intValue();
+                usage[2] = ((Number) data.getOrDefault("cacheReadTokens", 0)).intValue();
+                usage[3] = ((Number) data.getOrDefault("cacheWriteTokens", 0)).intValue();
+                usage[4] = ((Number) data.getOrDefault("reasoningTokens", 0)).intValue();
                 Object model = data.get("runtimeModelName");
                 Object provider = data.get("runtimeProviderId");
                 if (model != null) modelInfo[0] = model.toString();
@@ -571,8 +586,9 @@ public class AgentService {
             } else if (delta.content() != null) {
                 content.append(delta.content());
             }
-        }).blockLast(Duration.ofMinutes(10));
-        return new ChatResult(content.toString(), usage[0], usage[1], modelInfo[0], modelInfo[1]);
+        }).blockLast(Duration.ofSeconds(syncWaitTimeoutSecs));
+        return new ChatResult(content.toString(), usage[0], usage[1], modelInfo[0], modelInfo[1],
+                usage[2], usage[3], usage[4]);
     }
 
     /**
@@ -594,7 +610,7 @@ public class AgentService {
                                                    ChatOrigin origin) {
         memoryRecallTracker.trackRecalls(agentId, userMessage);
         BaseAgent agent = getOrBuildAgentForConversation(agentId, conversationId);
-        ChatOrigin captured = origin != null ? origin : ChatOrigin.EMPTY;
+        ChatOrigin captured = withRunId(origin);
         return Flux.defer(() -> {
                     ChatOriginHolder.set(captured);
                     return withLifecycleFlux(agentId, userMessage, conversationId,
@@ -603,6 +619,13 @@ public class AgentService {
                             StreamDelta::content);
                 })
                 .doFinally(signal -> ChatOriginHolder.clear());
+    }
+
+    private static ChatOrigin withRunId(ChatOrigin origin) {
+        ChatOrigin safeOrigin = origin != null ? origin : ChatOrigin.EMPTY;
+        return safeOrigin.runId() == null || safeOrigin.runId().isBlank()
+                ? safeOrigin.withRunId(java.util.UUID.randomUUID().toString())
+                : safeOrigin;
     }
 
     public AgentState getAgentState(Long agentId) {
@@ -687,6 +710,52 @@ public class AgentService {
         refreshAllAgents();
         log.warn("Agent caches refreshed after MCP connection lost: serverId={}, reason={}",
                 event.serverId(), event.reason());
+    }
+
+    /**
+     * Warm every enabled agent's default-model graph once the server is ready.
+     *
+     * <p>Without this, the first user turn pays the whole build synchronously
+     * (tool-registry scan over the container, i18n / system-setting reads,
+     * provider client setup), and a cold-start burst serialises on that one
+     * build because {@code computeIfAbsent} is single-flight per agent. The P5
+     * baseline measured first-turn TTFT of 1.4–4.9 s cold vs 0.3–1.4 s warm.
+     *
+     * <p>Gated to servlet contexts so {@code @SpringBootTest} contexts
+     * ({@code webEnvironment = NONE}) don't spawn background DB work that can
+     * race their shutdown. Failures are per-agent and never block startup.
+     */
+    @EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
+    public void prewarmAgentGraphsOnStartup() {
+        if (!(applicationContext instanceof org.springframework.boot.web.context.WebServerApplicationContext)) {
+            return;
+        }
+        Thread.ofVirtual().name("agent-prewarm").start(this::prewarmAgentGraphs);
+    }
+
+    private void prewarmAgentGraphs() {
+        long startedAt = System.currentTimeMillis();
+        int built = 0;
+        int failed = 0;
+        try {
+            List<AgentEntity> agents = agentMapper.selectList(new LambdaQueryWrapper<AgentEntity>()
+                    .eq(AgentEntity::getEnabled, true));
+            for (AgentEntity agent : agents) {
+                try {
+                    getOrBuildAgent(agent.getId());
+                    built++;
+                } catch (Exception e) {
+                    failed++;
+                    log.debug("[Prewarm] agent {} skipped: {}", agent.getId(), e.getMessage());
+                }
+            }
+            if (!agents.isEmpty()) {
+                log.info("[Prewarm] warmed {} of {} enabled agent graphs ({} skipped) in {}ms",
+                        built, agents.size(), failed, System.currentTimeMillis() - startedAt);
+            }
+        } catch (Exception e) {
+            log.warn("[Prewarm] skipped: {}", e.getMessage());
+        }
     }
 
     // ==================== Lifecycle helpers ====================
@@ -948,7 +1017,14 @@ public class AgentService {
      * post-approval replays).
      */
     public record ChatResult(String content, int promptTokens, int completionTokens,
-                              String runtimeModel, String runtimeProvider) {
+                              String runtimeModel, String runtimeProvider,
+                              int cacheReadTokens, int cacheWriteTokens, int reasoningTokens) {
+
+        /** Compatibility constructor for callers that only track prompt/completion. */
+        public ChatResult(String content, int promptTokens, int completionTokens,
+                          String runtimeModel, String runtimeProvider) {
+            this(content, promptTokens, completionTokens, runtimeModel, runtimeProvider, 0, 0, 0);
+        }
 
         public static ChatResult contentOnly(String content) {
             return new ChatResult(content != null ? content : "", 0, 0, null, null);

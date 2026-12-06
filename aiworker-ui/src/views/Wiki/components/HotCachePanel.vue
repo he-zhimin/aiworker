@@ -7,14 +7,14 @@
       </div>
       <div class="header-actions">
         <button
-          class="btn-secondary"
+          class="mc-btn mc-btn--secondary"
           :disabled="loading || !cache"
           @click="onReset"
         >
           {{ t('wiki.hotCache.reset') }}
         </button>
         <button
-          class="btn-primary"
+          class="mc-btn mc-btn--primary"
           :disabled="regenerating"
           @click="onRegenerate"
         >
@@ -24,20 +24,25 @@
       </div>
     </header>
 
-    <div v-if="loading" class="state-row">
-      <el-icon class="is-loading"><Loading /></el-icon>
-      <span>{{ t('common.loading') }}</span>
-    </div>
+    <McStateView
+      v-if="loading"
+      state="loading"
+      :title="t('common.loading')"
+    />
 
-    <div v-else-if="error" class="state-row state-row--error">
-      <el-icon><WarningFilled /></el-icon>
-      <span>{{ error }}</span>
-      <button class="btn-secondary" @click="load">{{ t('common.retry', 'Retry') }}</button>
-    </div>
+    <McStateView
+      v-else-if="error"
+      state="error"
+      :title="error"
+      :retry-text="t('common.retry', 'Retry')"
+      @retry="load"
+    />
 
-    <div v-else-if="!cache" class="state-row state-row--empty">
-      <span>{{ t('wiki.hotCache.empty') }}</span>
-    </div>
+    <McStateView
+      v-else-if="!cache"
+      state="empty"
+      :title="t('wiki.hotCache.empty')"
+    />
 
     <div v-else class="cache-body">
       <div class="meta-grid">
@@ -78,9 +83,10 @@
 import { onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { mcToast } from '@/composables/useMcToast'
-import { Loading, WarningFilled } from '@element-plus/icons-vue'
+import { WarningFilled } from '@element-plus/icons-vue'
 import { hotCacheApi, type WikiHotCache } from '@/api/index'
 import { useWikiStore } from '@/stores/useWikiStore'
+import McStateView from '@/components/common/McStateView.vue'
 
 const { t } = useI18n()
 const store = useWikiStore()
@@ -167,7 +173,7 @@ onMounted(load)
   flex-wrap: wrap;
 }
 .header-text { flex: 1; min-width: 240px; }
-.header-actions { display: flex; gap: 8px; }
+.header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 .panel-title {
   font-size: 18px;
@@ -180,47 +186,6 @@ onMounted(load)
   color: var(--mc-text-secondary);
   margin: 0;
   line-height: 1.5;
-}
-
-.btn-primary, .btn-secondary {
-  border-radius: 8px;
-  padding: 7px 14px;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.15s;
-  border: 1px solid transparent;
-}
-.btn-primary {
-  background: var(--mc-primary);
-  color: white;
-}
-.btn-primary:hover:not(:disabled) { background: var(--mc-primary-hover); }
-.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
-.btn-secondary {
-  background: var(--mc-bg-elevated);
-  color: var(--mc-text-primary);
-  border-color: var(--mc-border);
-}
-.btn-secondary:hover:not(:disabled) { background: var(--mc-bg-sunken); }
-.btn-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
-
-.state-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 24px;
-  background: var(--mc-bg-muted);
-  border-radius: 10px;
-  color: var(--mc-text-secondary);
-  font-size: 14px;
-}
-.state-row--error {
-  color: var(--el-color-danger);
-  background: var(--el-color-danger-light-9);
-}
-.state-row--empty {
-  justify-content: center;
 }
 
 .cache-body {

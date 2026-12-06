@@ -68,11 +68,11 @@ function decline() {
   gap: 10px;
   margin: 4px 0 4px 46px;
   padding: 8px 12px;
-  background: var(--mc-bg-elevated, #ffffff);
-  border: 1px dashed var(--mc-border, #d9cec2);
+  background: var(--mc-bg-elevated);
+  border: 1px dashed var(--mc-border);
   border-radius: 10px;
   font-size: 13px;
-  color: var(--mc-text-secondary, #665245);
+  color: var(--mc-text-secondary);
   max-width: 480px;
 }
 .gp-icon {
@@ -83,25 +83,25 @@ function decline() {
 }
 .gp-btn {
   background: transparent;
-  border: 1px solid var(--mc-border, #d9cec2);
+  border: 1px solid var(--mc-border);
   border-radius: 999px;
   padding: 3px 12px;
   font-size: 12px;
   cursor: pointer;
-  color: var(--mc-text-primary, #1d1612);
+  color: var(--mc-text-primary);
   font-family: inherit;
 }
 .gp-btn:hover:not(:disabled) {
-  border-color: var(--mc-text-tertiary, #9b7d6c);
+  border-color: var(--mc-text-tertiary);
 }
 .gp-btn.is-primary {
-  background: var(--mc-primary, #d97757);
-  border-color: var(--mc-primary, #d97757);
+  background: var(--mc-primary);
+  border-color: var(--mc-primary);
   color: white;
 }
 .gp-btn.is-primary:hover:not(:disabled) {
-  background: var(--mc-primary-hover, #c1572b);
-  border-color: var(--mc-primary-hover, #c1572b);
+  background: var(--mc-primary-hover);
+  border-color: var(--mc-primary-hover);
 }
 .gp-btn:disabled {
   opacity: 0.6;

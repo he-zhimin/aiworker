@@ -278,6 +278,35 @@ UI 里用 `工具 → MCP 服务`。三种传输模式：stdio、streamable_http
 
 ---
 
+## 研发闭环（工作流 / 代码项目 / 需求交付）
+
+### 新建需求时"代码项目"下拉是空的
+
+代码项目按 **业务域所属工作区** 隔离，下拉只列当前工作区的项目。默认工作区通常没有业务域，所以为空是隔离生效，不是 bug。切换工作区，或先通过业务域 provision 建出业务域与代码项目。完整流程见 [AI-Coding 研发闭环](./loopforge)。
+
+### "立即运行"按钮是灰的
+
+工作流必须 **已启用且已发布**。先点**发布**生成 revision，运行按钮才会可用；`POST /{id}/runs` 同样要求存在已发布版本。
+
+### 发布报 `graph.parse_failed` 或 `acl.agent_not_resolvable`
+
+- `graph.parse_failed`：`mode` / `errorMode` 被写成了字符串。它们必须是对象，例如 `{"type":"sequential"}`
+- `acl.agent_not_resolvable`：`agentId` 走 JSON 数字导致雪花 ID 精度丢失，或引用了其他工作区的员工。把 `agentId` 作为**字符串**传，并确认员工在当前工作区
+
+### 开交付 MR 报 401 / 403 / 404
+
+交付用环境变量里的 PR token 创建 MR，优先级：`AIWORKER_PR_TOKEN_PROJECT_<projectId>` → `AIWORKER_PR_TOKEN_WS_<ws>` → `AIWORKER_PR_TOKEN`。401/403 多半是 token 缺失或 scope 不足（建议用项目/组 token）；404 通常是代码项目的 `providerApiBase` 或 `providerProjectRef` 写错——GitLab 的 `providerApiBase` 填**平台根地址**，`providerProjectRef` 填数字 id 或 `group/repo`。
+
+### 需求合并后一直停在"交付中"
+
+点需求详情的**同步**。后端会逐个查询交付 MR 的状态并返回 `{total, merged, failed, requirementStatus}`；只有全部合入，需求才从 `delivering` 变成 `completed`。MR 尚未合并时同步结果仍会是交付中。
+
+### 质量门禁在哪里配？
+
+门禁是**按员工**配置的，通过 `GET/POST /api/v1/agents/{agentId}/quality-gates` 管理（暂无前端页面）。模式 `command / manual / mr`，阶段 `after_execution / before_publish`，失败动作 `loop / reject / fail / human`。命令门禁在沙箱里执行，沙箱不可用时按失败处理（fail-closed）。
+
+---
+
 ## 数据备份
 
 ### 怎么备份数据？
@@ -417,6 +446,7 @@ ls ../aiworker-server/src/main/resources/static/
 ## 下一步
 
 - [快速开始](./quickstart)——搭建 walkthrough
+- [AI-Coding 研发闭环](./loopforge)——从需求到合并的完整操作案例
 - [配置说明](./config)——完整配置参考
 - [贡献指南](./contributing)——怎么报 bug 和提功能请求
 - GitHub Issues——文档没答案的时候去这里

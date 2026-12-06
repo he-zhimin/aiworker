@@ -24,6 +24,7 @@ import com.aiworker.skill.service.SkillService;
 import com.aiworker.skill.runtime.SkillRuntimeService;
 import com.aiworker.skill.workspace.SkillWorkspaceManager;
 import com.aiworker.tool.builtin.SkillManageTool;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 import java.time.LocalDateTime;
 import java.nio.file.Files;
@@ -71,10 +72,10 @@ public class SkillConsolidationService {
      */
     public void consolidate(List<SkillEntity> candidates, LocalDateTime now,
                             boolean dryRun, SkillCuratorReport.Builder report) {
-        Long workspaceId = candidates == null ? 1L : candidates.stream()
+        Long workspaceId = candidates == null ? WorkspaceDefaults.id() : candidates.stream()
                 .map(SkillEntity::getWorkspaceId)
                 .filter(java.util.Objects::nonNull)
-                .findFirst().orElse(1L);
+                .findFirst().orElse(WorkspaceDefaults.id());
         consolidate(candidates, now, dryRun, report, workspaceId);
     }
 

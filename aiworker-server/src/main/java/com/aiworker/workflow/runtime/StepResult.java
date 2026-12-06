@@ -19,6 +19,8 @@ package com.aiworker.workflow.runtime;
  *       step row; both optional.</li>
  *   <li>{@code pauseToken} — set when {@code state == PAUSED}; the resume
  *       entry key the resumer expects callers to present.</li>
+ *   <li>{@code usage} — LLM token usage when the step invoked an agent;
+ *       {@code null} for script/approval/skipped steps.</li>
  * </ul>
  */
 public record StepResult(
@@ -28,24 +30,36 @@ public record StepResult(
         Object outputValue,
         String outputSummary,
         String errorMessage,
-        String pauseToken
+        String pauseToken,
+        StepUsage usage
 ) {
 
     public enum State { SUCCEEDED, SKIPPED, FAILED, PAUSED }
 
+    /** Token usage of one agent step, forwarded to the step row and telemetry. */
+    public record StepUsage(long promptTokens, long completionTokens,
+                            long cacheReadTokens, long cacheWriteTokens, long reasoningTokens,
+                            String runtimeModel, String runtimeProvider) {
+    }
+
     public static StepResult succeeded(String payloadUri, String contentType, Object value, String summary) {
-        return new StepResult(State.SUCCEEDED, payloadUri, contentType, value, summary, null, null);
+        return succeeded(payloadUri, contentType, value, summary, null);
+    }
+
+    public static StepResult succeeded(String payloadUri, String contentType, Object value, String summary,
+                                       StepUsage usage) {
+        return new StepResult(State.SUCCEEDED, payloadUri, contentType, value, summary, null, null, usage);
     }
 
     public static StepResult skipped(String reason) {
-        return new StepResult(State.SKIPPED, null, null, null, reason, null, null);
+        return new StepResult(State.SKIPPED, null, null, null, reason, null, null, null);
     }
 
     public static StepResult failed(String errorMessage) {
-        return new StepResult(State.FAILED, null, null, null, null, errorMessage, null);
+        return new StepResult(State.FAILED, null, null, null, null, errorMessage, null, null);
     }
 
     public static StepResult paused(String pauseToken, String summary) {
-        return new StepResult(State.PAUSED, null, null, null, summary, null, pauseToken);
+        return new StepResult(State.PAUSED, null, null, null, summary, null, pauseToken, null);
     }
 }

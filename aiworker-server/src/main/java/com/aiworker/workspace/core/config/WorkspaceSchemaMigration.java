@@ -14,7 +14,8 @@ import java.util.List;
 /**
  * Workspace schema bootstrap.
  * <p>
- * Ensures the default workspace (id=1, slug='default') exists, and performs a
+ * Ensures the default workspace (slug='default', id from
+ * {@link WorkspaceDefaults#id()}) exists, and performs a
  * <em>first-run-only</em> bootstrap of an admin owner. This is not a
  * reconciliation loop: once the default workspace has any owner, subsequent
  * startups make no membership changes — operators may legitimately remove an
@@ -58,9 +59,9 @@ public class WorkspaceSchemaMigration implements ApplicationRunner {
         try {
             jdbcTemplate.update("""
                     INSERT INTO aiworker_workspace (id, name, slug, description, owner_id, create_time, update_time, deleted)
-                    VALUES (1, 'Default', 'default', '默认工作区', NULL, NOW(), NOW(), 0)
-                    """);
-            log.info("Created default workspace (id=1, slug='default')");
+                    VALUES (?, 'Default', 'default', '默认工作区', NULL, NOW(), NOW(), 0)
+                    """, WorkspaceDefaults.id());
+            log.info("Created default workspace (id={}, slug='default')", WorkspaceDefaults.id());
         } catch (DataAccessException e) {
             // 可能已存在（并发或 ID 冲突），忽略
             log.debug("Default workspace may already exist: {}", e.getMessage());
@@ -75,11 +76,12 @@ public class WorkspaceSchemaMigration implements ApplicationRunner {
      * startup here would be worse than the recoverable "no owner" state.
      */
     private void ensureDefaultWorkspaceMembership() {
+        long wsId = WorkspaceDefaults.id();
         try {
             Integer ownerCount = jdbcTemplate.queryForObject(
                     "SELECT COUNT(1) FROM aiworker_workspace_member "
-                            + "WHERE workspace_id = 1 AND role = 'owner' AND deleted = 0",
-                    Integer.class);
+                            + "WHERE workspace_id = ? AND role = 'owner' AND deleted = 0",
+                    Integer.class, wsId);
             if (ownerCount != null && ownerCount > 0) {
                 return;
             }
@@ -96,8 +98,8 @@ public class WorkspaceSchemaMigration implements ApplicationRunner {
             jdbcTemplate.update(
                     "INSERT INTO aiworker_workspace_member "
                             + "(id, workspace_id, user_id, role, create_time, update_time, deleted) "
-                            + "VALUES (?, 1, ?, 'owner', NOW(), NOW(), 0)",
-                    adminId, adminId);
+                            + "VALUES (?, ?, ?, 'owner', NOW(), NOW(), 0)",
+                    adminId, wsId, adminId);
             log.info("Bootstrapped admin user {} as owner of default workspace", adminId);
         } catch (DataAccessException e) {
             // Defensive guard: tables may not exist yet during very early startup,

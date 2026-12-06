@@ -11,6 +11,7 @@ import 'element-plus/dist/index.css'
 import App from './App.vue'
 import router from './router'
 import './assets/main.css'
+import './assets/component-tokens.css'
 import { i18n, initializeLocale } from './i18n'
 
 // Note: the heavy <model-viewer> Web Component is no longer imported here. It is

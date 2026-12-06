@@ -2,13 +2,12 @@
   <div class="mc-page-shell">
     <div class="mc-page-frame">
       <div class="mc-page-inner agents-page">
-        <div class="mc-page-header">
-          <div>
-            <div class="mc-page-kicker">{{ t('agents.kicker') }}</div>
-            <h1 class="mc-page-title">{{ t('agents.title') }}</h1>
-            <p class="mc-page-desc">{{ t('agents.desc') }}</p>
-          </div>
-          <div class="header-right">
+        <McPageHeader
+          :kicker="t('agents.kicker')"
+          :title="t('agents.title')"
+          :description="t('agents.desc')"
+        >
+          <template #actions>
             <!-- Roster / Live view switch — one team, two states. Admin only.
                  Sits on the header line, level with the New Employee button. -->
             <div v-if="isAdminRole" class="view-switch">
@@ -36,20 +35,20 @@
                 @click="setView('plans')"
               >{{ t('agents.views.plans') }}</button>
             </div>
-            <button v-if="isAdminRole" class="btn-secondary" style="display:inline-flex;align-items:center;gap:6px;" @click="goCreateWizard">
+            <button v-if="isAdminRole" class="mc-btn mc-btn--secondary" @click="goCreateWizard">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/>
               </svg>
               {{ t('agents.wizard.entry') }}
             </button>
-            <button v-if="isAdminRole" class="btn-primary" @click="openCreateModal">
+            <button v-if="isAdminRole" class="mc-btn mc-btn--primary" @click="openCreateModal">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
               </svg>
               {{ t('agents.newAgent') }}
             </button>
-          </div>
-        </div>
+          </template>
+        </McPageHeader>
 
         <!-- Roster: the team -->
         <template v-if="view === 'roster'">
@@ -243,7 +242,7 @@
         <div v-else class="empty-state mc-surface-card">
           <h3>{{ t('agents.emptyTitle') }}</h3>
           <p>{{ t('agents.emptyDesc') }}</p>
-          <button v-if="isAdminRole" class="btn-primary" @click="openCreateModal">{{ t('agents.newAgent') }}</button>
+          <button v-if="isAdminRole" class="mc-btn mc-btn--primary" @click="openCreateModal">{{ t('agents.newAgent') }}</button>
         </div>
         </template>
 
@@ -296,7 +295,7 @@
           </div>
         </div>
         <div class="modal-footer">
-          <button class="btn-secondary" @click="openBlankCreateModal">
+          <button class="mc-btn mc-btn--secondary" @click="openBlankCreateModal">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
             </svg>
@@ -336,6 +335,10 @@
               {{ t('agents.tabs.tools', 'Tools') }}
               <span v-if="form.toolsDisabled" class="tab-badge tab-badge--off">{{ t('agents.binding.disableAllToolsBadge') }}</span>
               <span v-else-if="selectedToolNames.length" class="tab-badge">{{ selectedToolNames.length }}</span>
+            </button>
+            <button v-if="editingAgent" class="modal-tab" :class="{ active: modalTab === 'mcp' }" @click="modalTab = 'mcp'">
+              {{ t('agents.tabs.mcp', 'MCP') }}
+              <span v-if="selectedMcpServerCount" class="tab-badge">{{ selectedMcpServerCount }}</span>
             </button>
             <button v-if="editingAgent && isAdminRole" class="modal-tab" :class="{ active: modalTab === 'providers' }" @click="modalTab = 'providers'">
               {{ t('agents.tabs.providers', 'Providers') }}
@@ -471,7 +474,6 @@
               <select
                 v-model="form.workspaceId"
                 class="form-input"
-                :disabled="!!editingAgent"
                 @change="onWorkspaceFormChange"
               >
                 <option v-for="ws in workspaceStore.workspaces" :key="ws.id" :value="String(ws.id)">
@@ -626,7 +628,7 @@
                   <span class="binding-icon"><SkillIcon :value="skill.icon" :size="20" :fallback="'🧩'" /></span>
                   <div class="binding-info">
                     <span class="binding-name">{{ resolveSkillName(skill) }}</span>
-                    <span v-if="skill.description" class="binding-desc">{{ skill.description?.slice(0, 80) }}</span>
+                    <span v-if="skill.description" class="binding-desc" :title="skill.description">{{ skill.description }}</span>
                   </div>
                   <span v-if="skill.version" class="binding-version">v{{ skill.version }}</span>
                 </label>
@@ -689,23 +691,6 @@
                 <template v-for="group in filteredAvailableToolGroups" :key="group.groupId">
                   <div class="binding-group-header">
                     <span>{{ group.label }}</span>
-                    <!-- MCP group badge reflects the agent's MCP scope:
-                         with no MCP tool ticked, every enabled MCP tool is
-                         available by default; once any MCP tool is ticked,
-                         the agent is restricted to the ticked set. To deny
-                         an MCP tool when none are ticked, users still have
-                         Security → Tool Guard. -->
-                    <span
-                      v-if="group.groupId && group.groupId.startsWith('mcp:')"
-                      class="binding-group-note"
-                      :title="anyMcpToolSelected
-                        ? t('agents.binding.mcpScopedTooltip')
-                        : t('agents.binding.mcpAutoIncludedTooltip')"
-                    >
-                      {{ anyMcpToolSelected
-                        ? t('agents.binding.mcpScopedBadge')
-                        : t('agents.binding.mcpAutoIncludedBadge') }}
-                    </span>
                   </div>
                   <label
                     v-for="tool in group.tools"
@@ -717,9 +702,12 @@
                       'binding-item--unavailable': !tool.available,
                       'binding-item--inert': form.toolsDisabled,
                     }"
-                    :title="!tool.available
-                      ? t('agents.binding.toolUnavailableTooltip', { reason: tool.unavailableReason || '' })
-                      : (tool.stale ? t('agents.binding.toolStaleTooltip') : tool.name)"
+                    :title="[
+                      tool.description,
+                      !tool.available
+                        ? t('agents.binding.toolUnavailableTooltip', { reason: tool.unavailableReason || '' })
+                        : (tool.stale ? t('agents.binding.toolStaleTooltip') : '')
+                    ].filter(Boolean).join('\n')"
                   >
                     <!-- Manual checkbox state. Two rows can share the
                          same tool.name (hash-collision twin or
@@ -745,7 +733,7 @@
                     </span>
                     <div class="binding-info">
                       <span class="binding-name">{{ tool.rawName || tool.name }}</span>
-                      <span v-if="tool.description" class="binding-desc">{{ tool.description?.slice(0, 80) }}</span>
+                      <span v-if="tool.description" class="binding-desc">{{ tool.description }}</span>
                     </div>
                     <span v-if="tool.stale" class="binding-stale-badge">{{ t('agents.binding.toolStaleBadge') }}</span>
                     <span v-if="!tool.available" class="binding-unavailable-badge">{{ t('agents.binding.toolUnavailableBadge') }}</span>
@@ -754,6 +742,60 @@
                 </template>
               </div>
             </details>
+          </div>
+
+          <!-- MCP Tab — server-level binding. Datasource MCP tools are
+               exclusive: they only reach this agent through an explicit
+               binding here. External MCP tools are auto-included when no
+               MCP row is ticked, and ticking any server scopes the agent
+               to the ticked servers. -->
+          <div v-if="modalTab === 'mcp'" class="binding-tab">
+            <div class="binding-intro">
+              <span class="binding-intro__kicker">{{ t('agents.binding.mcpKicker') }}</span>
+              <p class="binding-intro__tagline">{{ t('agents.binding.mcpTagline') }}</p>
+            </div>
+            <p class="binding-hint">{{ t('agents.binding.mcpHint') }}</p>
+            <div v-if="mcpServerGroups.length > 0" class="binding-search">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+              <input v-model="mcpBindingSearch" :placeholder="t('agents.binding.searchMcp')" />
+            </div>
+            <div v-if="mcpServerGroups.length === 0" class="binding-empty">{{ t('agents.binding.noMcpServers') }}</div>
+            <div v-else-if="filteredMcpServerGroups.length === 0" class="binding-empty binding-empty--compact">{{ t('agents.binding.noMatchingMcp') }}</div>
+            <div v-else class="binding-list">
+              <label
+                v-for="group in filteredMcpServerGroups"
+                :key="group.providerId ?? group.label"
+                class="binding-item"
+                :class="{
+                  selected: !form.toolsDisabled && group._isSelected,
+                  'binding-item--stale': group.stale,
+                  'binding-item--unavailable': group._isDisabled,
+                  'binding-item--inert': form.toolsDisabled,
+                }"
+                :title="[group.description, group.stale ? t('agents.binding.toolStaleTooltip') : ''].filter(Boolean).join('\n')"
+              >
+                <input
+                  type="checkbox"
+                  class="binding-checkbox"
+                  :checked="!form.toolsDisabled && group._isSelected"
+                  :disabled="group._isDisabled || form.toolsDisabled"
+                  @change="onMcpServerToggle(group, $event)"
+                />
+                <span class="binding-icon">
+                  <SkillIcon value="🔌" :size="20" fallback="🔌" />
+                </span>
+                <div class="binding-info">
+                  <span class="binding-name">{{ group.label }}</span>
+                  <span v-if="group.rawNames.length" class="binding-desc">{{ group.rawNames.join(' · ') }}</span>
+                </div>
+                <span v-if="group.isDatasource" class="binding-group-note">{{ t('agents.binding.mcpDatasourceBadge') }}</span>
+                <span v-else-if="!group._isSelected" class="binding-group-note">{{ t('agents.binding.mcpAutoIncludedBadge') }}</span>
+                <span v-if="group.stale" class="binding-stale-badge">{{ t('agents.binding.toolStaleBadge') }}</span>
+                <span v-if="group._isDisabled" class="binding-unavailable-badge">{{ t('agents.binding.toolUnavailableBadge') }}</span>
+              </label>
+            </div>
           </div>
 
           <!-- Providers Tab — preferred-model chain (provider + model). Admin-only:
@@ -852,7 +894,7 @@
                   <span class="binding-icon">📚</span>
                   <div class="binding-info">
                     <span class="binding-name">{{ kb.name }}</span>
-                    <span v-if="kb.description" class="binding-desc">{{ kb.description?.slice(0, 80) }}</span>
+                    <span v-if="kb.description" class="binding-desc" :title="kb.description">{{ kb.description }}</span>
                   </div>
                   <!-- Primary toggle: only meaningful for in-scope KBs. -->
                   <button
@@ -871,8 +913,8 @@
           </div>
         </div>
         <div class="modal-footer">
-          <button class="btn-secondary" @click="closeModal">{{ t('common.cancel') }}</button>
-          <button class="btn-primary" @click="saveAgent" :disabled="!form.name">
+          <button class="mc-btn mc-btn--secondary" @click="closeModal">{{ t('common.cancel') }}</button>
+          <button class="mc-btn mc-btn--primary" @click="saveAgent" :disabled="!form.name">
             {{ editingAgent ? t('agents.actions.update') : t('agents.actions.create') }}
           </button>
         </div>
@@ -882,6 +924,7 @@
 </template>
 
 <script setup lang="ts">
+import { STORAGE_KEYS } from '@/utils/storageKeys'
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -892,6 +935,7 @@ import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import type { Agent } from '@/types/index'
 import SkillIcon from '@/components/common/SkillIcon.vue'
 import AgentAvatar from '@/components/agents/AgentAvatar.vue'
+import McPageHeader from '@/components/common/McPageHeader.vue'
 import { AGENT_AVATAR_PRESETS, agentAvatarRoleText, isAgentAvatarIcon } from '@/utils/agentAvatars'
 import LivePanel from '@/components/live/LivePanel.vue'
 import PlanBoard from '@/components/agents/PlanBoard.vue'
@@ -939,7 +983,7 @@ const activeTags = ref<string[]>([])
 const menuOpenId = ref<string | number | null>(null)
 const showModal = ref(false)
 const editingAgent = ref<Agent | null>(null)
-const modalTab = ref<'basic' | 'skills' | 'tools' | 'providers' | 'wiki'>('basic')
+const modalTab = ref<'basic' | 'skills' | 'tools' | 'mcp' | 'providers' | 'wiki'>('basic')
 /** RFC-090 §9.2 调整 B — Tool picker is an Advanced bypass; collapsed by
  *  default but stays open as soon as the agent has any direct tool
  *  bindings, so existing users don't lose visibility on their picks. */
@@ -990,6 +1034,8 @@ const availableToolGroups = computed(() => {
   }
 
   for (const t of availableTools.value) {
+    // MCP rows are rendered server-level in the dedicated MCP tab.
+    if (t.source === 'mcp') continue
     const key = t.groupId || (t.source === 'mcp' ? `mcp:${t.providerId}` : 'builtin')
     if (!groups[key]) {
       const label = t.group || (t.source === 'mcp' ? `MCP · ${t.providerName ?? ''}` : t.source || 'tools')
@@ -1049,15 +1095,81 @@ const availableToolGroups = computed(() => {
 
 const filteredAvailableToolGroups = computed(() => filterAgentToolGroups(availableToolGroups.value, toolBindingSearch.value))
 
+const mcpBindingSearch = ref('')
+
+interface McpServerGroup {
+  providerId: number | string | null
+  label: string
+  isDatasource: boolean
+  stale: boolean
+  toolNames: string[]
+  rawNames: string[]
+  description: string
+  _isSelected: boolean
+  _isDisabled: boolean
+}
+
 /**
- * True when at least one ticked tool is an MCP tool. The backend reads
- * this as a deliberate per-agent MCP scope: only ticked MCP tools stay
- * in the effective allowlist. When false, every enabled MCP tool is
- * auto-included instead. Drives the MCP group badge in the picker.
+ * One row per MCP server. Datasource MCP rows are exclusive (must be
+ * bound explicitly); external servers are auto-included while no MCP
+ * tool is ticked. Ticking a server binds every bindable tool it exposes,
+ * which matches the runtime's server-level scope semantics.
  */
-const anyMcpToolSelected = computed(() =>
-  availableTools.value.some((tool) => tool.source === 'mcp' && selectedToolNames.value.includes(tool.name)),
-)
+const mcpServerGroups = computed<McpServerGroup[]>(() => {
+  const map = new Map<string, McpServerGroup>()
+  for (const tool of availableTools.value) {
+    if (tool.source !== 'mcp') continue
+    const key = String(tool.providerId ?? tool.providerName ?? 'mcp')
+    if (!map.has(key)) {
+      map.set(key, {
+        providerId: tool.providerId ?? null,
+        label: tool.providerName || 'MCP',
+        isDatasource: tool.providerType === 'datasource' || tool.exclusive === true,
+        stale: false,
+        toolNames: [],
+        rawNames: [],
+        description: '',
+        _isSelected: false,
+        _isDisabled: true,
+      })
+    }
+    const group = map.get(key)!
+    if (tool.stale) group.stale = true
+    if (!group.description && tool.description) group.description = tool.description
+    if (tool.available) {
+      group.toolNames.push(tool.name)
+      group.rawNames.push(tool.rawName || tool.name)
+      group._isDisabled = false
+    }
+  }
+  for (const group of map.values()) {
+    group._isSelected = group.toolNames.length > 0
+      && group.toolNames.every((n) => selectedToolNames.value.includes(n))
+  }
+  return [...map.values()]
+})
+
+const filteredMcpServerGroups = computed(() => {
+  const q = mcpBindingSearch.value.trim().toLowerCase()
+  if (!q) return mcpServerGroups.value
+  return mcpServerGroups.value.filter((g) =>
+    g.label.toLowerCase().includes(q) || g.rawNames.some((n) => n.toLowerCase().includes(q)),
+  )
+})
+
+const selectedMcpServerCount = computed(() => mcpServerGroups.value.filter((g) => g._isSelected).length)
+
+function onMcpServerToggle(group: McpServerGroup, event: Event) {
+  const target = event.target as HTMLInputElement
+  if (target.checked) {
+    const next = new Set(selectedToolNames.value)
+    for (const n of group.toolNames) next.add(n)
+    selectedToolNames.value = [...next]
+  } else {
+    const drop = new Set(group.toolNames)
+    selectedToolNames.value = selectedToolNames.value.filter((n) => !drop.has(n))
+  }
+}
 
 /**
  * Manual checkbox handler — replaces v-model on the picker row so that
@@ -1172,7 +1284,8 @@ const defaultForm = (): Partial<Agent> & { name: string; defaultThinkingLevel: s
   enabled: true,
   defaultThinkingLevel: null,
   // 所属工作区：创建时默认当前工作区；后端 create 以 X-Workspace-Id header 为准，
-  // 前端选择时同步 switchWorkspace 让 header 跟随。编辑态不可改（后端 pin 住）。
+  // 前端选择时同步 switchWorkspace 让 header 跟随。编辑态保留原工作区，保存成功后
+  // 才切换上下文，避免 update 请求的 header 与员工实际归属不一致。
   workspaceId: undefined,
   // Agent type declares this as `string | undefined`; using `undefined` keeps
   // the Partial<Agent> shape happy without widening the type to allow null.
@@ -1415,6 +1528,8 @@ async function onWorkspaceFilterChange(value: string) {
 
 /** 创建表单选择工作区：同步切换全局上下文，让请求 header 的 X-Workspace-Id 跟随。 */
 async function onWorkspaceFormChange() {
+  // 编辑态必须先以原工作区作为 header 完成鉴权/迁移，保存成功后由 saveAgent 切换。
+  if (editingAgent.value) return
   const id = form.value.workspaceId
   if (id && String(id) !== String(workspaceStore.currentWorkspaceId)) {
     await workspaceStore.switchWorkspace(String(id))
@@ -1450,7 +1565,7 @@ const filteredAgents = computed(() => {
 
 // Roster ↔ Live view switch — admin only. The running/stuck counts feed the
 // segmented control's pulse + badge so you know whether Live is worth a look.
-const isAdminRole = computed(() => (localStorage.getItem('role') || 'user') === 'admin')
+const isAdminRole = computed(() => (localStorage.getItem(STORAGE_KEYS.role) || 'user') === 'admin')
 type AgentView = 'roster' | 'live' | 'plans'
 const view = ref<AgentView>(
   isAdminRole.value && (route.query.view === 'live' || route.query.view === 'plans')
@@ -1509,12 +1624,15 @@ async function loadAgents() {
 async function loadAvailableModels() {
   try {
     const res: any = await modelApi.listEnabled()
-    availableModels.value = (res.data || []).map((m: any) => ({
-      id: m.id,
-      name: m.name,
-      provider: m.provider,
-      modelName: m.modelName,
-    }))
+    const rows = Array.isArray(res?.data) ? res.data : []
+    availableModels.value = rows
+      .filter((m: any) => m && m.id != null)
+      .map((m: any) => ({
+        id: String(m.id),
+        name: m.name || m.modelName || String(m.id),
+        provider: m.provider || '',
+        modelName: m.modelName || '',
+      }))
   } catch {
     // Silent — the picker still works (empty list = only "default" option).
   }
@@ -1561,12 +1679,12 @@ function openBlankCreateModal() {
 
 // Preferred-model chain helpers
 function providerNameById(id: string): string {
-  return availableProviders.value.find(p => p.id === id)?.name || id
+  return availableProviders.value.find(p => p && p.id === id)?.name || id
 }
 
 // Enabled models offered by a given provider, for that entry's model dropdown.
 function modelsForProvider(providerId: string) {
-  return availableModels.value.filter(m => m.provider === providerId)
+  return availableModels.value.filter(m => m && m.provider === providerId)
 }
 
 // Whether a specific (provider, model) — or the provider's default slot when
@@ -1576,14 +1694,15 @@ function modelsForProvider(providerId: string) {
 // to check against every row (used when appending).
 function isProviderChoiceTaken(providerId: string, modelId: string | null, exceptIdx: number): boolean {
   return selectedProviderPrefs.value.some(
-    (pref, i) => i !== exceptIdx && pref.providerId === providerId && pref.modelId === modelId,
+    (pref, i) => i !== exceptIdx && pref && pref.providerId === providerId && pref.modelId === modelId,
   )
 }
 
 // Whether the provider still has any free (provider, model) slot to add.
 function hasFreeProviderChoice(providerId: string): boolean {
+  if (!providerId) return false
   if (!isProviderChoiceTaken(providerId, null, -1)) return true
-  return modelsForProvider(providerId).some(m => !isProviderChoiceTaken(providerId, m.id, -1))
+  return modelsForProvider(providerId).some(m => m && !isProviderChoiceTaken(providerId, m.id, -1))
 }
 
 // Append a new chain entry. The same provider may repeat across the chain,
@@ -1591,12 +1710,13 @@ function hasFreeProviderChoice(providerId: string): boolean {
 // still free, otherwise the first unused model. If every option is already
 // picked there is nothing to add.
 function addProviderEntry(providerId: string) {
+  if (!providerId) return
   if (!isProviderChoiceTaken(providerId, null, -1)) {
     selectedProviderPrefs.value.push({ providerId, modelId: null })
     return
   }
   const firstFree = modelsForProvider(providerId).find(
-    m => !isProviderChoiceTaken(providerId, m.id, -1),
+    m => m && !isProviderChoiceTaken(providerId, m.id, -1),
   )
   if (firstFree) {
     selectedProviderPrefs.value.push({ providerId, modelId: firstFree.id })
@@ -1653,6 +1773,11 @@ async function openEditModal(
   agent: Agent,
   initialTab: 'basic' | 'skills' | 'tools' | 'providers' | 'wiki' = 'basic',
 ) {
+  // 全貌视图里可能点到其他工作区的员工；先切到其归属工作区，保证后续
+  // update/绑定接口的 X-Workspace-Id 与员工实际归属一致。
+  if (agent.workspaceId && String(agent.workspaceId) !== String(workspaceStore.currentWorkspaceId ?? '')) {
+    await workspaceStore.switchWorkspace(String(agent.workspaceId))
+  }
   editingAgent.value = agent
   form.value = {
     name: agent.name,
@@ -1702,18 +1827,21 @@ async function openEditModal(
     // Pool of providers the user has actually configured — no point letting an
     // agent prefer a provider that doesn't exist on this deployment. The
     // options endpoint already drops unconfigured rows.
-    availableProviders.value = ((providersRes as any).data || [])
-      .map((p: any) => ({ id: p.id, name: p.name }))
+    const providerRows = Array.isArray((providersRes as any)?.data) ? (providersRes as any).data : []
+    availableProviders.value = providerRows
+      .filter((p: any) => p && p.id != null)
+      .map((p: any) => ({ id: String(p.id), name: p.name || String(p.id) }))
     selectedSkillIds.value = ((boundSkillsRes as any).data || [])
       .filter((b: any) => b.enabled)
       .map((b: any) => b.skillId)
     selectedToolNames.value = ((boundToolsRes as any).data || [])
       .filter((b: any) => b.enabled)
       .map((b: any) => b.toolName)
-    selectedProviderPrefs.value = ((providerPrefsRes as any).data || [])
-      .filter((b: any) => b.enabled)
+    const prefRows = Array.isArray((providerPrefsRes as any)?.data) ? (providerPrefsRes as any).data : []
+    selectedProviderPrefs.value = prefRows
+      .filter((b: any) => b && b.enabled && b.providerId)
       .map((b: any) => ({
-        providerId: b.providerId,
+        providerId: String(b.providerId),
         // modelId arrives as a string (Long→String) or null; normalise to keep
         // the dropdown's option values type-aligned.
         modelId: b.modelId != null ? String(b.modelId) : null,
@@ -1757,21 +1885,45 @@ function closeModal() {
 
 async function saveAgent() {
   try {
+    const originalWorkspaceId = editingAgent.value?.workspaceId != null
+      ? String(editingAgent.value.workspaceId)
+      : null
+    const targetWorkspaceId = form.value.workspaceId ? String(form.value.workspaceId) : null
+    const workspaceChanged = !!(
+      editingAgent.value && originalWorkspaceId && targetWorkspaceId
+      && originalWorkspaceId !== targetWorkspaceId
+    )
+    if (workspaceChanged) {
+      const ok = await mcConfirm({
+        title: t('agents.messages.rebindConfirmTitle'),
+        message: t('agents.messages.rebindConfirm'),
+      })
+      if (!ok) return
+      // 技能和知识库是按工作区隔离的：迁移后旧绑定全部失效，先清空选择并
+      // 打开 opt-out 开关，避免后续绑定保存把旧工作区资源重新写进去。
+      selectedSkillIds.value = []
+      selectedKbIds.value = []
+      selectedKBId.value = null
+      form.value.primaryKbId = null
+      form.value.skillsDisabled = true
+      form.value.wikiDisabled = true
+    }
+
     // Flatten the structured profile back to a single systemPrompt before
     // sending to the backend — the schema is unchanged, only the editor
     // exposes the H2 sections to the user.
     const serialized = serializePrompt(profileForm.value)
     const payload = { ...form.value, systemPrompt: serialized, primaryKbId: selectedKBId.value }
-    // 创建时后端以 X-Workspace-Id header 为准（前端已随表单选择同步切换），
-    // body 里的 workspaceId 作为冗余，保证语义一致。
-    if (editingAgent.value) {
-      delete payload.workspaceId // 编辑时后端 pin 住原工作区，不传避免歧义
-    }
 
     let agentId: string | number
     if (editingAgent.value) {
       await agentApi.update(editingAgent.value.id, payload)
       agentId = editingAgent.value.id
+      if (workspaceChanged && targetWorkspaceId) {
+        // 迁移成功后全局上下文才跟随到目标工作区，后续绑定保存使用新 header。
+        await workspaceStore.switchWorkspace(targetWorkspaceId)
+        workspaceFilter.value = 'all'
+      }
     } else {
       const res: any = await agentApi.create(payload)
       agentId = res.data?.id
@@ -1844,11 +1996,16 @@ async function deleteAgent(agent: Agent) {
   })
   if (!ok) return
   try {
+    // 员工页是全工作区全貌，删除接口按 X-Workspace-Id 校验资源归属；
+    // 先切到目标员工所属工作区，避免跨工作区删除被 403 拒绝。
+    if (agent.workspaceId && String(agent.workspaceId) !== String(workspaceStore.currentWorkspaceId)) {
+      await workspaceStore.switchWorkspace(String(agent.workspaceId))
+    }
     await agentApi.delete(agent.id)
     mcToast.success(t('agents.messages.deleteSuccess'))
     await loadAgents()
-  } catch {
-    mcToast.error(t('agents.messages.deleteFailed'))
+  } catch (e: any) {
+    mcToast.error(e?.message || t('agents.messages.deleteFailed'))
   }
 }
 
@@ -1930,12 +2087,6 @@ async function runCardMenuAction(agent: Agent, action: CardMenuAction) {
 <style scoped>
 .agents-page { gap: 18px; }
 
-.header-right {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
 /* ===== Roster / Live segmented switch ===== */
 /* Lives in the header row, level with the New Employee button. */
 .view-switch {
@@ -1971,7 +2122,7 @@ async function runCardMenuAction(agent: Agent, action: CardMenuAction) {
   background: var(--mc-bg-elevated);
   color: var(--mc-text-primary);
   font-weight: 600;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 1px 3px var(--agents-view-seg-is-active-shadow);
 }
 
 /* Pulsing dot — the Live segment is alive when runs are in flight. */
@@ -2013,11 +2164,6 @@ html.dark .seg-count.warn {
   color: hsl(28, 80%, 70%);
 }
 
-.btn-primary { display: flex; align-items: center; gap: 6px; padding: 10px 16px; background: linear-gradient(135deg, var(--mc-primary), var(--mc-primary-hover)); color: white; border: none; border-radius: 14px; font-size: 14px; font-weight: 600; cursor: pointer; transition: background 0.15s, transform 0.15s; box-shadow: var(--mc-shadow-soft); }
-.btn-primary:hover { background: var(--mc-primary-hover); }
-.btn-primary:disabled { background: var(--mc-border); cursor: not-allowed; }
-.btn-secondary { padding: 8px 16px; background: var(--mc-bg-elevated); color: var(--mc-text-primary); border: 1px solid var(--mc-border); border-radius: 12px; font-size: 14px; cursor: pointer; }
-.btn-secondary:hover { background: var(--mc-bg-sunken); }
 
 .agents-toolbar { padding: 18px; }
 /* 工作区全貌筛选条：导航区的 WorkspaceSwitcher 迁到员工页后的替代控件 */
@@ -2081,7 +2227,7 @@ html.dark .seg-count.warn {
 
 .agent-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.09);
+  box-shadow: 0 12px 30px var(--agents-agent-card-hover-shadow);
 }
 
 .agent-card--disabled {
@@ -2125,7 +2271,7 @@ html.dark .seg-count.warn {
   justify-content: center;
   align-self: center;
   margin: 6px 0 6px 6px;
-  background: #fff;
+  background: var(--agents-agent-card-portrait-bg);
   border-radius: 14px;
   overflow: hidden;
 }
@@ -2243,7 +2389,7 @@ html.dark .seg-count.warn {
   background: var(--mc-bg-elevated);
   color: var(--mc-text-secondary);
   cursor: pointer;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 2px 8px var(--agents-agent-card-chat-shadow);
   transition: all 0.15s;
 }
 .agent-card__chat:hover {
@@ -2288,7 +2434,7 @@ html.dark .seg-count.warn {
   background: var(--mc-bg-elevated);
   border: 1px solid var(--mc-border-light);
   border-radius: 11px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 12px 32px var(--agents-agent-card-menu-pop-shadow);
   z-index: 20;
 }
 
@@ -2411,8 +2557,8 @@ html.dark .seg-count.warn {
 .empty-state p { font-size: 14px; color: var(--mc-text-tertiary); margin: 0 0 24px; }
 
 /* Modal */
-.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
-.modal { background: var(--mc-bg-elevated); border: 1px solid var(--mc-border); border-radius: 16px; width: 100%; max-width: 600px; max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0,0,0,0.15); }
+.modal-overlay { position: fixed; inset: 0; background: var(--agents-modal-overlay-bg); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
+.modal { background: var(--mc-bg-elevated); border: 1px solid var(--mc-border); border-radius: 16px; width: 100%; max-width: 600px; max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 20px 60px var(--agents-modal-shadow); }
 .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px; border-bottom: 1px solid var(--mc-border-light); }
 .modal-header h2 { font-size: 18px; font-weight: 600; color: var(--mc-text-primary); margin: 0; }
 .modal-close { width: 32px; height: 32px; border: none; background: none; cursor: pointer; color: var(--mc-text-tertiary); display: flex; align-items: center; justify-content: center; border-radius: 6px; }
@@ -2439,7 +2585,7 @@ html.dark .seg-count.warn {
    of brand orange because the badge represents a constraint, not a count. */
 .tab-badge--off {
   min-width: auto; padding: 0 8px;
-  background: var(--mc-bg-sunken, rgba(0,0,0,0.08));
+  background: var(--mc-bg-sunken);
   color: var(--mc-text-tertiary);
   border: 1px solid var(--mc-border-light);
 }
@@ -2544,17 +2690,21 @@ html.dark .seg-count.warn {
   border: 1px solid var(--mc-border-light); border-radius: 8px;
   cursor: pointer; transition: all 0.15s; background: var(--mc-bg);
 }
-.binding-item:hover { border-color: var(--mc-primary-light, rgba(217,119,87,0.3)); background: var(--mc-bg-elevated); }
-.binding-item.selected { border-color: var(--mc-primary); background: rgba(217,119,87,0.04); }
+.binding-item:hover { border-color: var(--mc-primary-light); background: var(--mc-bg-elevated); }
+.binding-item.selected { border-color: var(--mc-primary); background: var(--agents-binding-item-selected-bg); }
 .binding-checkbox { flex-shrink: 0; accent-color: var(--mc-primary); width: 16px; height: 16px; }
 .binding-icon { font-size: 20px; flex-shrink: 0; }
 .binding-info { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .binding-name { font-size: 14px; font-weight: 500; color: var(--mc-text-primary); }
-.binding-desc { font-size: 12px; color: var(--mc-text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.binding-desc {
+  font-size: 12px; color: var(--mc-text-tertiary); line-height: 1.4;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; white-space: normal;
+}
 /* reused for KB pageCount badge in wiki tab */
 .binding-version { font-size: 11px; color: var(--mc-text-tertiary); flex-shrink: 0; }
 /* Highlighted scope hint when the agent is restricted to a KB subset */
-.binding-hint--warn { color: var(--mc-warning, #b8860b); }
+.binding-hint--warn { color: var(--mc-warning); }
 /* "Set default" / "Default" toggle for the primary KB in the wiki tab */
 .kb-primary-toggle {
   flex-shrink: 0;
@@ -2571,7 +2721,7 @@ html.dark .seg-count.warn {
 .kb-primary-toggle--active {
   background: var(--mc-primary);
   border-color: var(--mc-primary);
-  color: #fff;
+  color: var(--agents-kb-primary-toggle-active-text);
 }
 .binding-type-badge {
   font-size: 10px; padding: 2px 6px; border-radius: 4px; flex-shrink: 0;
@@ -2619,7 +2769,7 @@ html.dark .seg-count.warn {
 .form-group.full-width { grid-column: 1 / -1; }
 .form-label { font-size: 13px; font-weight: 500; color: var(--mc-text-secondary); }
 .form-input, .form-textarea { padding: 8px 12px; border: 1px solid var(--mc-border); border-radius: 8px; font-size: 14px; color: var(--mc-text-primary); outline: none; transition: border-color 0.15s; background: var(--mc-bg-sunken); }
-.form-input:focus, .form-textarea:focus { border-color: var(--mc-primary); box-shadow: 0 0 0 2px rgba(217,119,87,0.1); }
+.form-input:focus, .form-textarea:focus { border-color: var(--mc-primary); box-shadow: 0 0 0 2px var(--agents-form-input-form-textarea-focus-focus-shadow); }
 .form-textarea { resize: vertical; font-family: inherit; }
 
 /* Inline guidance below an input. Used for the role/goal/backstory triad
@@ -2722,7 +2872,7 @@ html.dark .seg-count.warn {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #fff;
+  background: var(--agents-template-icon-bg);
   border: 1px solid var(--mc-border-light);
   border-radius: 12px;
   overflow: hidden;
@@ -2742,10 +2892,10 @@ html.dark .seg-count.warn {
 .tag-chip { font-size: 11px; padding: 2px 8px; background: var(--mc-bg-sunken); color: var(--mc-text-tertiary); border-radius: 999px; white-space: nowrap; }
 
 .tags-editor { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 38px; padding: 6px 10px; border: 1px solid var(--mc-border); border-radius: 8px; background: var(--mc-bg-sunken); cursor: text; transition: border-color 0.15s; }
-.tags-editor:focus-within { border-color: var(--mc-primary); box-shadow: 0 0 0 2px rgba(217,119,87,0.1); }
+.tags-editor:focus-within { border-color: var(--mc-primary); box-shadow: 0 0 0 2px var(--agents-tags-editor-shadow); }
 .tag-chip--editable { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; padding: 3px 4px 3px 10px; background: var(--mc-bg); color: var(--mc-text-secondary); border: 1px solid var(--mc-border); }
 .tag-chip__remove { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; border: none; border-radius: 999px; background: var(--mc-bg-sunken); color: var(--mc-text-secondary); font-size: 15px; line-height: 1; cursor: pointer; transition: background 0.15s, color 0.15s; }
-.tag-chip__remove:hover { background: var(--mc-danger, #e05656); color: #fff; }
+.tag-chip__remove:hover { background: var(--mc-danger); color: var(--agents-tag-chip-remove-hover-text); }
 .tags-editor__input { flex: 1; min-width: 80px; border: none; outline: none; background: transparent; font-size: 14px; color: var(--mc-text-primary); padding: 2px 0; }
 .tags-hint { margin-top: 6px; }
 .tags-undo { border: none; background: transparent; padding: 0 2px; color: var(--mc-primary); font-size: inherit; cursor: pointer; text-decoration: underline; }

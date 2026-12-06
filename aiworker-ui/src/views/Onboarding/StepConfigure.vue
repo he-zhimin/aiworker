@@ -26,7 +26,7 @@
       </div>
 
       <button
-        class="btn-primary"
+        class="mc-btn mc-btn--primary"
         :disabled="!selectedModel || applying"
         @click="applyLocalModel"
       >{{ applying ? t('common.loading') : t('onboarding.setDefault') }}</button>
@@ -60,7 +60,7 @@
         />
         <div class="action-row">
           <button
-            class="btn-secondary"
+            class="mc-btn mc-btn--secondary"
             :disabled="!apiKey || testing"
             @click="testConnection"
           >{{ testing ? t('common.loading') : t('onboarding.testConnection') }}</button>
@@ -68,7 +68,7 @@
           <span v-if="testResult === 'failed'" class="test-failed">{{ t('onboarding.testFailed') }}</span>
         </div>
         <button
-          class="btn-primary"
+          class="mc-btn mc-btn--primary"
           :disabled="testResult !== 'success' || saving"
           @click="saveCloudConfig"
         >{{ saving ? t('common.loading') : t('onboarding.saveAndContinue') }}</button>
@@ -344,46 +344,7 @@ async function saveCloudConfig() {
   margin: 0;
 }
 
-.btn-primary {
-  padding: 10px 20px;
-  background: var(--mc-primary);
-  color: var(--mc-text-inverse);
-  border: none;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.15s ease;
+.step-configure .mc-btn {
   align-self: flex-start;
-}
-
-.btn-primary:hover:not(:disabled) {
-  background: var(--mc-primary-hover);
-}
-
-.btn-primary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.btn-secondary {
-  padding: 8px 16px;
-  background: var(--mc-bg);
-  color: var(--mc-text-primary);
-  border: 1px solid var(--mc-border);
-  border-radius: 8px;
-  font-size: 13px;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.btn-secondary:hover:not(:disabled) {
-  border-color: var(--mc-primary);
-  color: var(--mc-primary);
-}
-
-.btn-secondary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 </style>

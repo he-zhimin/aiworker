@@ -1,17 +1,17 @@
 <template>
   <div class="settings-section model-section">
-    <div class="section-header">
+    <div class="mc-page-header">
       <div>
-        <h2 class="section-title">{{ t('settings.model.title') }}</h2>
-        <p class="section-desc">{{ t('settings.model.desc') }}</p>
+        <h2 class="mc-page-title">{{ t('settings.model.title') }}</h2>
+        <p class="mc-page-desc">{{ t('settings.model.desc') }}</p>
       </div>
-      <div class="section-header__actions">
+      <div class="mc-page-header__actions">
         <!-- RFC-074 PR-2: primary entry to enable a built-in provider. -->
-        <button class="btn-primary" @click="openDrawer">
+        <button class="mc-btn mc-btn--primary" @click="openDrawer">
           {{ t('settings.model.enableProviderCta') }}
         </button>
         <!-- Secondary: create a fully custom provider (your own base URL etc.). -->
-        <button class="btn-secondary" @click="openCreateProviderModal">
+        <button class="mc-btn mc-btn--secondary" @click="openCreateProviderModal">
           {{ t('settings.model.addCustomProvider') }}
         </button>
       </div>
@@ -26,16 +26,19 @@
     <!-- RFC-074 PR-2: empty state shown when the user has no enabled providers.
          The drawer auto-opens via onMounted, so this CTA is the recovery path
          for users who closed it. -->
-    <div
+    <McStateView
       v-if="!loading && !localProviders.length && !cloudProviders.length"
       class="provider-empty"
+      state="empty"
+      :title="t('settings.model.emptyTitle')"
+      :description="t('settings.model.emptyDesc')"
     >
-      <h3>{{ t('settings.model.emptyTitle') }}</h3>
-      <p>{{ t('settings.model.emptyDesc') }}</p>
-      <button class="btn-primary" @click="openDrawer">
-        {{ t('settings.model.enableProviderCta') }}
-      </button>
-    </div>
+      <template #action>
+        <button class="mc-btn mc-btn--primary" @click="openDrawer">
+          {{ t('settings.model.enableProviderCta') }}
+        </button>
+      </template>
+    </McStateView>
 
     <!-- 本地模型 -->
     <div v-if="!loading && localProviders.length" class="provider-group">
@@ -49,7 +52,7 @@
         <div
           v-for="provider in localProviders"
           :key="provider.id"
-          class="provider-card"
+          class="provider-card mc-surface-card"
           :class="{ 'provider-card--active': isProviderActive(provider) }"
         >
           <ProviderCard
@@ -87,7 +90,7 @@
         <div
           v-for="provider in cloudProviders"
           :key="provider.id"
-          class="provider-card"
+          class="provider-card mc-surface-card"
           :class="{ 'provider-card--active': isProviderActive(provider) }"
         >
           <ProviderCard
@@ -197,6 +200,7 @@ import { mcConfirm } from '@/components/common/useConfirm'
 import { useRoute, useRouter } from 'vue-router'
 import type { ProviderInfo, ProviderModelInfo } from '@/types'
 import { useProviders } from './useProviders'
+import McStateView from '@/components/common/McStateView.vue'
 import ProviderCard from './ProviderCard.vue'
 import EmbeddingModelsSection from './EmbeddingModelsSection.vue'
 import MultimodalSidecarSection from './MultimodalSidecarSection.vue'
@@ -423,9 +427,6 @@ function showSavedTip(message: string) {
 <style scoped>
 .settings-section { width: 100%; }
 .settings-section.model-section { max-width: none; }
-.section-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 20px; }
-.section-title { margin: 0 0 6px; font-size: 22px; font-weight: 700; color: var(--mc-text-primary); }
-.section-desc { margin: 0; font-size: 14px; color: var(--mc-text-secondary); }
 
 .provider-group {
   margin-bottom: 28px;
@@ -452,49 +453,33 @@ function showSavedTip(message: string) {
   gap: 16px;
 }
 .provider-card {
-  background: var(--mc-bg-elevated); border: 1px solid var(--mc-border); border-radius: 16px; padding: 18px; box-shadow: 0 8px 24px rgba(124, 63, 30, 0.04);
+  padding: 18px;
   /* Inset shadow technique: layout doesn't shift between active/inactive
      because we're not using border-left. Default rail is transparent so
      the same rule paints on both states — only the color changes. */
-  box-shadow: inset 4px 0 0 transparent, 0 8px 24px rgba(124, 63, 30, 0.04);
+  box-shadow: inset 4px 0 0 transparent, var(--mc-shadow-soft);
   transition: box-shadow 0.18s ease;
 }
 .provider-card--active {
-  box-shadow: inset 4px 0 0 var(--mc-primary), 0 8px 24px rgba(124, 63, 30, 0.06);
+  box-shadow: inset 4px 0 0 var(--mc-primary), var(--mc-shadow-soft);
 }
-.btn-primary { border: none; border-radius: 10px; padding: 9px 14px; font-size: 14px; cursor: pointer; transition: all 0.15s; background: var(--mc-primary); color: white; }
-.btn-primary:hover { background: var(--mc-primary-hover); }
-/* RFC-074 PR-2: section-header now has two CTAs (enable + create custom). */
-.section-header__actions { display: flex; gap: 8px; flex-shrink: 0; }
-.btn-secondary {
-  border: 1px solid var(--mc-border);
-  border-radius: 10px;
-  padding: 9px 14px;
-  font-size: 14px;
-  cursor: pointer;
-  transition: all 0.15s;
-  background: var(--mc-bg-elevated);
-  color: var(--mc-text-primary);
+/* 悬浮态保留左侧状态轨，不被共享卡片的 hover 阴影规则覆盖。 */
+.provider-card:hover {
+  box-shadow: inset 4px 0 0 transparent, var(--mc-shadow-medium);
 }
-.btn-secondary:hover { background: var(--mc-bg-sunken); }
-/* RFC-074 PR-2: empty state when no providers are enabled. */
+.provider-card--active:hover {
+  box-shadow: inset 4px 0 0 var(--mc-primary), var(--mc-shadow-medium);
+}
+/* RFC-074 PR-2: the shared header actions already wrap; no extra button skin. */
+/* Empty state: 共享 McStateView 只保留布局定位。 */
 .provider-empty {
-  margin: 32px auto;
-  max-width: 480px;
-  padding: 36px 28px;
-  text-align: center;
-  border: 1px dashed var(--mc-border);
-  border-radius: 16px;
-  background: var(--mc-bg-elevated);
+  margin: 24px auto;
+  max-width: 520px;
+  width: 100%;
 }
-.provider-empty h3 { margin: 0 0 8px; font-size: 16px; color: var(--mc-text-primary); }
-.provider-empty p { margin: 0 0 18px; font-size: 13px; color: var(--mc-text-tertiary); }
 
-.save-tip { position: fixed; right: 24px; bottom: 24px; background: var(--mc-text-primary); color: var(--mc-text-inverse); padding: 10px 14px; border-radius: 10px; box-shadow: 0 10px 30px rgba(124, 63, 30, 0.22); }
+.save-tip { position: fixed; right: 24px; bottom: 24px; background: var(--mc-text-primary); color: var(--mc-text-inverse); padding: 10px 14px; border-radius: var(--mc-radius-md); box-shadow: var(--mc-shadow-strong); }
 
-@media (max-width: 900px) {
-  .section-header { flex-direction: column; }
-}
 @media (max-width: 640px) {
   .provider-grid { grid-template-columns: 1fr; }
 }

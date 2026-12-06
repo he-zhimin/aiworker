@@ -79,7 +79,7 @@ watch(() => [props.modelValue, props.pageId], ([open]) => {
 .citation-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0,0,0,0.3);
+  background: var(--citation-drawer-citation-overlay-bg);
   z-index: 1000;
   display: flex;
   justify-content: flex-end;
@@ -90,7 +90,7 @@ watch(() => [props.modelValue, props.pageId], ([open]) => {
   height: 100%;
   background: var(--mc-bg-elevated);
   border-left: 1px solid var(--mc-border);
-  box-shadow: -8px 0 24px rgba(0,0,0,0.1);
+  box-shadow: -8px 0 24px var(--citation-drawer-citation-drawer-shadow);
   display: flex;
   flex-direction: column;
   overflow: hidden;

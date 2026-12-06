@@ -56,6 +56,12 @@ public class OutputContentTypeChecker {
                 checkSource(i, "mode.content", w.content(), outputVarToContentType, errors);
             }
         }
+        for (int i = 0; i < graph.edges().size(); i++) {
+            var edge = graph.edges().get(i);
+            if (edge.kind() == com.aiworker.workflow.compiler.ir.EdgeKind.CONDITIONAL) {
+                checkSource("edges[" + i + "].expression", edge.expression(), outputVarToContentType, errors);
+            }
+        }
         return errors;
     }
 
@@ -73,6 +79,12 @@ public class OutputContentTypeChecker {
     private static void checkSource(int stepIndex, String fieldPath, String source,
                                     Map<String, String> outputContentTypes,
                                     List<CompileError> errors) {
+        checkSource("steps[" + stepIndex + "]." + fieldPath, source, outputContentTypes, errors);
+    }
+
+    private static void checkSource(String path, String source,
+                                    Map<String, String> outputContentTypes,
+                                    List<CompileError> errors) {
         if (source == null || source.isEmpty()) {
             return;
         }
@@ -82,14 +94,12 @@ public class OutputContentTypeChecker {
             String fieldRest = m.group(2);
             String contentType = outputContentTypes.get(varName);
             if (contentType == null) {
-                errors.add(CompileError.stepField(stepIndex, fieldPath,
-                        "expression.unknown_output_var",
+                errors.add(new CompileError("expression.unknown_output_var", path,
                         "expression references unknown outputVar '" + varName + "'"));
                 continue;
             }
             if (!"json".equals(contentType)) {
-                errors.add(CompileError.stepField(stepIndex, fieldPath,
-                        "expression.field_on_text_output",
+                errors.add(new CompileError("expression.field_on_text_output", path,
                         "cannot access '." + fieldRest + "' on output '" + varName
                                 + "' because its outputContentType is text — "
                                 + "set outputContentType: json on the producing step"));

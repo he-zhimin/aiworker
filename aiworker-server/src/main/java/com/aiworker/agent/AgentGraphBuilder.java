@@ -138,6 +138,7 @@ public class AgentGraphBuilder {
     private final com.aiworker.tool.ToolConcurrencyRegistry toolConcurrencyRegistry;
     private final com.aiworker.i18n.I18nService i18nService;
     private final com.aiworker.llm.failover.ProviderHealthTracker providerHealthTracker;
+    private final com.aiworker.llm.failover.ProviderBulkhead providerBulkhead;
     private final com.aiworker.llm.chatmodel.ProviderChatModelFactory chatModelFactory;
     private final com.aiworker.llm.failover.AvailableProviderPool providerPool;
     private final com.aiworker.tool.document.GeneratedFileCache generatedFileCache;
@@ -175,6 +176,34 @@ public class AgentGraphBuilder {
     @Autowired(required = false)
     public void setAuditEventService(com.aiworker.audit.service.AuditEventService s) {
         this.auditEventService = s;
+    }
+
+    /**
+     * Optional workflow telemetry sink for TOOL rows. Absent in minimal
+     * deployments / unit tests; the executor degrades to recording nothing.
+     */
+    private com.aiworker.workflow.telemetry.RunTelemetryRecorder telemetryRecorder;
+
+    @Autowired(required = false)
+    public void setTelemetryRecorder(com.aiworker.workflow.telemetry.RunTelemetryRecorder r) {
+        this.telemetryRecorder = r;
+    }
+
+    /**
+     * Optional SOP runtime. Setter injection keeps the (large) generated
+     * constructor stable for unit tests; absent in minimal deployments.
+     */
+    private com.aiworker.sop.service.SopRouterService sopRouterService;
+    private com.aiworker.sop.service.SopStateService sopStateService;
+
+    @Autowired(required = false)
+    public void setSopRouterService(com.aiworker.sop.service.SopRouterService sopRouterService) {
+        this.sopRouterService = sopRouterService;
+    }
+
+    @Autowired(required = false)
+    public void setSopStateService(com.aiworker.sop.service.SopStateService sopStateService) {
+        this.sopStateService = sopStateService;
     }
 
     /**
@@ -297,20 +326,27 @@ public class AgentGraphBuilder {
         // a single deny-set + a single allow-set, applied in two passes:
         //   denied = global denied ∪ skill-discovery denied ∪ {load_skill if disabled}
         //   allowed = agent's bound tools (null = global default)
-        Set<String> deniedTools = new java.util.LinkedHashSet<>(
-                toolGuardConfigService.getDeniedTools());
-        deniedTools.addAll(agentBindingService.getSkillDiscoveryDeniedTools(entity.getId()));
-        if (!loadSkillToolEnabled) {
-            deniedTools.add("load_skill");
-        }
-        toolSet = toolSet.withDeniedToolsFiltered(deniedTools);
-
         // RFC-090 §14.2 — single entry point that merges:
         //   (a) tools expanded from bound skills' active features, and
         //   (b) directly bound atomic tools (the Advanced bypass, §9.2 调整 B).
         // Three-state semantics: null = no agent-level restriction (use
         // global default); non-null (possibly empty) = explicit allowlist.
         Set<String> boundTools = agentBindingService.getEffectiveToolNames(entity.getId());
+
+        Set<String> deniedTools = new java.util.LinkedHashSet<>(
+                toolGuardConfigService.getDeniedTools());
+        deniedTools.addAll(agentBindingService.getSkillDiscoveryDeniedTools(entity.getId()));
+        if (!loadSkillToolEnabled) {
+            deniedTools.add("load_skill");
+        }
+        if (boundTools == null) {
+            // Unrestricted agents fall through to the global tool set, which
+            // includes every MCP callback. Datasource-scoped MCP tools are
+            // exclusive and must only flow through an explicit binding row,
+            // otherwise any agent could query every registered datasource.
+            deniedTools.addAll(agentBindingService.getExclusiveMcpToolNames());
+        }
+        toolSet = toolSet.withDeniedToolsFiltered(deniedTools);
         toolSet = toolSet.withAllowedToolsOnly(boundTools); // null = 全局默认
 
         // Resolve the base model with the precedence: per-conversation pin >
@@ -601,6 +637,7 @@ public class AgentGraphBuilder {
         if (reasoningRetentionProperties != null) {
             agent.setPersistEveryIterationReasoning(reasoningRetentionProperties.persistsEveryIteration());
         }
+        agent.setSopRouterService(sopRouterService);
         return agent;
     }
 
@@ -665,7 +702,7 @@ public class AgentGraphBuilder {
             NodeStreamingChatHelper streamingHelper = new NodeStreamingChatHelper(
                     streamTracker, fallbackChain, llmCacheMetricsAggregator, providerHealthTracker,
                     primaryModelConfig != null ? primaryModelConfig.getProvider() : null,
-                    providerPool);
+                    providerPool, providerBulkhead);
             if (primaryModelConfig != null) {
                 // Feed "prompt too long" rejections back into the window resolver
                 // so the next turn budgets against the server-reported limit.
@@ -689,7 +726,10 @@ public class AgentGraphBuilder {
             if (auditEventService != null) {
                 executor.setAuditEventService(auditEventService);
             }
-            PlanGenerationNode planGenerationNode = new PlanGenerationNode(chatModel, planningService, streamingHelper, conversationWindowManager, toolSet, goalService, goalProperties, agentService);
+            if (telemetryRecorder != null) {
+                executor.setTelemetryRecorder(telemetryRecorder);
+            }
+            PlanGenerationNode planGenerationNode = new PlanGenerationNode(chatModel, planningService, streamingHelper, conversationWindowManager, toolSet, goalService, goalProperties, agentService, i18nService);
             // Team hand-off: a lead-of-team plan agent parks multi-step plans on
             // the team task board instead of the serial delegation pipeline.
             planGenerationNode.setTeamPlanBridge(teamPlanBridge);
@@ -976,7 +1016,7 @@ public class AgentGraphBuilder {
             NodeStreamingChatHelper streamingHelper = new NodeStreamingChatHelper(
                     streamTracker, fallbackChain, llmCacheMetricsAggregator, providerHealthTracker,
                     primaryModelConfig != null ? primaryModelConfig.getProvider() : null,
-                    providerPool);
+                    providerPool, providerBulkhead);
             if (primaryModelConfig != null) {
                 // Feed "prompt too long" rejections back into the window resolver
                 // so the next turn budgets against the server-reported limit.
@@ -999,6 +1039,9 @@ public class AgentGraphBuilder {
             // the audit pipeline. Null when audit is not wired (legacy / test).
             if (auditEventService != null) {
                 executor.setAuditEventService(auditEventService);
+            }
+            if (telemetryRecorder != null) {
+                executor.setTelemetryRecorder(telemetryRecorder);
             }
             // PR-1.2 (RFC-049 L1-B): propagate the bound model's capability so ReasoningNode
             // can gate the ThinkingLevelHolder override explicitly, rather than inferring
@@ -1026,6 +1069,7 @@ public class AgentGraphBuilder {
             // Live team-board snapshot for leads, injected per turn as a meta
             // user message; no-op for agents outside any team.
             reasoningNode.setTeamContextBuilder(teamContextBuilder);
+            reasoningNode.setSopStateService(sopStateService);
             ActionNode actionNode = new ActionNode(executor, streamTracker);
             // B2/B5: wire optional collaborators so ActionNode can pin skill
             // constraints and auto-record tool completions into ProgressLedger.
@@ -1714,16 +1758,24 @@ public class AgentGraphBuilder {
                 Use structured memory tools for key-value facts the system can query efficiently.
 
                 ## Memory vs Knowledge Base Precedence
-                When a question is about the user themselves — who they are, their current
-                project, its name/codename, tech stack, goals, metrics, budget, team, or what
-                they are working on — your recalled memory (the <memory-context> block plus
-                structured/workspace memory) is the authoritative source. Knowledge-base / wiki
-                pages are reference material that may describe unrelated, example, or upstream
-                projects; do NOT treat a KB page's subject as the user's own project. Only read
-                the knowledge base for explicit reference lookups, never to decide what the
-                user's project is. If memory and a KB page disagree about the user's project,
-                trust memory. If memory has no answer, say you do not have it rather than
-                adopting a KB article as the user's project.
+                This rule applies ONLY to questions about the user themselves — who they are,
+                their current project, its name/codename, tech stack, goals, metrics, budget,
+                team, or what they are working on. For those identity/project questions,
+                recalled memory (the <memory-context> block plus structured/workspace memory)
+                is the authoritative source. Knowledge-base / wiki pages are reference
+                material that may describe unrelated, example, or upstream projects; do NOT
+                treat a KB page's subject as the user's own project. Only read the knowledge
+                base for explicit reference lookups, never to decide what the user's project
+                is. If memory and a KB page disagree about the user's project, trust memory.
+                If memory has no answer to an identity/project question, say you do not have
+                it rather than adopting a KB article as the user's project.
+
+                This rule does NOT apply to business rules, error messages, code, database
+                facts, or current workspace state. For those questions memory is only
+                background: absence from memory is NOT evidence that the fact is unknown or
+                nonexistent. Always verify with available tools (code search, DB queries,
+                file reads) before answering. Never end with "memory does not contain it" or
+                "if you have access, search X" when the relevant tools are available.
 
                 ## Session Search
                 - `session_search(agentId, mode, query, limit)` — search conversation history
@@ -1738,6 +1790,12 @@ public class AgentGraphBuilder {
                 If a tool requires approval due to security policies, the system will prompt the user for confirmation.
                 Only state you cannot access something if no relevant tool is available.
                 Do not claim a tool-generated file, URL, UUID, path, task id, or success result before the corresponding tool call has completed. If a tool is needed, call the tool first, then report only the actual returned result.
+
+                ## Evidence vs Suggestions (mandatory)
+                - When you name an EXISTING table, column, entity, file, API, or enum value, the exact name must come from an actual tool result or code evidence. Never derive it from naming conventions or translate it from a class name.
+                - If a tool result says it is spilled/truncated (for example `[aiworker-tool-result-spill]`), call `read_file` on the spill path before relying on it. A preview is NOT evidence for the omitted content.
+                - If you propose a NEW table/column/entity that does not exist yet, label it explicitly as `建议新增（当前不存在）` or `PROPOSED (does not exist)`. Never place a proposed name in an evidence/fact table or phrase it as an existing object.
+                - When listing tables/columns, keep verified facts and design suggestions in separate sections. If a search returns zero rows or the name is not in the result, say "not found" instead of inventing a plausible name.
 
                 ## MCP Tool Naming
                 Tools from MCP servers have names shaped like `mcp_<serverId>_<slug>_<hash6>`:

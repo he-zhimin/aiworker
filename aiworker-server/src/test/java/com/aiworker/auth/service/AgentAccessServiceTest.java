@@ -26,12 +26,13 @@ class AgentAccessServiceTest {
 
     @Mock private UserMapper userMapper;
     @Mock private UserAgentAccessMapper accessMapper;
+    @Mock private AuthUserCache userCache;
 
     private AgentAccessService service;
 
     @BeforeEach
     void setUp() {
-        service = new AgentAccessService(userMapper, accessMapper);
+        service = new AgentAccessService(userMapper, accessMapper, userCache);
     }
 
     @Test

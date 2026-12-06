@@ -62,6 +62,16 @@ public class CronJobLifecycleService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public CronJobRunEntity startRun(CronJobEntity job, String userMessage, String triggerType,
                                      String conversationId) {
+        return startRunWithMessage(job, userMessage, triggerType, conversationId).run();
+    }
+
+    /** T1 result carrying the exact persisted user row used to enter the agent. */
+    public record StartedRun(CronJobRunEntity run, Long userMessageId) {
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public StartedRun startRunWithMessage(CronJobEntity job, String userMessage, String triggerType,
+                                          String conversationId) {
         CronJobRunEntity run = new CronJobRunEntity();
         run.setCronJobId(job.getId());
         run.setConversationId(conversationId);
@@ -90,10 +100,12 @@ public class CronJobLifecycleService {
         // Persist the user message before the LLM call so history reads
         // see a coherent (user → assistant) ordering even if the agent
         // throws mid-run.
+        Long userMessageId = null;
         if (userMessage != null && !userMessage.isBlank()) {
-            conversationService.saveMessage(conversationId, "user", userMessage);
+            var savedUserMessage = conversationService.saveMessage(conversationId, "user", userMessage);
+            userMessageId = savedUserMessage != null ? savedUserMessage.getId() : null;
         }
-        return run;
+        return new StartedRun(run, userMessageId);
     }
 
     /**

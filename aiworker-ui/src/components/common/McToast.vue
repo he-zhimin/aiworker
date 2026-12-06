@@ -99,7 +99,7 @@ defineProps<{
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
+  color: var(--mc-toast-mc-toast-indicator-text);
 }
 
 .mc-toast--success .mc-toast__indicator {

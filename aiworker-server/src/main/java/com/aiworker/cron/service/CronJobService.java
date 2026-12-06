@@ -28,6 +28,7 @@ import com.aiworker.cron.repository.CronJobMapper;
 import com.aiworker.exception.aiworkerException;
 import com.aiworker.wiki.model.WikiKnowledgeBaseEntity;
 import com.aiworker.wiki.repository.WikiKnowledgeBaseMapper;
+import com.aiworker.config.AppTimeZone;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -248,7 +249,7 @@ public class CronJobService implements ApplicationRunner {
         // RFC-083: workspace stamped server-side from X-Workspace-Id; never
         // trust a client-supplied value (DTO.toEntity intentionally drops it).
         entity.setWorkspaceId(workspaceId);
-        if (entity.getTimezone() == null) entity.setTimezone("Asia/Shanghai");
+        if (entity.getTimezone() == null) entity.setTimezone(AppTimeZone.id());
         if (entity.getTaskType() == null) entity.setTaskType("text");
         if (entity.getEnabled() == null) entity.setEnabled(true);
         // System task types (e.g. wiki_process) have no agent binding, but the
@@ -342,7 +343,7 @@ public class CronJobService implements ApplicationRunner {
 
         existing.setName(dto.getName());
         existing.setCronExpression(dto.getCronExpression());
-        existing.setTimezone(dto.getTimezone() != null ? dto.getTimezone() : "Asia/Shanghai");
+        existing.setTimezone(dto.getTimezone() != null ? dto.getTimezone() : AppTimeZone.id());
         // wiki_process has no agent binding — keep the NOT NULL constraint
         // satisfied with a 0 sentinel (same convention as create()).
         Long newAgentIdForUpdate = dto.getAgentId();

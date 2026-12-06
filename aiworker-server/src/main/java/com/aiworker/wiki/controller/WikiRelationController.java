@@ -24,6 +24,7 @@ import com.aiworker.workspace.core.annotation.RequireWorkspaceRole;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 
 /**
  * RFC-029/030/031/032/033: REST endpoints for wiki relations, jobs, enrichment, and search.
@@ -242,7 +243,7 @@ public class WikiRelationController {
         if (kb == null) {
             throw new aiworkerException(404, "Knowledge base not found");
         }
-        long wsId = headerWorkspaceId != null ? headerWorkspaceId : 1L;
+        long wsId = WorkspaceDefaults.orDefault(headerWorkspaceId);
         if (kb.getWorkspaceId() != null && !kb.getWorkspaceId().equals(wsId)) {
             throw new aiworkerException("err.common.wrong_workspace", 403, "资源不属于当前工作区");
         }

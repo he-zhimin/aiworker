@@ -1,3 +1,5 @@
+import { STORAGE_KEYS } from '@/utils/storageKeys'
+
 /**
  * 认证工具函数
  * 统一处理 token 失效跳转和自动续期
@@ -11,9 +13,9 @@ let isRedirecting = false
  * 模块级变量（cachedAgents 等）会被真正清空，杜绝跨用户数据泄漏。
  */
 export function logout() {
-  localStorage.removeItem('token')
-  localStorage.removeItem('username')
-  localStorage.removeItem('role')
+  localStorage.removeItem(STORAGE_KEYS.token)
+  localStorage.removeItem(STORAGE_KEYS.username)
+  localStorage.removeItem(STORAGE_KEYS.role)
   window.location.href = '/login'
 }
 
@@ -22,9 +24,9 @@ export function logout() {
  * 使用 isRedirecting 标记防止多个并发请求同时触发跳转
  */
 export function handleAuthFailure() {
-  localStorage.removeItem('token')
-  localStorage.removeItem('username')
-  localStorage.removeItem('role')
+  localStorage.removeItem(STORAGE_KEYS.token)
+  localStorage.removeItem(STORAGE_KEYS.username)
+  localStorage.removeItem(STORAGE_KEYS.role)
   // 已经在登录页则不再跳转，避免死循环
   if (window.location.pathname === '/login') {
     return
@@ -46,6 +48,6 @@ export function updateTokenFromHeader(headers: any) {
       ? headers.get('x-new-token')
       : headers['x-new-token']
   if (newToken && typeof newToken === 'string') {
-    localStorage.setItem('token', newToken)
+    localStorage.setItem(STORAGE_KEYS.token, newToken)
   }
 }

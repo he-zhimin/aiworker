@@ -67,7 +67,7 @@ public class SkillScriptTool {
         Returns: JSON with exitCode, stdout, stderr
 
         Security: Only scripts under scripts/ directory can be executed. Path traversal is blocked.
-        Timeout: 30 seconds per script execution.
+        Timeout: default 30 seconds; pass timeoutSeconds (max 600) for long builds.
         """)
     public String runSkillScript(
         @JsonProperty(required = true)
@@ -81,6 +81,10 @@ public class SkillScriptTool {
         @JsonProperty(required = false)
         @JsonPropertyDescription("Optional script arguments as ONE JSON-encoded string: a JSON array for multiple positional args, a JSON object for a single JSON payload, or plain text for one literal argument.")
         String args,
+
+        @JsonProperty(required = false)
+        @JsonPropertyDescription("Optional timeout in seconds, clamped to 1-600. Default 30. Use 180 for PPT build/preview.")
+        Long timeoutSeconds,
 
         @Nullable ToolContext ctx
     ) {
@@ -128,7 +132,7 @@ public class SkillScriptTool {
 
         // 执行脚本
         try {
-            SkillScriptExecutionService.ScriptResult result = executionService.execute(resolvedPath, argList, envVars);
+            SkillScriptExecutionService.ScriptResult result = executionService.execute(resolvedPath, argList, envVars, timeoutSeconds);
             return formatResult(result);
 
         } catch (Exception e) {

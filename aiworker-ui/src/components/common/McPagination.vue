@@ -252,7 +252,7 @@ function commitJump() {
 }
 .mc-pager-num--active {
   background: var(--mc-primary);
-  color: #fff;
+  color: var(--mc-pagination-mc-pager-num-active-text);
   cursor: default;
 }
 .mc-pager-num--gap {
@@ -296,6 +296,6 @@ function commitJump() {
 .mc-pager-jump__input:focus {
   border-color: var(--mc-primary);
   background: var(--mc-card-bg);
-  box-shadow: 0 0 0 3px rgba(51, 112, 255, 0.12);
+  box-shadow: 0 0 0 3px var(--mc-pagination-mc-pager-jump-input-focus-shadow);
 }
 </style>

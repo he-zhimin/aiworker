@@ -54,9 +54,7 @@ public class FeishuVerifier implements ChannelVerifier {
                     "app_secret", "Scan the QR (one-click app creation) — App Secret is filled automatically.");
         }
 
-        String apiBase = "lark".equalsIgnoreCase(domain)
-                ? "https://open.larksuite.com"
-                : "https://open.feishu.cn";
+        String apiBase = com.aiworker.channel.config.ChannelApiUrls.feishu(domain);
 
         try {
             String body = objectMapper.writeValueAsString(Map.of(

@@ -26,13 +26,13 @@ defineProps<{ label?: string }>()
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  border: 3px solid var(--mc-primary-bg, #eef4ff);
-  border-top-color: var(--mc-primary, #3370ff);
+  border: 3px solid var(--mc-primary-bg);
+  border-top-color: var(--mc-primary);
   animation: preview-spin 0.7s linear infinite;
 }
 .preview-spinner__label {
   font-size: var(--mc-text-sm, 13px);
-  color: var(--mc-text-secondary, #665245);
+  color: var(--mc-text-secondary);
 }
 @keyframes preview-spin {
   to { transform: rotate(360deg); }

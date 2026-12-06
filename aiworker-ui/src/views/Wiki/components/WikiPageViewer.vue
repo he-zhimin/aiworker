@@ -15,24 +15,24 @@
 
     <!-- Actions bar — write actions, hidden for read-only viewers -->
     <div v-if="canManageWiki" class="page-actions-bar">
-      <button class="btn-secondary btn-sm" @click="editing = !editing">
+      <button class="mc-btn mc-btn--secondary" @click="editing = !editing">
         {{ editing ? t('common.cancel') : t('common.edit') }}
       </button>
-      <button v-if="editing" class="btn-primary btn-sm" @click="saveEdit">
+      <button v-if="editing" class="mc-btn mc-btn--primary" @click="saveEdit">
         {{ t('common.save') }}
       </button>
-      <button v-if="!editing" class="btn-secondary btn-sm btn-action" @click="handleEnrich">
+      <button v-if="!editing" class="mc-btn mc-btn--secondary btn-action" @click="handleEnrich">
         <el-icon><Link /></el-icon>
         {{ t('wiki.page.enrich') }}
       </button>
-      <button v-if="!editing" class="btn-secondary btn-sm btn-action" @click="handleRepair">
+      <button v-if="!editing" class="mc-btn mc-btn--secondary btn-action" @click="handleRepair">
         <el-icon><SetUp /></el-icon>
         {{ t('wiki.page.repair') }}
       </button>
       <!-- RFC-051 PR-8: hide delete on protected pages (system / locked). -->
       <button
         v-if="!editing && !isProtected"
-        class="btn-secondary btn-sm btn-delete"
+        class="mc-btn mc-btn--secondary btn-delete"
         @click="handleDelete"
       >
         {{ t('common.delete') }}
@@ -305,15 +305,9 @@ onMounted(() => {
   gap: 16px;
 }
 
-.btn-primary { display: flex; align-items: center; gap: 6px; padding: 8px 16px; background: var(--mc-primary); color: white; border: none; border-radius: 10px; font-size: 14px; font-weight: 500; cursor: pointer; }
-.btn-primary:hover { background: var(--mc-primary-hover); }
-.btn-primary.btn-sm { padding: 6px 14px; font-size: 13px; }
-.btn-secondary { padding: 8px 16px; background: var(--mc-bg-elevated); color: var(--mc-text-primary); border: 1px solid var(--mc-border); border-radius: 10px; font-size: 14px; cursor: pointer; }
-.btn-secondary:hover { background: var(--mc-bg-sunken); }
-.btn-secondary.btn-sm { padding: 6px 14px; font-size: 13px; }
-.btn-secondary.btn-delete { color: var(--el-color-danger, #f56c6c); }
-.btn-secondary.btn-delete:hover { background: var(--el-color-danger-light-9, #fef0f0); border-color: var(--el-color-danger-light-5, #fab6b6); }
-.btn-secondary.btn-action { color: var(--mc-primary); }
+.btn-delete { color: var(--mc-danger); }
+.btn-delete:hover:not(:disabled) { border-color: var(--mc-danger); color: var(--mc-danger); }
+.btn-action { color: var(--mc-primary); }
 
 .page-actions-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
@@ -346,7 +340,7 @@ onMounted(() => {
 .summary-text { font-size: 14px; color: var(--mc-text-primary); line-height: 1.7; margin: 0; }
 
 /* Content */
-.page-content { font-size: 15px; line-height: 1.8; color: var(--mc-text-primary); padding: 2px 2px 0; }
+.page-content { font-size: 15px; line-height: 1.8; color: var(--mc-text-primary); padding: 2px 2px 0; overflow-x: auto; }
 .page-content :deep(p) { margin: 0 0 1.05em; }
 .page-content :deep(h1) { font-size: 26px; font-weight: 700; margin: 28px 0 14px; color: var(--mc-text-primary); letter-spacing: -0.03em; }
 .page-content :deep(h2) { font-size: 21px; font-weight: 700; margin: 24px 0 10px; color: var(--mc-text-primary); letter-spacing: -0.025em; }
@@ -387,7 +381,7 @@ onMounted(() => {
 
 /* Editor */
 .page-editor { width: 100%; min-height: 60vh; padding: 16px; border: 1px solid var(--mc-border); border-radius: 14px; font-family: 'JetBrains Mono', monospace; font-size: 14px; line-height: 1.65; resize: vertical; background: var(--mc-bg-elevated); color: var(--mc-text-primary); outline: none; }
-.page-editor:focus { border-color: var(--mc-primary); box-shadow: 0 0 0 2px rgba(217,119,87,0.1); }
+.page-editor:focus { border-color: var(--mc-primary); box-shadow: 0 0 0 2px var(--wiki-page-viewer-page-editor-focus-shadow); }
 
 /* Backlinks */
 .backlinks-section { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--mc-border); }
@@ -407,7 +401,7 @@ onMounted(() => {
   border-radius: 12px;
   font-size: 13px;
   color: var(--mc-primary);
-  box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+  box-shadow: 0 8px 24px var(--wiki-page-viewer-enrich-toast-shadow);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -428,8 +422,7 @@ onMounted(() => {
 
 @media (max-width: 768px) {
   .page-actions-bar { flex-direction: column; }
-  .page-actions-bar .btn-secondary,
-  .page-actions-bar .btn-primary { width: 100%; justify-content: center; }
+  .page-actions-bar .mc-btn { width: 100%; justify-content: center; }
   .page-editor { min-height: 46vh; }
 }
 </style>

@@ -8,6 +8,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import com.aiworker.i18n.I18nService;
+import com.aiworker.tool.guard.WorkspacePathGuard;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -31,6 +32,7 @@ import static org.mockito.Mockito.mock;
 class ReadFileToolLargeLineTest {
 
     private ReadFileTool tool;
+    private Path previousSandboxRoot;
 
     @BeforeEach
     void setUp() {
@@ -40,12 +42,18 @@ class ReadFileToolLargeLineTest {
                 "msg".equals(inv.getMethod().getName()) ? inv.getArgument(0) : null);
         tool = new ReadFileTool(i18n);
         // Ensure no workspace boundary is active so absolute temp paths validate.
+        // The fallback root is JVM-static and may have been registered by an
+        // earlier Spring test in the same fork; clear it and restore after.
+        previousSandboxRoot = WorkspacePathGuard.getDefaultRoot();
+        WorkspacePathGuard.setDefaultRoot(null);
         ToolExecutionContext.clear();
     }
 
     @AfterEach
     void tearDown() {
         ToolExecutionContext.clear();
+        WorkspacePathGuard.setDefaultRoot(
+                previousSandboxRoot == null ? null : previousSandboxRoot.toString());
     }
 
     /** Build a single-line JSON array of {@code n} string elements. */

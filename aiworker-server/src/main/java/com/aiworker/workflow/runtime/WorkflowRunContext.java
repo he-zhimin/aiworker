@@ -20,15 +20,27 @@ public class WorkflowRunContext {
     private final long workspaceId;
     private final long workflowId;
     private final long revisionId;
+    private final String conversationId;
+    private final String parentRunId;
+    private final Long agentId;
     private final Map<String, Object> inputs;
     private final Map<String, Object> outputs = new LinkedHashMap<>();
 
     public WorkflowRunContext(long runId, long workspaceId, long workflowId, long revisionId,
                               Map<String, Object> inputs) {
+        this(runId, workspaceId, workflowId, revisionId, inputs, null, null, null);
+    }
+
+    public WorkflowRunContext(long runId, long workspaceId, long workflowId, long revisionId,
+                              Map<String, Object> inputs, String conversationId,
+                              String parentRunId, Long agentId) {
         this.runId = runId;
         this.workspaceId = workspaceId;
         this.workflowId = workflowId;
         this.revisionId = revisionId;
+        this.conversationId = conversationId;
+        this.parentRunId = parentRunId;
+        this.agentId = agentId;
         this.inputs = inputs == null ? Map.of() : Map.copyOf(inputs);
     }
 
@@ -36,6 +48,9 @@ public class WorkflowRunContext {
     public long workspaceId() { return workspaceId; }
     public long workflowId() { return workflowId; }
     public long revisionId() { return revisionId; }
+    public String conversationId() { return conversationId; }
+    public String parentRunId() { return parentRunId; }
+    public Long agentId() { return agentId; }
 
     public Map<String, Object> inputs() { return inputs; }
 
@@ -80,7 +95,7 @@ public class WorkflowRunContext {
      */
     public synchronized WorkflowRunContext branchSnapshot() {
         WorkflowRunContext child = new WorkflowRunContext(runId, workspaceId,
-                workflowId, revisionId, inputs);
+                workflowId, revisionId, inputs, conversationId, parentRunId, agentId);
         // Seed the child with a snapshot of the parent's outputs so the
         // branch can read everything that completed before the fan_out
         // group started, but its own writes stay local.
@@ -97,5 +112,11 @@ public class WorkflowRunContext {
     public synchronized void mergeOutput(String name, Object value) {
         if (name == null || name.isBlank()) return;
         outputs.put(name, value);
+    }
+
+    /** Drops a stale output after a rework rolls the producing node back. */
+    public synchronized void removeOutput(String name) {
+        if (name == null || name.isBlank()) return;
+        outputs.remove(name);
     }
 }

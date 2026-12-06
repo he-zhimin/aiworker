@@ -366,7 +366,10 @@ public class StateGraphPlanExecuteAgent extends BaseAgent implements StructuredS
         inputs.put(aiworkerStateKeys.REASONING_TOKENS, 0);
         inputs.put(aiworkerStateKeys.RUNTIME_MODEL_NAME, modelName != null ? modelName : "");
         inputs.put(aiworkerStateKeys.RUNTIME_PROVIDER_ID, runtimeProviderId != null ? runtimeProviderId : "");
-        inputs.put(aiworkerStateKeys.TRACE_ID, UUID.randomUUID().toString().substring(0, 8));
+        inputs.put(aiworkerStateKeys.TRACE_ID,
+                com.aiworker.common.observability.TraceContext.current() != null
+                        ? com.aiworker.common.observability.TraceContext.current()
+                        : UUID.randomUUID().toString().substring(0, 8));
 
         if (currentTurn.routingDecision() != null
                 && (currentTurn.routingDecision().strategy() != com.aiworker.llm.routing.model.MultimodalRoutingDecision.Strategy.NONE

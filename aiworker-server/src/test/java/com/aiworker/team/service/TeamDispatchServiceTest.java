@@ -4,11 +4,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import com.aiworker.agent.AgentService;
+import com.aiworker.agent.context.ChatOrigin;
 import com.aiworker.channel.web.ChatStreamTracker;
 import com.aiworker.team.model.AgentTeamEntity;
 import com.aiworker.team.model.TeamTaskEntity;
 import com.aiworker.team.model.TeamTaskStatus;
 import com.aiworker.workspace.conversation.ConversationService;
+import com.aiworker.workspace.conversation.model.MessageEntity;
+import org.mockito.ArgumentCaptor;
 
 import java.util.List;
 
@@ -178,15 +181,25 @@ class TeamDispatchServiceTest {
         done.setStatus(TeamTaskStatus.COMPLETED);
         when(taskService.getTask(1L)).thenReturn(assigned, done, done);
         when(taskService.completeTask(eq(1L), isNull(), anyString())).thenReturn(List.of());
-        when(agentService.chatWithUsage(eq(MEMBER_A), anyString(), anyString()))
+        when(agentService.chatWithUsage(eq(MEMBER_A), anyString(), anyString(), any(ChatOrigin.class)))
                 .thenReturn(AgentService.ChatResult.contentOnly("all done"));
         AgentTeamEntity team = new AgentTeamEntity();
         team.setId(TEAM_ID);
         team.setWorkspaceId(TEAM_WORKSPACE);
         when(teamService.getTeam(TEAM_ID)).thenReturn(team);
+        MessageEntity savedUserMessage = new MessageEntity();
+        savedUserMessage.setId(123456789012345678L);
+        when(conversationService.saveMessage(startsWith("team-task-"), eq("user"), anyString()))
+                .thenReturn(savedUserMessage);
 
         service.runTask(TEAM_ID, assigned);
 
+        ArgumentCaptor<ChatOrigin> originCaptor = ArgumentCaptor.forClass(ChatOrigin.class);
+        verify(agentService).chatWithUsage(eq(MEMBER_A), anyString(), anyString(), originCaptor.capture());
+        assertEquals(123456789012345678L, originCaptor.getValue().userMessageId());
+        assertEquals(TEAM_WORKSPACE, originCaptor.getValue().workspaceId());
+        assertTrue(originCaptor.getValue().runId().startsWith("team-task:1:"));
+        assertNotEquals(originCaptor.getValue().conversationId(), originCaptor.getValue().runId());
         // The child run must be trackable so requestStop() can interrupt it.
         verify(streamTracker).register(startsWith("team-task-"));
         verify(streamTracker).incrementFlux(startsWith("team-task-"));
@@ -200,6 +213,26 @@ class TeamDispatchServiceTest {
     }
 
     @Test
+    @DisplayName("nested team lineage keeps the child run id within the persisted column limit")
+    void nestedTeamRunIdStaysBounded() {
+        TeamTaskEntity assigned = task(1L, MEMBER_A);
+        assigned.setStatus(TeamTaskStatus.IN_PROGRESS);
+        assigned.setMetadata("{\"parentRunId\":\"" + "parent-".repeat(40) + "\"}");
+        TeamTaskEntity done = task(1L, MEMBER_A);
+        done.setStatus(TeamTaskStatus.COMPLETED);
+        when(taskService.getTask(1L)).thenReturn(assigned, done, done);
+        when(agentService.chatWithUsage(eq(MEMBER_A), anyString(), anyString(), any(ChatOrigin.class)))
+                .thenReturn(AgentService.ChatResult.contentOnly("done"));
+
+        service.runTask(TEAM_ID, assigned);
+
+        ArgumentCaptor<ChatOrigin> originCaptor = ArgumentCaptor.forClass(ChatOrigin.class);
+        verify(agentService).chatWithUsage(eq(MEMBER_A), anyString(), anyString(), originCaptor.capture());
+        assertTrue(originCaptor.getValue().runId().startsWith("team-task:1:"));
+        assertTrue(originCaptor.getValue().runId().length() <= 128);
+    }
+
+    @Test
     @DisplayName("when the team row cannot be resolved the child conversation falls back to the legacy null workspace")
     void runTaskFallsBackToLegacyWorkspaceWhenTeamMissing() {
         TeamTaskEntity assigned = task(1L, MEMBER_A);
@@ -209,7 +242,7 @@ class TeamDispatchServiceTest {
         done.setStatus(TeamTaskStatus.COMPLETED);
         when(taskService.getTask(1L)).thenReturn(assigned, done, done);
         when(taskService.completeTask(eq(1L), isNull(), anyString())).thenReturn(List.of());
-        when(agentService.chatWithUsage(eq(MEMBER_A), anyString(), anyString()))
+        when(agentService.chatWithUsage(eq(MEMBER_A), anyString(), anyString(), any(ChatOrigin.class)))
                 .thenReturn(AgentService.ChatResult.contentOnly("all done"));
         when(teamService.getTeam(TEAM_ID)).thenReturn(null);
 
@@ -225,7 +258,7 @@ class TeamDispatchServiceTest {
     void interruptedCancelledRunStaysSilent() {
         TeamTaskEntity assigned = task(1L, MEMBER_A);
         assigned.setStatus(TeamTaskStatus.IN_PROGRESS);
-        when(agentService.chatWithUsage(eq(MEMBER_A), anyString(), anyString()))
+        when(agentService.chatWithUsage(eq(MEMBER_A), anyString(), anyString(), any(ChatOrigin.class)))
                 .thenThrow(new RuntimeException("run interrupted"));
         // The guarded transition refuses: the task is already terminal (cancelled).
         when(taskService.failTask(eq(1L), anyString())).thenReturn(false);
@@ -244,7 +277,7 @@ class TeamDispatchServiceTest {
     void genuineRunErrorStillAnnounced() {
         TeamTaskEntity assigned = task(1L, MEMBER_A);
         assigned.setStatus(TeamTaskStatus.IN_PROGRESS);
-        when(agentService.chatWithUsage(eq(MEMBER_A), anyString(), anyString()))
+        when(agentService.chatWithUsage(eq(MEMBER_A), anyString(), anyString(), any(ChatOrigin.class)))
                 .thenThrow(new RuntimeException("model unavailable"));
         when(taskService.failTask(eq(1L), anyString())).thenReturn(true);
         TeamTaskEntity failed = task(1L, MEMBER_A);

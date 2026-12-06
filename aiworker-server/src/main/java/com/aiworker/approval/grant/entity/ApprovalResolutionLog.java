@@ -41,6 +41,10 @@ public class ApprovalResolutionLog {
     /** Correlates to {@code AssistantMessage.ToolCall.id} when available; nullable. */
     private String toolCallId;
 
+    private Long userMessageId;
+    private String runId;
+    private String traceId;
+
     private String toolName;
 
     private String maxSeverity;

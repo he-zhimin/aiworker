@@ -74,7 +74,7 @@ class ModelProviderServiceCustomProviderTest {
         service = new ModelProviderService(providerMapper, modelConfigService, eventPublisher,
                 claudeCodeOAuthProvider, pool, healthTracker, initProbeProvider,
                 new ModelContextWindowResolver(List.of(), new ContextProbeProperties()),
-                new ConversationWindowProperties());
+                new ConversationWindowProperties(), new com.aiworker.security.crypto.SecretCipher("", "unit-test-secret-key"));
     }
 
     // ==================== create-side guard ====================

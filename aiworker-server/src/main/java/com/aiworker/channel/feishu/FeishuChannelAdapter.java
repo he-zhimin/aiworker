@@ -1,5 +1,6 @@
 package com.aiworker.channel.feishu;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lark.oapi.event.EventDispatcher;
 import com.lark.oapi.service.im.ImService;
@@ -8,6 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Flux;
 import com.aiworker.agent.AgentService.StreamDelta;
 import com.aiworker.channel.AbstractChannelAdapter;
+import com.aiworker.config.StorageLocations;
 import com.aiworker.channel.ChannelMessage;
 import com.aiworker.workspace.core.service.ChatUploadLocationResolver;
 import com.aiworker.channel.ChannelMessageRouter;
@@ -25,23 +27,33 @@ import com.aiworker.workspace.conversation.model.MessageContentPart;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import javax.crypto.Cipher;
+import javax.crypto.spec.IvParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
 
 /**
  * 飞书渠道适配器
@@ -60,7 +72,7 @@ import java.util.concurrent.TimeUnit;
  * - encrypt_key: 事件加密密钥（webhook 模式必填）
  * - verification_token: 事件验证 Token（webhook 模式可选）
  * - enable_reaction: 是否在收到消息后添加表情反应（默认 true）
- * - enable_nickname_cache: 是否通过 Contact API 获取用户昵称（默认 true）
+ * - enable_nickname_cache: 发送者不在 mentions 中时是否用 Contact API 获取真名（默认 true，需 contact:user.base:readonly）
  * - media_download_enabled: 是否下载消息中的媒体文件（默认 false）
  * - enable_quoted_context: 是否拉取被引用消息内容注入到 prompt（默认 true）
  * - silent_disconnect_threshold_seconds: WebSocket 静默断连阈值（默认 1800，0 禁用）
@@ -72,8 +84,9 @@ import java.util.concurrent.TimeUnit;
  * - stream_progress: 是否在流式卡片中展示执行轨迹（默认 true）
  * - filter_thinking: 是否隐藏原始思考文本（默认 true；状态与阶段轨迹仍展示）
  * - filter_tool_messages: 是否隐藏工具名称与逐项状态（默认 true；仍展示汇总数量）
- * - require_mention: 群聊中是否需要 @机器人 才响应（默认 false）
+ * - require_mention: 群聊中是否需要 @机器人 才响应（默认 true；私聊不受影响）
  *               true: 仅当消息中 @了机器人才处理；通过飞书 mentions 字段精确判断，无需配置 botPrefix
+ *               false: 群里有任何发言都响应（旧行为）
  *
  * @author aiworker Team
  */
@@ -83,11 +96,34 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
     public static final String CHANNEL_TYPE = "feishu";
 
     private HttpClient httpClient;
-    private String tenantAccessToken;
-    private long tokenExpireTime;
+    /** Written under {@link #tokenLock}, read lock-free by every outbound call. */
+    private volatile String tenantAccessToken;
+    /** Epoch millis at which the current token stops being used (expiry minus 5 min). */
+    private volatile long tokenExpireTime;
+
+    /** Serializes tenant token refresh (scheduled + lazy paths). */
+    private final java.util.concurrent.locks.ReentrantLock tokenLock =
+            new java.util.concurrent.locks.ReentrantLock();
+
+    /** Failures within this window reuse the previous token instead of retrying. */
+    static final long TOKEN_FAILURE_BACKOFF_MS = 30_000L;
+
+    /**
+     * Timestamp of the last failed refresh. While inside
+     * {@link #TOKEN_FAILURE_BACKOFF_MS}, {@link #ensureTokenValid()} returns
+     * immediately (keeping the old token if any) so a Feishu auth outage does
+     * not turn every outbound call into another token-endpoint roundtrip.
+     */
+    private volatile long tokenLastFailureMs = 0L;
 
     /** 定时 Token 刷新任务 */
     private ScheduledFuture<?> tokenRefreshFuture;
+
+    /** 出站发送队列（令牌桶 + 有界 lane）；随渠道启停。 */
+    private volatile FeishuSendQueue sendQueue;
+
+    /** 卡片发送最多等待多久再降级（队列 + 频控 + HTTP）。 */
+    private static final long CARD_SEND_WAIT_SECONDS = 60L;
 
     /**
      * 群内 bot 别名缓存：chatId → 学到的别名集合（openId / unionId / userId / name）。
@@ -119,17 +155,31 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
         final Set<String> seenIds = ConcurrentHashMap.newKeySet();
         final long createdAtMs = System.currentTimeMillis();
         volatile boolean matched = false;
+        /** 最近一次判定的命中来源，供闸门单行日志使用。 */
+        volatile MentionMatch source = MentionMatch.NONE;
     }
-
-    /** 昵称缓存：open_id → 显示名称 */
-    private final ConcurrentHashMap<String, String> nicknameCache = new ConcurrentHashMap<>();
-    private static final int NICKNAME_CACHE_MAX = 500;
 
     /** WebSocket 客户端（websocket 模式） */
     private volatile com.lark.oapi.ws.Client wsClient;
 
     /** WebSocket 连接线程 */
     private volatile Thread wsThread;
+
+    /**
+     * 入站工作池：SDK 事件线程只做 app_id 校验与投递，媒体下载 / STT /
+     * 联系人查询 / 路由等同步 IO 全部在虚拟线程执行，避免回调被拖住。
+     */
+    private volatile java.util.concurrent.ExecutorService inboundExecutor;
+
+    /** 同时处理的入站事件上限；超限时短暂等待后回退到调用线程（背压，不丢消息）。 */
+    private volatile java.util.concurrent.Semaphore inboundPermits;
+
+    private static final long INBOUND_PERMIT_WAIT_MS = 200L;
+
+    private static final long DEFAULT_INBOUND_MAX_CONCURRENT = 64L;
+
+    /** 表情反应等 best-effort 出站：有界队列 + 丢弃，绝不阻塞入站线程。 */
+    private volatile java.util.concurrent.ThreadPoolExecutor reactionExecutor;
 
     /** WebSocket 静默断连看门狗：定期检查最近事件时间，超过阈值就强制重连 */
     private ScheduledFuture<?> silentDisconnectWatchdog;
@@ -165,6 +215,21 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
 
     /** Negative-cache window for {@link #getBotOpenId()} failures (60 s). */
     private static final long BOT_OPENID_FAILURE_BACKOFF_MS = 60_000L;
+
+    /**
+     * 群聊唤醒身份策略：
+     * <ul>
+     *   <li>{@code closed}（默认）：拉不到 bot 自身身份时丢弃群消息 —— 宁可漏回，也不在群里
+     *       “不 @ 也回复”。可通过渠道配置 {@code mention_identity_policy=open} 临时回退。</li>
+     *   <li>{@code open}：身份未知时放行（旧行为，仅用于排障）。</li>
+     * </ul>
+     */
+    static final String MENTION_IDENTITY_POLICY_CLOSED = "closed";
+    static final String MENTION_IDENTITY_POLICY_OPEN = "open";
+
+    /** bot 身份未知告警的节流窗口：60s 内只 WARN 一次，避免群聊刷日志。 */
+    private static final long IDENTITY_UNKNOWN_WARN_INTERVAL_MS = 60_000L;
+    private volatile long lastIdentityUnknownWarnMs = 0L;
 
     /** SDK-backed uploader for image / file / audio / video parts. Nullable for legacy callers. */
     private final FeishuMediaUploader mediaUploader;
@@ -234,7 +299,7 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
     // Package-private for testing: redirect to a temp directory without touching real disk.
     // Used as the fallback upload root when no ChatUploadLocationResolver is wired
     // (e.g. direct-construction unit tests set this to a tmp dir).
-    Path chatUploadsRoot = Path.of("data", "chat-uploads");
+    Path chatUploadsRoot = StorageLocations.resolve("chat-uploads");
 
     /**
      * Workspace/agent-aware upload-root resolver. Set by the production factory
@@ -392,8 +457,19 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
 
         // HttpClient 两种模式都需要（发送消息、下载媒体、联系人 API）
         this.httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(10))
+                .connectTimeout(FEISHU_CONNECT_TIMEOUT)
                 .build();
+
+        // 出站统一排队 + 令牌桶限流，避免突发把飞书频控打爆
+        this.sendQueue = new FeishuSendQueue(
+                channelEntity.getId(),
+                getConfigLong("send_qps", 45L),
+                (int) getConfigLong("send_workers", 2L),
+                (int) getConfigLong("send_queue_capacity", 200L));
+
+        int maxInbound = (int) Math.max(1L,
+                getConfigLong("inbound_max_concurrent", DEFAULT_INBOUND_MAX_CONCURRENT));
+        initInboundWorkers(maxInbound);
 
         // 获取初始 tenant_access_token
         refreshTenantAccessToken();
@@ -403,9 +479,17 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
 
         // Prefetch the bot's own open_id once the token is valid so the first
         // require_mention check on the WebSocket dispatch thread doesn't pay
-        // the 5 s API latency. Failure is non-fatal — getBotOpenId() handles
-        // it and the negative cache keeps subsequent retries cheap.
-        getBotOpenId();
+        // the 5 s API latency. Failure is non-fatal; the identity policy decides
+        // whether group messages fall back to "drop" (default) or "allow".
+        String startupBotId = getBotOpenId();
+        if (startupBotId == null) {
+            log.warn("[feishu] Bot identity unavailable at startup; group messages will be {} until it recovers",
+                    mentionIdentityFailClosed() ? "dropped (mention_identity_policy=closed)"
+                            : "allowed (mention_identity_policy=open)");
+        }
+        if (!getConfigBoolean("require_mention", true)) {
+            log.warn("[feishu] require_mention=false for this channel: group messages are processed without @mention");
+        }
 
         String connectionMode = getConfigString("connection_mode", "websocket");
         if ("websocket".equals(connectionMode)) {
@@ -439,8 +523,19 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
         // 关闭 WebSocket
         stopWebSocket();
 
+        // 先停发送队列（排水后再断开 httpClient），避免在途发送读到 null 客户端
+        FeishuSendQueue queue = this.sendQueue;
+        this.sendQueue = null;
+        if (queue != null) {
+            queue.close();
+        }
+
+        shutdownInboundWorkers();
+
         this.httpClient = null;
         this.tenantAccessToken = null;
+        this.tokenExpireTime = 0L;
+        this.tokenLastFailureMs = 0L;
         // Reset bot-open-id state under the same lock getBotOpenId uses, so a
         // dispatch thread mid-fetch sees a consistent (cleared) view rather than
         // a torn write that could re-cache a stale id.
@@ -451,7 +546,6 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
         }
         this.chatBotAliases.clear();
         this.mentionTracker.clear();
-        this.nicknameCache.clear();
         this.quotedMessageCache.clear();
         log.info("[feishu] Feishu channel stopped");
     }
@@ -464,7 +558,7 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
 
         // 重新建立 HTTP 客户端
         this.httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(10))
+                .connectTimeout(FEISHU_CONNECT_TIMEOUT)
                 .build();
 
         try {
@@ -510,7 +604,7 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
                         }
 
                         try {
-                            handleWebSocketEvent(event);
+                            dispatchInbound(() -> handleWebSocketEvent(event));
                         } catch (Exception e) {
                             log.error("[feishu] Failed to handle WebSocket event: {}", e.getMessage(), e);
                         }
@@ -591,9 +685,8 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
         return new com.lark.oapi.ws.Client.Builder(appId, appSecret)
                 .eventHandler(eventDispatcher)
                 .autoReconnect(false)  // 由我们的 ExponentialBackoff 控制重连，不用 SDK 内置重连
-                .domain("lark".equals(getConfigString("domain", "feishu"))
-                        ? "https://open.larksuite.com"
-                        : "https://open.feishu.cn")
+                .domain(com.aiworker.channel.config.ChannelApiUrls.feishu(
+                        getConfigString("domain", "feishu")))
                 .build();
     }
 
@@ -751,6 +844,102 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
         wsClient = null;
     }
 
+    /** 启动入站工作池；包可见以便单测在不发起网络连接的情况下验证投递语义。 */
+    void initInboundWorkers(int maxConcurrent) {
+        int effective = Math.max(1, maxConcurrent);
+        this.inboundPermits = new java.util.concurrent.Semaphore(effective);
+        this.inboundExecutor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
+        this.reactionExecutor = new java.util.concurrent.ThreadPoolExecutor(
+                1, 2, 60L, TimeUnit.SECONDS,
+                new java.util.concurrent.ArrayBlockingQueue<>(500),
+                r -> {
+                    Thread t = new Thread(r, "feishu-reaction-" + channelEntity.getId());
+                    t.setDaemon(true);
+                    return t;
+                },
+                new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy());
+        log.info("[feishu] Inbound worker pool started: channel={}, max-concurrent={}",
+                channelEntity.getId(), effective);
+    }
+
+    void shutdownInboundWorkers() {
+        java.util.concurrent.ExecutorService inbound = this.inboundExecutor;
+        this.inboundExecutor = null;
+        this.inboundPermits = null;
+        if (inbound != null) {
+            inbound.shutdownNow();
+        }
+        java.util.concurrent.ThreadPoolExecutor reactions = this.reactionExecutor;
+        this.reactionExecutor = null;
+        if (reactions != null) {
+            reactions.shutdownNow();
+        }
+    }
+
+    /**
+     * 把入站事件投递到工作池，让 SDK 事件线程立即返回。
+     *
+     * <p>并发上限由 {@code inbound_max_concurrent} 控制（默认 64）。拿不到
+     * permit 时最多等 200ms；仍拿不到就回退到调用线程执行 —— 对平台形成
+     * 背压而不是丢消息。渠道停止（executor 为空）时同样内联执行。
+     */
+    void dispatchInbound(Runnable task) {
+        java.util.concurrent.ExecutorService executor = this.inboundExecutor;
+        java.util.concurrent.Semaphore permits = this.inboundPermits;
+        if (executor == null || permits == null) {
+            task.run();
+            return;
+        }
+        boolean acquired;
+        try {
+            acquired = permits.tryAcquire(INBOUND_PERMIT_WAIT_MS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            acquired = false;
+        }
+        if (!acquired) {
+            log.warn("[feishu] Inbound pool saturated (channel={}); running event inline to apply backpressure",
+                    channelEntity.getId());
+            task.run();
+            return;
+        }
+        try {
+            executor.execute(() -> {
+                try {
+                    task.run();
+                } finally {
+                    permits.release();
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+            permits.release();
+            log.debug("[feishu] Inbound executor stopped; running event inline");
+            task.run();
+        }
+    }
+
+    /**
+     * 卡片回调 / 审批恢复等“非消息入站”工作的异步入口。
+     *
+     * <p>平台回调只给 3 秒窗口，无法在这个窗口里跑完 DB 状态流转；回调
+     * handler 把慢动作（resolve、重放、补发文本）交给这里执行，自己立刻
+     * 返回 ack。复用入站虚拟线程池但不占用 permit —— 卡片点击不应和
+     * 消息处理抢同一个并发额度，也不允许在池满时回退到平台回调线程。
+     */
+    public void runAsync(Runnable task) {
+        java.util.concurrent.ExecutorService executor = this.inboundExecutor;
+        if (executor == null) {
+            task.run();
+            return;
+        }
+        try {
+            executor.execute(task);
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+            log.debug("[feishu] Inbound executor stopped; running card action inline");
+            task.run();
+        }
+    }
+
     /**
      * 处理 WebSocket 事件：从 P2MessageReceiveV1 提取字段，调用统一入口
      */
@@ -799,15 +988,30 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
         String chatId = message.getChatId();
         String chatType = message.getChatType();
         String parentId = message.getParentId();
+        String threadId = message.getThreadId();
 
         String senderOpenId = null;
         if (sender != null && sender.getSenderId() != null) {
             senderOpenId = sender.getSenderId().getOpenId();
         }
 
+        // 自身消息回环过滤：飞书偶发把机器人自己的消息再投递回来，
+        // 若不拦截，配合 @ 判定会形成自问自答。
+        if (senderOpenId != null && senderOpenId.equals(getBotOpenId())) {
+            log.info("[feishu] Dropping self-originated message: messageId={}", messageId);
+            return;
+        }
+
         com.lark.oapi.service.im.v1.model.MentionEvent[] mentions = message.getMentions();
+        if (mentions != null && mentions.length > 0) {
+            log.info("[feishu] mentions raw: messageId={}, content={}, mentions={}",
+                    messageId, contentStr, java.util.Arrays.stream(mentions)
+                            .map(m -> String.valueOf(m) + "{key=" + m.getKey() + ", name=" + m.getName() + "}")
+                            .toList());
+        }
         boolean isBotMentioned = detectBotMentionWithLearning(mentions, chatId, messageId);
-        handleFeishuMessage(messageId, messageType, contentStr, chatId, chatType, senderOpenId, parentId, isBotMentioned, event);
+        handleFeishuMessage(messageId, messageType, contentStr, chatId, chatType, senderOpenId, parentId, threadId,
+                isBotMentioned, FeishuMentionNames.fromSdk(mentions), event);
     }
 
     // ==================== @提及检测 ====================
@@ -859,20 +1063,28 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
             }
         }
 
-        // 1. 直接匹配 bot 的全局身份
-        if (eventMentionsContainBot(mentions, botOpenId, botName)) {
+        MentionMatch direct = matchEventMentions(mentions, botOpenId, botName);
+
+        // 1. ID 命中：可信，可学习群内别名
+        if (direct == MentionMatch.ID) {
             learnFromTrack(chatId, track);
-            if (track != null) track.matched = true;
+            if (track != null) {
+                track.matched = true;
+                track.source = MentionMatch.ID;
+            }
             return true;
         }
 
-        // 2. 群内已学习别名命中
+        // 2. 群内已学习别名命中（缓存里只有 ID）
         if (chatId != null) {
             Set<String> learned = chatBotAliases.get(chatId);
             if (learned != null && mentionMatchesAnyAlias(mentions, learned)) {
                 log.info("[feishu] @bot matched via learned chat alias: chatId={}, messageId={}", chatId, messageId);
                 learnFromTrack(chatId, track);
-                if (track != null) track.matched = true;
+                if (track != null) {
+                    track.matched = true;
+                    track.source = MentionMatch.ID;
+                }
                 return true;
             }
         }
@@ -881,6 +1093,16 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
         if (track != null && track.matched) {
             log.info("[feishu] @bot inferred via dual-delivery learning: chatId={}, messageId={}", chatId, messageId);
             learnFromTrack(chatId, track);
+            track.source = MentionMatch.ID;
+            return true;
+        }
+
+        // 4. 姓名兜底：仅单 mention 成立；不写缓存、不置 matched，
+        //    避免"@同名真人"被永久学成 bot，导致后续不 @ 也回复。
+        if (direct == MentionMatch.NAME) {
+            if (track != null) track.source = MentionMatch.NAME;
+            log.info("[feishu] @bot matched by name fallback (not learned): chatId={}, messageId={}, name={}",
+                    chatId, messageId, botName);
             return true;
         }
 
@@ -910,31 +1132,52 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
         tracker.entrySet().removeIf(e -> e.getValue().createdAtMs < cutoff);
     }
 
-    private boolean isBotMentionedInWebhookMessage(Map<String, Object> message) {
+    private boolean isBotMentionedInWebhookMessage(Map<String, Object> message, String chatId) {
         Object mentionsObj = message.get("mentions");
         if (!(mentionsObj instanceof List<?> list)) return false;
-        return webhookMentionsContainBot(list, getBotOpenId());
+        Set<String> learned = chatId != null ? chatBotAliases.get(chatId) : null;
+        return webhookMentionsMatchBot(list, getBotOpenId(), botName, learned);
     }
 
-    /** Package-private for testing: 判断 SDK mentions 数组中是否包含指定 bot（按 openId / unionId / userId / name 命中） */
-    static boolean eventMentionsContainBot(com.lark.oapi.service.im.v1.model.MentionEvent[] mentions,
+    /** 命中来源：ID 命中、姓名兜底、未命中。姓名命中只放行当前消息，不写入别名缓存。 */
+    enum MentionMatch { NONE, ID, NAME }
+
+    /**
+     * Package-private for testing: 解析 SDK mentions 与 bot 的命中方式。
+     *
+     * <p>优先级：先按 {@code openId / unionId / userId} 命中（可信）；
+     * 只有在**单 mention** 时才允许姓名兜底 —— 多 mention 里出现同名真人不应唤醒 bot。
+     */
+    static MentionMatch matchEventMentions(com.lark.oapi.service.im.v1.model.MentionEvent[] mentions,
                                            String botOpenId, String botName) {
-        if (mentions == null || mentions.length == 0) return false;
+        if (mentions == null || mentions.length == 0) return MentionMatch.NONE;
         for (var mention : mentions) {
             var id = mention.getId();
-            // 匹配 openId、unionId、userId 中的任意一个
             if (id != null && botOpenId != null) {
-                if (botOpenId.equals(id.getOpenId())) return true;
-                if (botOpenId.equals(id.getUnionId())) return true;
-                if (botOpenId.equals(id.getUserId())) return true;
+                if (botOpenId.equals(id.getOpenId())
+                        || botOpenId.equals(id.getUnionId())
+                        || botOpenId.equals(id.getUserId())) {
+                    return MentionMatch.ID;
+                }
             }
-            // 飞书 SDK 对 bot mention 可能使用不同 ID 体系，fallback 到 name 匹配
-            if (botName != null && botName.equals(mention.getName())) return true;
         }
-        return false;
+        if (mentions.length == 1 && botName != null && !botName.isBlank()
+                && botName.equals(mentions[0].getName())) {
+            return MentionMatch.NAME;
+        }
+        return MentionMatch.NONE;
     }
 
-    /** Package-private for testing: 把 mentions 中每个非空 openId / unionId / userId / name 灌入 sink。 */
+    /** Package-private for testing: 判断 SDK mentions 数组中是否包含指定 bot。 */
+    static boolean eventMentionsContainBot(com.lark.oapi.service.im.v1.model.MentionEvent[] mentions,
+                                           String botOpenId, String botName) {
+        return matchEventMentions(mentions, botOpenId, botName) != MentionMatch.NONE;
+    }
+
+    /**
+     * Package-private for testing: 把 mentions 中每个非空 openId / unionId / userId 灌入 sink。
+     * <p>姓名不入缓存：否则「@同名真人」会把该人的 ID 永久学成 bot 别名。
+     */
     static void collectMentionIdentifiers(com.lark.oapi.service.im.v1.model.MentionEvent[] mentions,
                                           Set<String> sink) {
         if (mentions == null || sink == null) return;
@@ -945,7 +1188,6 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
                 if (id.getUnionId() != null) sink.add(id.getUnionId());
                 if (id.getUserId() != null) sink.add(id.getUserId());
             }
-            if (mention.getName() != null) sink.add(mention.getName());
         }
     }
 
@@ -967,32 +1209,127 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
 
     /** Package-private for testing: 判断 Webhook mentions 列表中是否包含指定 open_id */
     static boolean webhookMentionsContainBot(List<?> mentions, String botOpenId) {
-        if (mentions == null || botOpenId == null) return false;
+        return webhookMentionsMatchBot(mentions, botOpenId, null, null);
+    }
+
+    /**
+     * Package-private for testing: Webhook mentions 与 SDK 分支对齐的匹配器 ——
+     * 命中 {@code open_id / union_id / user_id / name} 任意一项或已学习的群内别名。
+     * 旧实现只认 {@code open_id}，导致 Webhook 模式下真实 @ 偶发漏判。
+     */
+    static boolean webhookMentionsMatchBot(List<?> mentions, String botOpenId, String botName,
+                                           Set<String> aliases) {
+        if (mentions == null || mentions.isEmpty()) return false;
+        boolean hasAliases = aliases != null && !aliases.isEmpty();
         for (Object item : mentions) {
             if (!(item instanceof Map<?, ?> mention)) continue;
             Object idObj = mention.get("id");
-            if (!(idObj instanceof Map<?, ?> id)) continue;
-            if (botOpenId.equals(id.get("open_id"))) return true;
+            if (idObj instanceof Map<?, ?> id) {
+                if (matchesBotIdentifier(id.get("open_id"), botOpenId, aliases, hasAliases)) return true;
+                if (matchesBotIdentifier(id.get("union_id"), botOpenId, aliases, hasAliases)) return true;
+                if (matchesBotIdentifier(id.get("user_id"), botOpenId, aliases, hasAliases)) return true;
+            }
+            // 姓名兜底只在单 mention 时成立：多 mention 中的同名真人不应唤醒 bot。
+            Object name = mention.get("name");
+            if (mentions.size() == 1 && name instanceof String s && !s.isBlank()
+                    && (s.equals(botName) || (hasAliases && aliases.contains(s)))) {
+                return true;
+            }
         }
         return false;
     }
 
+    private static boolean matchesBotIdentifier(Object value, String botOpenId,
+                                                Set<String> aliases, boolean hasAliases) {
+        if (!(value instanceof String s) || s.isBlank()) return false;
+        if (s.equals(botOpenId)) return true;
+        return hasAliases && aliases.contains(s);
+    }
+
     /**
-     * Package-private for testing: returns true when a group message should be dropped
-     * because {@code require_mention} is on, the bot was not mentioned, AND we know our
-     * own open_id (so we trust the negative answer).
+     * Package-private for testing: 群聊/私聊判定。
+     * <p>{@code chat_type} 缺失或未知时，只要存在 chat_id 就按群聊保守处理 ——
+     * 错把群当私聊会导致“不 @ 也回复”，错把私聊当群只会漏回，后者可恢复。
+     */
+    static boolean resolveIsGroup(String chatType, String chatId) {
+        if (chatType != null) {
+            if ("group".equalsIgnoreCase(chatType) || "topic".equalsIgnoreCase(chatType)) return true;
+            if ("p2p".equalsIgnoreCase(chatType) || "private".equalsIgnoreCase(chatType)) return false;
+        }
+        return chatId != null && !chatId.isBlank();
+    }
+
+    /** 渠道配置 {@code mention_identity_policy}；默认 closed（身份未知即丢弃群消息）。 */
+    private boolean mentionIdentityFailClosed() {
+        String policy = getConfigString("mention_identity_policy", MENTION_IDENTITY_POLICY_CLOSED);
+        return !MENTION_IDENTITY_POLICY_OPEN.equalsIgnoreCase(policy);
+    }
+
+    private static String firstNonBlank(String first, String second) {
+        if (first != null && !first.isBlank()) return first;
+        return second;
+    }
+
+    private void warnIdentityUnknownThrottled(String chatId, String messageId) {
+        long now = System.currentTimeMillis();
+        if (now - lastIdentityUnknownWarnMs < IDENTITY_UNKNOWN_WARN_INTERVAL_MS) return;
+        lastIdentityUnknownWarnMs = now;
+        log.warn("[feishu] require_mention=true but bot identity unknown; "
+                + "mention_identity_policy=open so message {} in chat {} is allowed", messageId, chatId);
+    }
+
+    /**
+     * Package-private for testing: 群消息丢弃判定。
      *
-     * <p>When {@code botOpenId} is {@code null} the bot identity is unavailable — either
-     * the {@code /open-apis/bot/v3/info} fetch hasn't succeeded yet, or it failed and is
-     * in the negative-cache window. In that case the gate falls open so a transient
-     * Feishu API outage doesn't silence the bot in every group it's in. The accompanying
-     * warn-level log makes the degraded mode visible.
+     * @param identityKnown 是否已拿到 bot 自身身份（open_id）
+     * @param failClosed    身份未知时是否丢弃（默认 true）
      */
     static boolean isGroupNonMentionDrop(boolean isGroup,
                                          boolean requireMention,
                                          boolean isBotMentioned,
+                                         boolean identityKnown,
+                                         boolean failClosed) {
+        return isGroup && requireMention && !isBotMentioned && (identityKnown || failClosed);
+    }
+
+    /** 兼容旧签名：默认 fail-closed（与线上默认策略一致）。 */
+    static boolean isGroupNonMentionDrop(boolean isGroup,
+                                         boolean requireMention,
+                                         boolean isBotMentioned,
                                          String botOpenId) {
-        return isGroup && requireMention && !isBotMentioned && botOpenId != null;
+        return isGroupNonMentionDrop(isGroup, requireMention, isBotMentioned, botOpenId != null, true);
+    }
+
+    /**
+     * 第二道闸：把入站时算好的三态透传给共享的 {@code shouldProcess}。
+     * 适配器级闸门仍是最权威的一道，这里只兜底未来新增的入口。
+     */
+    @Override
+    protected Boolean detectBotMention(ChannelMessage message) {
+        return message != null ? message.getBotMentioned() : null;
+    }
+
+    /**
+     * 路由层二级闸：飞书群聊默认要求 @ 机器人。
+     * <p>与适配器内 {@code isGroupNonMentionDrop} 同源，保证任何绕过
+     * {@code onMessage} 的新入口仍被拦截。
+     */
+    @Override
+    public boolean requiresBotMention(ChannelEntity channelEntity) {
+        return getConfigBoolean("require_mention", true);
+    }
+
+    /**
+     * 健康位：显式关闭 → off；开启但拿不到 bot 身份 → degraded；否则 ok。
+     * 供 {@code /api/v1/channels/{id}/mention-gate} 展示，便于快速判断
+     * “群里怎么不回了 / 怎么不 @ 也回”。
+     */
+    @Override
+    public String mentionGateStatus() {
+        if (!getConfigBoolean("require_mention", true)) {
+            return "off";
+        }
+        return botOpenId != null ? "ok" : "degraded";
     }
 
     /**
@@ -1019,13 +1356,10 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
             try {
                 ensureTokenValid();
                 String apiBase = getApiBaseUrl();
-                HttpRequest request = HttpRequest.newBuilder()
+                HttpResponse<String> response = sendApi("bot_info", token -> HttpRequest.newBuilder()
                         .uri(URI.create(apiBase + "/open-apis/bot/v3/info"))
-                        .header("Authorization", "Bearer " + tenantAccessToken)
-                        .GET()
-                        .timeout(Duration.ofSeconds(5))
-                        .build();
-                HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+                        .header("Authorization", "Bearer " + token)
+                        .GET());
                 Map<?, ?> body = objectMapper.readValue(response.body(), Map.class);
                 Map<?, ?> bot = (Map<?, ?>) body.get("bot");
                 if (bot != null && bot.get("open_id") instanceof String openId && !openId.isBlank()) {
@@ -1077,9 +1411,22 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
     }
 
     /**
-     * 获取/刷新 tenant_access_token
+     * 获取/刷新 tenant_access_token。
+     * <p>单飞：抢到 {@link #tokenLock} 的调用者真正发起请求，其余调用者排队后
+     * 直接复用它刷新的结果（双检）。失败时记录时间戳并抛给调用方。
      */
     private void refreshTenantAccessToken() {
+        tokenLock.lock();
+        try {
+            doRefreshTenantAccessToken();
+            tokenLastFailureMs = 0L;
+        } finally {
+            tokenLock.unlock();
+        }
+    }
+
+    /** 真正发起 token 请求；调用方必须持有 {@link #tokenLock}。 */
+    private void doRefreshTenantAccessToken() {
         String appId = getConfigString("app_id");
         String appSecret = getConfigString("app_secret");
         String apiBase = getApiBaseUrl();
@@ -1109,6 +1456,7 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
             this.tenantAccessToken = (String) result.get("tenant_access_token");
             Object expire = result.get("expire");
             int expireSeconds = expire instanceof Number n ? n.intValue() : 7200;
+            // 提前 5 分钟进入刷新窗口，避免"刚校验通过就过期"的竞态。
             this.tokenExpireTime = System.currentTimeMillis() + (expireSeconds - 300) * 1000L;
 
             log.info("[feishu] tenant_access_token refreshed, expires in {}s", expireSeconds);
@@ -1119,14 +1467,37 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
         }
     }
 
-    private void ensureTokenValid() {
-        if (tenantAccessToken == null || System.currentTimeMillis() >= tokenExpireTime) {
+    /**
+     * 确保 token 可用；单飞 + 失败退避。
+     * <p>刷新失败时保留旧 token（若有），并在 {@link #TOKEN_FAILURE_BACKOFF_MS}
+     * 内不再重试，避免并发 401 引发 token 端点雪崩。
+     */
+    void ensureTokenValid() {
+        if (isTokenFresh()) return;
+        tokenLock.lock();
+        try {
+            if (isTokenFresh()) return;
+            if (withinTokenFailureBackoff()) return;
             try {
-                refreshTenantAccessToken();
+                doRefreshTenantAccessToken();
+                tokenLastFailureMs = 0L;
             } catch (Exception e) {
-                log.warn("[feishu] On-demand token refresh failed: {}", e.getMessage());
+                tokenLastFailureMs = System.currentTimeMillis();
+                log.warn("[feishu] On-demand token refresh failed (backoff {}s): {}",
+                        TOKEN_FAILURE_BACKOFF_MS / 1000, e.getMessage());
             }
+        } finally {
+            tokenLock.unlock();
         }
+    }
+
+    private boolean isTokenFresh() {
+        return tenantAccessToken != null && System.currentTimeMillis() < tokenExpireTime;
+    }
+
+    private boolean withinTokenFailureBackoff() {
+        long last = tokenLastFailureMs;
+        return last != 0L && System.currentTimeMillis() - last < TOKEN_FAILURE_BACKOFF_MS;
     }
 
     // ==================== Domain 国际化 ====================
@@ -1138,12 +1509,252 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
      */
     private String getApiBaseUrl() {
         String domain = getConfigString("domain", "feishu");
-        return "lark".equals(domain)
-                ? "https://open.larksuite.com"
-                : "https://open.feishu.cn";
+        return com.aiworker.channel.config.ChannelApiUrls.feishu(domain);
+    }
+
+    // ==================== 统一 HTTP 调用 ====================
+
+    /** 连接超时（DNS + TCP + TLS 握手）。 */
+    private static final Duration FEISHU_CONNECT_TIMEOUT = Duration.ofSeconds(3);
+    /** 普通 API 请求超时。 */
+    private static final Duration FEISHU_API_TIMEOUT = Duration.ofSeconds(10);
+    /** 媒体上传/下载超时（文件体大，放宽到 30s）。 */
+    private static final Duration FEISHU_TRANSFER_TIMEOUT = Duration.ofSeconds(30);
+    /** 频控重试上限（不含首次尝试）。 */
+    static final int FEISHU_HTTP_MAX_RETRIES = 2;
+    private static final long FEISHU_RETRY_BASE_MS = 500L;
+
+    /**
+     * 统一的 JSON API 调用：固定超时 + 频控退避 + 401 刷新重试 + 指标。
+     *
+     * <p>{@code requestFactory} 每次尝试都重新构建请求并注入当前 Bearer
+     * token —— 401 触发强制刷新后，重试必须带上新 token，不能复用旧请求。
+     * 429 / 飞书频控码按指数退避重试至多 {@link #FEISHU_HTTP_MAX_RETRIES} 次；
+     * 401 / token 失效只强刷一次；其余错误原样返回，由调用方按业务码处理。
+     */
+    private HttpResponse<String> sendApi(
+            String tag,
+            java.util.function.Function<String, HttpRequest.Builder> requestFactory)
+            throws IOException, InterruptedException {
+        HttpClient client = httpClient;
+        if (client == null) {
+            throw new IOException("feishu channel not started");
+        }
+        int rateLimitRetries = 0;
+        boolean unauthorizedRetried = false;
+        long backoffMs = FEISHU_RETRY_BASE_MS;
+        while (true) {
+            ensureTokenValid();
+            String token = tenantAccessToken != null ? tenantAccessToken : "";
+            HttpRequest request = requestFactory.apply(token)
+                    .timeout(FEISHU_API_TIMEOUT)
+                    .build();
+            long startedAt = System.nanoTime();
+            HttpResponse<String> response;
+            try {
+                response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            } catch (java.net.http.HttpTimeoutException e) {
+                io.micrometer.core.instrument.Metrics.globalRegistry
+                        .counter("feishu.http.timeouts", "api", tag).increment();
+                throw e;
+            }
+            io.micrometer.core.instrument.Metrics.globalRegistry
+                    .timer("feishu.http.duration", "api", tag)
+                    .record(System.nanoTime() - startedAt, java.util.concurrent.TimeUnit.NANOSECONDS);
+
+            if (isUnauthorizedResponse(response) && !unauthorizedRetried) {
+                unauthorizedRetried = true;
+                io.micrometer.core.instrument.Metrics.globalRegistry
+                        .counter("feishu.http.retries", "api", tag, "reason", "unauthorized").increment();
+                forceRefreshTokenQuietly();
+                continue;
+            }
+            if (isRateLimitedResponse(response) && rateLimitRetries < FEISHU_HTTP_MAX_RETRIES) {
+                rateLimitRetries++;
+                io.micrometer.core.instrument.Metrics.globalRegistry
+                        .counter("feishu.http.retries", "api", tag, "reason", "rate_limited").increment();
+                Thread.sleep(backoffMs + java.util.concurrent.ThreadLocalRandom.current().nextLong(100));
+                backoffMs *= 2;
+                continue;
+            }
+            if (response.statusCode() >= 400 || isRateLimitedResponse(response)) {
+                io.micrometer.core.instrument.Metrics.globalRegistry
+                        .counter("feishu.http.errors", "api", tag,
+                                "status", String.valueOf(response.statusCode()))
+                        .increment();
+            }
+            return response;
+        }
+    }
+
+    private boolean isRateLimitedResponse(HttpResponse<String> response) {
+        return response.statusCode() == 429
+                || hasFeishuCode(response, 99991400, 99991401);
+    }
+
+    private boolean isUnauthorizedResponse(HttpResponse<String> response) {
+        return response.statusCode() == 401
+                || hasFeishuCode(response, 99991661, 99991663, 99991668);
+    }
+
+    /** 飞书频控/鉴权错误常以 HTTP 200 + 业务 code 返回，需解析 body 才能识别。 */
+    private boolean hasFeishuCode(HttpResponse<String> response, int... codes) {
+        String body = response.body();
+        if (body == null || body.isEmpty()) return false;
+        try {
+            com.fasterxml.jackson.databind.JsonNode code = objectMapper.readTree(body).get("code");
+            if (code == null || !code.isInt()) return false;
+            for (int expected : codes) {
+                if (code.asInt() == expected) return true;
+            }
+        } catch (Exception ignore) {
+            // 非 JSON 响应（网关错误页等）无法按业务码判断
+        }
+        return false;
+    }
+
+    /** 401 后强制刷新一次；失败保留旧 token 并进入退避窗口。 */
+    private void forceRefreshTokenQuietly() {
+        tokenLock.lock();
+        try {
+            doRefreshTenantAccessToken();
+            tokenLastFailureMs = 0L;
+        } catch (Exception e) {
+            tokenLastFailureMs = System.currentTimeMillis();
+            log.warn("[feishu] Forced token refresh failed: {}", e.getMessage());
+        } finally {
+            tokenLock.unlock();
+        }
     }
 
     // ==================== Webhook 处理 ====================
+
+    /** 飞书签名的重放窗口：时间戳与本机时钟偏差不得超过 5 分钟。 */
+    private static final long WEBHOOK_MAX_SKEW_SECONDS = 300L;
+
+    /**
+     * 生产入口：校验飞书签名、按需 AES 解密，再交给事件处理。
+     *
+     * <p>安全语义（fail-closed）：
+     * <ul>
+     *   <li>{@code encrypt_key} 已配置（webhook 模式启动时强制要求）时，
+     *       缺少 {@code X-Lark-Request-Timestamp/Nonce/Signature} 或不匹配一律 401；</li>
+     *   <li>时间戳超出 ±5 分钟视为重放；</li>
+     *   <li>请求体含 {@code encrypt} 时用 {@code SHA256(encrypt_key)} 为密钥做
+     *       AES-256-CBC 解密（密文前 16 字节为 IV）；</li>
+     *   <li>配置了 {@code verification_token} 时还要比对事件里的 token。</li>
+     * </ul>
+     *
+     * @throws FeishuWebhookAuthException 任一校验失败，调用方应返回 401 且不路由
+     */
+    public Map<String, Object> handleWebhookRaw(String rawBody,
+                                                String timestamp,
+                                                String nonce,
+                                                String signature) {
+        String encryptKey = getConfigString("encrypt_key", null);
+        boolean encryptedAtRest = encryptKey != null && !encryptKey.isBlank();
+        if (encryptedAtRest) {
+            verifyWebhookSignature(rawBody, timestamp, nonce, signature, encryptKey);
+        }
+
+        Map<String, Object> payload;
+        try {
+            if (rawBody == null || rawBody.isBlank()) {
+                throw new IllegalArgumentException("empty body");
+            }
+            payload = objectMapper.readValue(rawBody, new TypeReference<Map<String, Object>>() {});
+        } catch (Exception e) {
+            log.warn("[feishu] Invalid webhook body: {}", e.getMessage());
+            return Map.of("code", 0);
+        }
+
+        if (encryptedAtRest) {
+            Object encrypted = payload.get("encrypt");
+            if (encrypted instanceof String s && !s.isBlank()) {
+                payload = decryptWebhookPayload(s, encryptKey);
+            }
+            verifyVerificationToken(payload);
+        }
+        return processWebhookPayload(payload);
+    }
+
+    /** 校验 {@code sha256(timestamp + nonce + encrypt_key + body)} 与重放窗口。 */
+    private void verifyWebhookSignature(String body, String timestamp, String nonce,
+                                        String signature, String encryptKey) {
+        if (timestamp == null || timestamp.isBlank()
+                || nonce == null || nonce.isBlank()
+                || signature == null || signature.isBlank()) {
+            throw new FeishuWebhookAuthException("missing signature headers");
+        }
+        long ts;
+        try {
+            ts = Long.parseLong(timestamp.trim());
+        } catch (NumberFormatException e) {
+            throw new FeishuWebhookAuthException("invalid timestamp");
+        }
+        long nowSeconds = System.currentTimeMillis() / 1000L;
+        if (Math.abs(nowSeconds - ts) > WEBHOOK_MAX_SKEW_SECONDS) {
+            throw new FeishuWebhookAuthException("timestamp outside replay window");
+        }
+        String expected = sha256Hex(timestamp + nonce + encryptKey + (body == null ? "" : body));
+        if (!MessageDigest.isEqual(
+                expected.getBytes(StandardCharsets.UTF_8),
+                signature.trim().toLowerCase().getBytes(StandardCharsets.UTF_8))) {
+            throw new FeishuWebhookAuthException("signature mismatch");
+        }
+    }
+
+    /** AES-256-CBC / PKCS7：key=SHA256(encrypt_key)，IV=密文前 16 字节。 */
+    private Map<String, Object> decryptWebhookPayload(String encrypted, String encryptKey) {
+        try {
+            byte[] key = MessageDigest.getInstance("SHA-256")
+                    .digest(encryptKey.getBytes(StandardCharsets.UTF_8));
+            byte[] data = Base64.getDecoder().decode(encrypted);
+            if (data.length <= 32) {
+                throw new IllegalArgumentException("ciphertext too short");
+            }
+            Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
+            cipher.init(Cipher.DECRYPT_MODE,
+                    new SecretKeySpec(key, "AES"),
+                    new IvParameterSpec(Arrays.copyOfRange(data, 0, 16)));
+            byte[] plain = cipher.doFinal(data, 16, data.length - 16);
+            return objectMapper.readValue(new String(plain, StandardCharsets.UTF_8),
+                    new TypeReference<Map<String, Object>>() {});
+        } catch (Exception e) {
+            log.warn("[feishu] Webhook decrypt failed: {}", e.getMessage());
+            throw new FeishuWebhookAuthException("decryption failed");
+        }
+    }
+
+    /** v2 事件 token 在 {@code header.token}，v1（url_verification）在顶层 {@code token}。 */
+    private void verifyVerificationToken(Map<String, Object> payload) {
+        String expected = getConfigString("verification_token", null);
+        if (expected == null || expected.isBlank()) {
+            return;
+        }
+        String actual = null;
+        Object header = payload.get("header");
+        if (header instanceof Map<?, ?> h && h.get("token") != null) {
+            actual = h.get("token").toString();
+        } else if (payload.get("token") != null) {
+            actual = payload.get("token").toString();
+        }
+        if (actual == null || !MessageDigest.isEqual(
+                expected.getBytes(StandardCharsets.UTF_8),
+                actual.getBytes(StandardCharsets.UTF_8))) {
+            throw new FeishuWebhookAuthException("verification token mismatch");
+        }
+    }
+
+    private static String sha256Hex(String input) {
+        try {
+            return HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256")
+                            .digest(input.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
+    }
 
     /**
      * 处理飞书 Event Subscription 回调
@@ -1151,6 +1762,11 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
      */
     @SuppressWarnings("unchecked")
     public Map<String, Object> handleWebhook(Map<String, Object> payload) {
+        return processWebhookPayload(payload);
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> processWebhookPayload(Map<String, Object> payload) {
         // 处理 URL 验证请求
         String type = (String) payload.get("type");
         if ("url_verification".equals(type)) {
@@ -1185,8 +1801,11 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
             String messageType = (String) message.get("message_type");
             String contentStr = (String) message.get("content");
             String chatId = (String) message.get("chat_id");
-            String chatType = (String) message.get("chat_type");
+            // 部分事件版本把 chat_type 放在 event 级而不是 message 级；
+            // 两处都读不到时由 resolveIsGroup 按“保守按群聊”处理。
+            String chatType = firstNonBlank((String) message.get("chat_type"), (String) event.get("chat_type"));
             String parentId = (String) message.get("parent_id");
+            String threadId = firstNonBlank((String) message.get("thread_id"), (String) event.get("thread_id"));
 
             // 提取发送者 open_id
             Map<String, Object> sender = (Map<String, Object>) event.get("sender");
@@ -1198,8 +1817,15 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
                 }
             }
 
-            boolean isBotMentioned = isBotMentionedInWebhookMessage(message);
-            handleFeishuMessage(messageId, messageType, contentStr, chatId, chatType, senderOpenId, parentId, isBotMentioned, payload);
+            // 自身消息回环过滤（与 WebSocket 分支一致）。
+            if (senderOpenId != null && senderOpenId.equals(getBotOpenId())) {
+                log.info("[feishu] Dropping self-originated webhook message: messageId={}", messageId);
+                return Map.of("code", 0);
+            }
+
+            boolean isBotMentioned = isBotMentionedInWebhookMessage(message, chatId);
+            handleFeishuMessage(messageId, messageType, contentStr, chatId, chatType, senderOpenId, parentId, threadId,
+                    isBotMentioned, FeishuMentionNames.fromWebhook(message.get("mentions")), payload);
 
         } catch (Exception e) {
             log.error("[feishu] Failed to handle webhook: {}", e.getMessage(), e);
@@ -1220,15 +1846,18 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
      * @param chatType     "p2p" 或 "group"
      * @param senderOpenId 发送者 open_id
      * @param parentId     被引用消息的 message_id（无引用时为 null）
+     * @param mentionNames 本次事件 mentions 里的真名映射（占位符 / 用户 ID → 真实姓名）
      * @param rawPayload   原始负载（用于调试）
      */
     private void handleFeishuMessage(String messageId, String messageType, String contentStr,
                                       String chatId, String chatType, String senderOpenId,
-                                      String parentId, boolean isBotMentioned, Object rawPayload) {
+                                      String parentId, String threadId, boolean isBotMentioned,
+                                      FeishuMentionNames mentionNames, Object rawPayload) {
         // Per-chat recent file cache: always download file messages (even
         // without @mention) so they can be auto-associated with follow-up
         // text messages in the same chat.
-        boolean isGroup = "group".equals(chatType);
+        // chat_type 缺失时按“群聊”保守处理：宁可漏回，也不能把群消息当私聊回。
+        boolean isGroup = resolveIsGroup(chatType, chatId);
         boolean isFileMessage = "file".equals(messageType) || "image".equals(messageType)
                 || "audio".equals(messageType) || "media".equals(messageType);
         // Compute conversationId once — used as cache key for both write (cacheRecentFile)
@@ -1244,26 +1873,55 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
         // 让升级前已存在的群沿用旧 conversationId 延续，不重写存量行。
         if (isGroup && chatId != null) {
             shortSuffix = resolveGroupSessionSuffix(chatId);
+            // 话题群：每个话题独立会话，避免同一群的不同话题互相阻塞。
+            // 用 ~t + 短哈希，既短又不与 ~N 代际后缀冲突（代际只认纯数字）。
+            if (threadId != null && !threadId.isBlank()) {
+                shortSuffix = shortSuffix + "~t" + sha256Hex(threadId).substring(0, 12);
+            }
         }
         String conversationId = buildConversationId(shortSuffix, senderOpenId, isGroup,
                 channelEntity != null ? channelEntity.getId() : null);
+        // 会话轮转（/new 或空闲自动新会话）会追加 ~N 代际后缀；附件目录必须与
+        // 路由最终落库的 conversationId 一致，否则 ReadFileTool 找不到文件。
+        // 测试里 router 是 mock（返回 null）时退回基础 id。
+        if (messageRouter != null && conversationId != null) {
+            String previewed = messageRouter.previewInboundConversationId(conversationId);
+            if (previewed != null) conversationId = previewed;
+        }
 
         String stagedUploadPath = null;
         if (isFileMessage) {
             stagedUploadPath = cacheRecentFile(messageId, messageType, contentStr, conversationId);
         }
 
-        // require_mention 群聊过滤：群聊中必须 @机器人才响应。
-        // 当 botOpenId 为 null 时（API 抖动 / 尚未拉取成功），失败回退到放行 —
-        // 避免飞书 /open-apis/bot/v3/info 短暂不可用时整个群机器人变哑巴。
-        boolean requireMention = getConfigBoolean("require_mention", false);
-        if (isGroupNonMentionDrop(isGroup, requireMention, isBotMentioned, botOpenId)) {
-            log.debug("[feishu] require_mention=true but bot not mentioned, dropping messageId={}", messageId);
-            return;
+        // require_mention 群聊过滤：默认群聊必须 @机器人才响应，私聊不受影响。
+        // 身份未知时按 mention_identity_policy 决定（默认 closed：丢弃，避免
+        // “拉不到 bot 身份反而放行，导致不 @ 也回复”）。
+        boolean requireMention = getConfigBoolean("require_mention", true);
+        boolean identityKnown = botOpenId != null;
+        boolean failClosed = mentionIdentityFailClosed();
+        boolean dropped = isGroupNonMentionDrop(isGroup, requireMention, isBotMentioned,
+                identityKnown, failClosed);
+        if (isGroup) {
+            String reason = !requireMention ? "require_mention_off"
+                    : isBotMentioned ? "mentioned"
+                    : identityKnown ? "not_mentioned" : "identity_unknown";
+            MentionTrack track = messageId != null ? mentionTracker.get(messageId) : null;
+            String matchSource = !isBotMentioned ? "none"
+                    : track == null ? "webhook"
+                    : track.source == MentionMatch.NAME ? "name" : "id";
+            // 一条消息一行，运维可据此回答「为什么回 / 为什么没回」。
+            log.info("[feishu] mention gate {}: chatId={}, messageId={}, chatType={}, "
+                            + "requireMention={}, identityKnown={}, mentioned={}, matchSource={}, policy={}, reason={}",
+                    dropped ? "DROP" : "ALLOW", chatId, messageId, chatType, requireMention, identityKnown,
+                    isBotMentioned, matchSource,
+                    failClosed ? MENTION_IDENTITY_POLICY_CLOSED : MENTION_IDENTITY_POLICY_OPEN, reason);
+            if (dropped || (requireMention && !isBotMentioned && !identityKnown)) {
+                if (!dropped) warnIdentityUnknownThrottled(chatId, messageId);
+            }
         }
-        if (isGroup && requireMention && !isBotMentioned) {
-            // botOpenId is null here — identity unknown, gate falls open.
-            log.warn("[feishu] require_mention=true but bot open_id unavailable; allowing messageId={}", messageId);
+        if (dropped) {
+            return;
         }
 
         // Early duplicate gate. The authoritative claim happens once, in
@@ -1280,15 +1938,28 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
             addReactionAsync(messageId, "THUMBSUP");
         }
 
-        // 获取用户昵称
-        String senderName = senderOpenId;
-        if (senderOpenId != null && getConfigBoolean("enable_nickname_cache", true)) {
+        // 发送者名字：mentions 里有就用（零 API），否则走简化版 Contact API（已开通
+        // contact:user.base:readonly），都不行才降级为 open_id 后缀。
+        String senderName = mentionNames != null ? mentionNames.nameForId(senderOpenId) : null;
+        if (senderName == null && senderOpenId != null
+                && getConfigBoolean("enable_nickname_cache", true)) {
+            // 先试通讯录 API；不在应用通讯录可见范围时，回退到群成员 API
+            // （群成员接口不要求 contact:user.base:readonly，实测可查到全部群成员姓名）
             senderName = getUserName(senderOpenId);
+            if (senderName == null && chatId != null && !chatId.isBlank()) {
+                senderName = getGroupNameByOpenId(chatId, senderOpenId);
+            }
+        }
+        if (senderName == null) {
+            senderName = senderOpenId != null && senderOpenId.length() > 6
+                    ? senderOpenId.substring(senderOpenId.length() - 6)
+                    : senderOpenId;
         }
 
-        // 解析消息内容
+        // 解析消息内容：正文里的 @_user_N 用 mentions 真名替换
         List<MessageContentPart> contentParts = new ArrayList<>();
-        String textContent = extractContentParts(messageId, messageType, contentStr, contentParts, stagedUploadPath);
+        String textContent = extractContentParts(messageId, messageType, contentStr, contentParts,
+                stagedUploadPath, mentionNames);
 
         if (contentParts.isEmpty() && (textContent == null || textContent.isBlank())) {
             log.debug("[feishu] Empty message content, ignoring");
@@ -1327,6 +1998,9 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
                 .inputMode("audio".equals(messageType) ? "voice" : "text")
                 .timestamp(LocalDateTime.now())
                 .rawPayload(rawPayload)
+                .botMentioned(isBotMentioned)
+                .replyToMessageId(parentId)
+                .threadId(threadId)
                 .build();
 
         // replyToken ��留完整 chatId（��送消息需要完整 ID）
@@ -1446,11 +2120,11 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
     }
 
     /**
-     * 非阻塞地给消息添加表情反应
-     * 在新线程中执行，失败只 log.debug 不影响主流程
+     * 非阻塞地给消息添加表情反应。交给共享的有界反应池（队列满即丢弃），
+     * 不再为每条消息新建线程。失败只 log.debug 不影响主流程。
      */
     private void addReactionAsync(String messageId, String emojiType) {
-        Thread reactionThread = new Thread(() -> {
+        Runnable work = () -> {
             try {
                 ensureTokenValid();
                 String apiBase = getApiBaseUrl();
@@ -1458,15 +2132,11 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
                         "reaction_type", Map.of("emoji_type", emojiType)
                 ));
 
-                HttpRequest request = HttpRequest.newBuilder()
+                HttpResponse<String> response = sendApi("reaction", token -> HttpRequest.newBuilder()
                         .uri(URI.create(apiBase + "/open-apis/im/v1/messages/" + messageId + "/reactions"))
                         .header("Content-Type", "application/json; charset=utf-8")
-                        .header("Authorization", "Bearer " + tenantAccessToken)
-                        .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
-                        .timeout(Duration.ofSeconds(5))
-                        .build();
-
-                HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+                        .header("Authorization", "Bearer " + token)
+                        .POST(HttpRequest.BodyPublishers.ofString(jsonBody)));
                 if (response.statusCode() != 200) {
                     log.debug("[feishu] Add reaction failed: status={}, body={}", response.statusCode(), response.body());
                 } else {
@@ -1475,82 +2145,118 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
             } catch (Exception e) {
                 log.debug("[feishu] Add reaction error: {}", e.getMessage());
             }
-        }, "feishu-reaction");
-        reactionThread.setDaemon(true);
-        reactionThread.start();
+        };
+        java.util.concurrent.ThreadPoolExecutor pool = this.reactionExecutor;
+        if (pool != null && !pool.isShutdown()) {
+            pool.execute(work);
+        }
     }
 
-    // ==================== 联系人昵称 ====================
+    // ==================== 发送者姓名（轻量 Contact API 兜底） ====================
 
     /**
-     * 通过 open_id 获取用户昵称
-     * 优先查缓存 → 调用 Contact API → 降级返回 open_id 后缀
+     * 用 open_id 查发送者真名。仅在事件 mentions 里没有该人时才调用。
+     * <p>不缓存、不降级：权限缺失或接口抖动时返回 null，由调用方降级为 open_id 后缀。
+     * 需要应用开通 {@code contact:user.base:readonly}。
      */
     @SuppressWarnings("unchecked")
     private String getUserName(String openId) {
-        if (openId == null || openId.isBlank()) return openId;
-
-        // 1. 查缓存
-        String cached = nicknameCache.get(openId);
-        if (cached != null) return cached;
-
-        // 2. 调用 Contact API
+        if (openId == null || openId.isBlank()) return null;
         try {
             ensureTokenValid();
-            String apiBase = getApiBaseUrl();
-
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(apiBase + "/open-apis/contact/v3/users/" + openId + "?user_id_type=open_id"))
-                    .header("Authorization", "Bearer " + tenantAccessToken)
-                    .timeout(Duration.ofSeconds(2))
-                    .GET()
-                    .build();
-
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = sendApi("contact_user", token -> HttpRequest.newBuilder()
+                    .uri(URI.create(getApiBaseUrl() + "/open-apis/contact/v3/users/"
+                            + openId + "?user_id_type=open_id"))
+                    .header("Authorization", "Bearer " + token)
+                    .GET());
             if (response.statusCode() == 200) {
                 Map<String, Object> result = objectMapper.readValue(response.body(), Map.class);
-                Integer code = result.get("code") instanceof Number n ? n.intValue() : null;
-                if (code != null && code == 0) {
+                if (result.get("code") instanceof Number n && n.intValue() == 0) {
                     Map<String, Object> data = (Map<String, Object>) result.get("data");
-                    if (data != null) {
-                        Map<String, Object> user = (Map<String, Object>) data.get("user");
-                        if (user != null) {
-                            String name = firstNonBlank(
-                                    (String) user.get("name"),
-                                    (String) user.get("en_name")
-                            );
-                            if (name != null) {
-                                // 缓存超限时清理最早的一半
-                                if (nicknameCache.size() >= NICKNAME_CACHE_MAX) {
-                                    int toRemove = nicknameCache.size() / 2;
-                                    var iterator = nicknameCache.keySet().iterator();
-                                    while (iterator.hasNext() && toRemove > 0) {
-                                        iterator.next();
-                                        iterator.remove();
-                                        toRemove--;
-                                    }
-                                }
-                                nicknameCache.put(openId, name);
-                                return name;
-                            }
+                    if (data != null && data.get("user") instanceof Map<?, ?> userObj) {
+                        Map<String, Object> user = (Map<String, Object>) userObj;
+                        String name = user.get("name") instanceof String s ? s.trim() : null;
+                        if (name == null || name.isBlank()) {
+                            name = user.get("en_name") instanceof String s ? s.trim() : null;
+                        }
+                        if (name != null && !name.isBlank()) {
+                            log.info("[feishu] getUserName OK: {} -> {}", openId, name);
+                            return name;
                         }
                     }
                 } else {
-                    log.debug("[feishu] Contact API error for {}: code={}", openId, code);
+                    // 41050 = no user authority (not in app's contact scope);
+                    // 99991672 etc = user not found. Distinguish for diagnosis.
+                    log.info("[feishu] getUserName API error for {}: code={}, msg={}",
+                            openId, result.get("code"), result.get("msg"));
                 }
+            } else {
+                log.info("[feishu] getUserName HTTP {} for {}", response.statusCode(), openId);
             }
         } catch (Exception e) {
-            log.debug("[feishu] getUserName failed for {}: {}", openId, e.getMessage());
+            log.warn("[feishu] getUserName failed for {}: {}", openId, e.getMessage());
         }
-
-        // 3. 降级：返回 open_id 后 6 位
-        String fallback = openId.length() > 6 ? openId.substring(openId.length() - 6) : openId;
-        return fallback;
+        return null;
     }
 
-    private static String firstNonBlank(String... values) {
-        for (String v : values) {
-            if (v != null && !v.isBlank()) return v.trim();
+    /**
+     * 从群成员列表按 open_id 查姓名。
+     *
+     * <p>通讯录 API（contact/v3/users）受应用通讯录可见范围限制，群里的部分成员
+     * （如外部协作者、后加入的成员）会返回 41050 no user authority。但群成员接口
+     * （im/v1/chats/{chat_id}/members）只要求机器人在这个群里，能返回全部成员姓名。
+     * 这里作为通讯录 API 失败后的兜底，避免显示成 open_id 后 6 位。
+     *
+     * <p>需要 {@code im:chat:readonly} 权限（飞书长连接机器人已具备）。
+     */
+    @SuppressWarnings("unchecked")
+    private String getGroupNameByOpenId(String chatId, String openId) {
+        if (chatId == null || chatId.isBlank() || openId == null || openId.isBlank()) return null;
+        try {
+            ensureTokenValid();
+            String url = getApiBaseUrl() + "/open-apis/im/v1/chats/"
+                    + java.net.URLEncoder.encode(chatId, java.nio.charset.StandardCharsets.UTF_8)
+                    + "/members?page_size=100";
+
+            // 群成员可能超过 100，翻页查找（最多 10 页，避免异常流量）
+            String pageToken = null;
+            for (int page = 0; page < 10; page++) {
+                String pageUrl = pageToken == null ? url : url + "&page_token="
+                        + java.net.URLEncoder.encode(pageToken, java.nio.charset.StandardCharsets.UTF_8);
+                HttpResponse<String> response = sendApi("group_members", token -> HttpRequest.newBuilder()
+                        .uri(URI.create(pageUrl))
+                        .header("Authorization", "Bearer " + token)
+                        .GET());
+                if (response.statusCode() != 200) break;
+
+                Map<String, Object> result = objectMapper.readValue(response.body(), Map.class);
+                if (!(result.get("code") instanceof Number n) || n.intValue() != 0) {
+                    log.debug("[feishu] chat members API error for {}: code={}, msg={}",
+                            chatId, result.get("code"), result.get("msg"));
+                    break;
+                }
+                Map<String, Object> data = (Map<String, Object>) result.get("data");
+                if (data == null) break;
+
+                Object itemsObj = data.get("items");
+                if (itemsObj instanceof java.util.List<?> items) {
+                    for (Object item : items) {
+                        if (!(item instanceof Map<?, ?> member)) continue;
+                        Object memberId = member.get("member_id");
+                        Object name = member.get("name");
+                        if (openId.equals(memberId) && name instanceof String s && !s.isBlank()) {
+                            log.info("[feishu] getGroupNameByOpenId OK: {} -> {} (chat={})", openId, s, chatId);
+                            return s.trim();
+                        }
+                    }
+                }
+                Object hasMore = data.get("has_more");
+                pageToken = data.get("page_token") instanceof String s ? s : null;
+                if (!Boolean.TRUE.equals(hasMore) || pageToken == null) break;
+            }
+        } catch (Exception e) {
+            log.debug("[feishu] getGroupNameByOpenId failed for {}/{}: {}",
+                    chatId, openId, e.getMessage());
         }
         return null;
     }
@@ -1560,6 +2266,14 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
     /** 引用消息内容缓存：parent_message_id → 文本摘要（避免同一条引用反复拉 API） */
     private final ConcurrentHashMap<String, String> quotedMessageCache = new ConcurrentHashMap<>();
     private static final int QUOTED_CACHE_MAX = 200;
+
+    /**
+     * 飞书对部分富文本/卡片消息只返回客户端降级文案；它不是用户真正引用的正文，
+     * 必须识别后丢弃，否则会把“请升级客户端”当成引用内容注入 prompt。
+     */
+    private static final List<String> QUOTED_PLACEHOLDER_MARKERS = List.of(
+            "请升级至最新版本客户端", "请升级到最新版本客户端",
+            "升级至最新版本客户端", "升级到最新版本客户端");
 
     /**
      * 拉取被引用消息的文本摘要。
@@ -1575,13 +2289,10 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
 
         try {
             ensureTokenValid();
-            HttpRequest request = HttpRequest.newBuilder()
+            HttpResponse<String> response = sendApi("quoted_message", token -> HttpRequest.newBuilder()
                     .uri(URI.create(getApiBaseUrl() + "/open-apis/im/v1/messages/" + parentMessageId))
-                    .header("Authorization", "Bearer " + tenantAccessToken)
-                    .timeout(Duration.ofSeconds(3))
-                    .GET()
-                    .build();
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+                    .header("Authorization", "Bearer " + token)
+                    .GET());
             if (response.statusCode() != 200) {
                 log.debug("[feishu] Fetch quoted message failed: status={}", response.statusCode());
                 return null;
@@ -1601,6 +2312,10 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
             Map<String, Object> body = (Map<String, Object>) item.get("body");
             if (body == null) return null;
             String contentJson = (String) body.get("content");
+            String contentPreview = contentJson == null ? null
+                    : contentJson.length() > 200 ? contentJson.substring(0, 200) + "…" : contentJson;
+            log.debug("[feishu] Fetch quoted message: parentId={}, msgType={}, content={}",
+                    parentMessageId, msgType, contentPreview);
             String summary = summarizeQuotedContent(msgType, contentJson);
 
             if (summary != null && !summary.isBlank()) {
@@ -1622,7 +2337,8 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
 
     /**
      * 把引用消息的 body.content 折叠成一个简短文本表示，控制 prompt 注入大小。
-     * 长文本截断到 200 字符以内，post 取段落首文本，图片/文件给类型占位。
+     * 长文本截断到 200 字符以内；post 取所有文本片段；图片/文件给类型占位。
+     * 飞书对富文本/卡片可能只返回“请升级客户端”降级文案，不能当成引用正文。
      */
     @SuppressWarnings("unchecked")
     private String summarizeQuotedContent(String msgType, String contentJson) {
@@ -1635,10 +2351,14 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
                 case "file" -> "[文件: " + obj.getOrDefault("file_name", "") + "]";
                 case "audio" -> "[音频]";
                 case "media" -> "[视频]";
-                case "post" -> extractPostFirstText(obj);
+                case "post" -> extractPostText(obj);
+                case "interactive" -> extractInteractiveCardText(obj);
                 default -> "[" + msgType + "]";
             };
-            if (text == null) return null;
+            if (isQuotedPlaceholder(text)) {
+                String type = msgType == null || msgType.isBlank() ? "未知" : msgType;
+                return "[" + type + " 消息，飞书接口未返回正文]";
+            }
             text = text.trim();
             if (text.length() > 200) text = text.substring(0, 200) + "…";
             return text;
@@ -1647,28 +2367,120 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
         }
     }
 
+    /** 判断是否是飞书接口返回的客户端升级降级文案（空白也视为无正文）。 */
+    private static boolean isQuotedPlaceholder(String text) {
+        if (text == null) return true;
+        String normalized = text.replaceAll("\\s+", "");
+        if (normalized.isEmpty()) return true;
+        for (String marker : QUOTED_PLACEHOLDER_MARKERS) {
+            if (normalized.contains(marker.replaceAll("\\s+", ""))) return true;
+        }
+        return false;
+    }
+
+    /**
+     * post 结构：{"zh_cn": {"title": "...", "content": [[{tag:text, text:"..."}], ...]}}
+     * 收集第一个语种的所有 text / a 标签文本；跳过飞书降级文案，避免第一条占位把真实内容挡住。
+     */
     @SuppressWarnings("unchecked")
-    private String extractPostFirstText(Map<String, Object> postObj) {
-        // post 结构：{"zh_cn": {"title": "...", "content": [[{tag:text, text:"..."}], ...]}}
-        // 我们只取第一个语种的 title + 第一段的首个 text 元素，作为引用摘要
+    private String extractPostText(Map<String, Object> postObj) {
         for (Object langValue : postObj.values()) {
             if (!(langValue instanceof Map<?, ?> lang)) continue;
-            String title = (String) ((Map<String, Object>) lang).get("title");
-            List<List<Map<String, Object>>> content = (List<List<Map<String, Object>>>) ((Map<String, Object>) lang).get("content");
+            Map<String, Object> langMap = (Map<String, Object>) lang;
+            String title = (String) langMap.get("title");
+            List<List<Map<String, Object>>> content = (List<List<Map<String, Object>>>) langMap.get("content");
             StringBuilder sb = new StringBuilder();
-            if (title != null && !title.isBlank()) sb.append(title).append("：");
+            if (title != null && !isQuotedPlaceholder(title)) {
+                sb.append(title.trim()).append("：");
+            }
             if (content != null) {
-                outer:
                 for (var paragraph : content) {
                     for (var inline : paragraph) {
-                        if ("text".equals(inline.get("tag"))) {
-                            sb.append(inline.get("text"));
-                            break outer;
-                        }
+                        Object raw = inline.get("text");
+                        if (!(raw instanceof String s) || isQuotedPlaceholder(s)) continue;
+                        String value = s.trim();
+                        if (value.isEmpty()) continue;
+                        if (sb.length() > 0 && sb.charAt(sb.length() - 1) != '：') sb.append(' ');
+                        sb.append(value);
                     }
                 }
             }
-            return sb.toString();
+            String result = sb.toString().trim();
+            return result.isEmpty() ? null : result;
+        }
+        return null;
+    }
+
+    /**
+     * 提取 interactive 卡片消息的正文摘要。
+     * <p>
+     * 递归收集卡片 JSON 中的文本字段（content / text / title / subtitle / name / description / summary），
+     * 兼容以下形态：
+     * <ul>
+     *   <li>schema 2.0 卡片：{@code {"schema":"2.0","body":{"elements":[{"tag":"markdown","content":"..."}]}}}</li>
+     *   <li>模板卡片：{@code {"type":"template","data":{...}}}</li>
+     *   <li>div / column 嵌套元素里的 {@code text.fields[].content}、{@code tag:"lark_md"} 等结构</li>
+     *   <li>{@code config.summary.content} 兜底</li>
+     * </ul>
+     * 取不到任何文本时返回 "[卡片消息]" 占位。
+     */
+    private String extractInteractiveCardText(Map<String, Object> cardObj) {
+        try {
+            StringBuilder sb = new StringBuilder();
+            collectCardTexts(cardObj, sb);
+            if (sb.length() > 0) {
+                return sb.toString();
+            }
+        } catch (Exception e) {
+            log.debug("[feishu] parse interactive card failed: {}", e.getMessage());
+        }
+        return "[卡片消息]";
+    }
+
+    /** 递归遍历卡片 JSON，收集可显示的文本字段。 */
+    private void collectCardTexts(Object node, StringBuilder sb) {
+        if (node instanceof Map<?, ?> map) {
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                String key = entry.getKey() == null ? "" : String.valueOf(entry.getKey());
+                Object value = entry.getValue();
+                if (isCardTextKey(key)) {
+                    String text = stringifyCardText(value);
+                    if (text != null && !isQuotedPlaceholder(text)) {
+                        text = text.trim();
+                        if (!text.isEmpty()) {
+                            if (sb.length() > 0) sb.append("\n");
+                            sb.append(text);
+                            continue;
+                        }
+                    }
+                }
+                if (value instanceof Map || value instanceof List) {
+                    collectCardTexts(value, sb);
+                }
+            }
+        } else if (node instanceof List<?> list) {
+            for (Object item : list) {
+                collectCardTexts(item, sb);
+            }
+        }
+    }
+
+    private boolean isCardTextKey(String key) {
+        return "content".equals(key) || "text".equals(key) || "title".equals(key)
+                || "subtitle".equals(key) || "name".equals(key) || "description".equals(key)
+                || "summary".equals(key);
+    }
+
+    /** 把文本字段的值转成字符串：支持纯字符串，以及 {"tag":"lark_md","content":"..."} 这类对象。 */
+    private String stringifyCardText(Object value) {
+        if (value instanceof String s) {
+            return s;
+        }
+        if (value instanceof Map<?, ?> map) {
+            Object content = map.get("content");
+            if (content instanceof String s) return s;
+            Object text = map.get("text");
+            if (text instanceof String s) return s;
         }
         return null;
     }
@@ -2025,11 +2837,13 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
      *                         的绝对路径（可空）。非空时覆盖各附件 part 的 path，使其指向
      *                         沙箱可达（经 {@code ChatUploadResolver}）的那一份，而不是
      *                         沙箱外的 {@code ~/.aiworker/media/} 路径。
+     * @param mentionNames     本次事件 mentions 里的真名映射
      * @return 纯文本摘要
      */
     @SuppressWarnings("unchecked")
     private String extractContentParts(String messageId, String messageType, String contentStr,
-                                        List<MessageContentPart> parts, String stagedUploadPath) {
+                                        List<MessageContentPart> parts, String stagedUploadPath,
+                                        FeishuMentionNames mentionNames) {
         if (contentStr == null) return null;
 
         try {
@@ -2038,13 +2852,16 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
             return switch (messageType) {
                 case "text" -> {
                     String text = (String) contentObj.get("text");
+                    if (text != null && mentionNames != null) {
+                        text = mentionNames.stripMentionPlaceholders(text);
+                    }
                     if (text != null && !text.isBlank()) {
                         parts.add(MessageContentPart.text(text));
                     }
                     yield text;
                 }
                 case "post" -> {
-                    yield parsePostContent(messageId, contentObj, parts);
+                    yield parsePostContent(messageId, contentObj, parts, mentionNames);
                 }
                 case "image" -> {
                     String imageKey = (String) contentObj.get("image_key");
@@ -2117,8 +2934,10 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
             };
         } catch (Exception e) {
             log.warn("[feishu] Failed to parse message content: {}", e.getMessage());
-            parts.add(MessageContentPart.text(contentStr));
-            return contentStr;
+            String fallback = contentStr;
+            if (mentionNames != null) fallback = mentionNames.stripMentionPlaceholders(fallback);
+            parts.add(MessageContentPart.text(fallback));
+            return fallback;
         }
     }
 
@@ -2149,7 +2968,7 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
      */
     @SuppressWarnings("unchecked")
     private String parsePostContent(String messageId, Map<String, Object> contentObj,
-                                     List<MessageContentPart> parts) {
+                                     List<MessageContentPart> parts, FeishuMentionNames mentionNames) {
         // 取 zh_cn 或第一个可用的 locale 分支
         Map<String, Object> localeBranch = (Map<String, Object>) contentObj.get("zh_cn");
         if (localeBranch == null) {
@@ -2215,10 +3034,12 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
                     case "at" -> {
                         String userName = (String) element.get("user_name");
                         String userId = (String) element.get("user_id");
-                        if (userName != null && !userName.isBlank()) {
-                            text.append("@").append(userName);
-                        } else if (userId != null) {
-                            text.append("@").append(userId);
+                        String displayName = mentionNames != null
+                                ? mentionNames.resolvePostAt(userName, userId)
+                                : (userName != null && !userName.isBlank() ? userName : userId);
+                        if (displayName != null && !displayName.isBlank()) {
+                            text.append("@").append(displayName.startsWith("@")
+                                    ? displayName.substring(1) : displayName);
                         }
                     }
                     case "img" -> {
@@ -2460,7 +3281,7 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
                     .uri(URI.create(apiBase + "/open-apis/im/v1/messages/" + messageId
                             + "/resources/" + fileKey + "?type=" + type))
                     .header("Authorization", "Bearer " + tenantAccessToken)
-                    .timeout(Duration.ofSeconds(30))
+                    .timeout(FEISHU_TRANSFER_TIMEOUT)
                     .GET()
                     .build();
 
@@ -2639,7 +3460,7 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
         String receiveIdType = resolveReceiveIdType(receiveId);
 
         String sessionKey = streamingCardManager.createAndDeliver(
-                channelEntity.getId(), receiveIdType, receiveId, null);
+                channelEntity.getId(), receiveIdType, receiveId, null, quoteTargetFor(message));
         if (sessionKey == null) {
             log.info("[feishu-stream] Card create/deliver failed; falling back to text mode");
             return processStreamAsText(stream, message);
@@ -2811,7 +3632,7 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
                 // a generated-file URL in plain text would otherwise reach the
                 // user as a markdown link that opens to nothing useful in IM.
                 String renderedContent = scrubAndSendAttachments(replyTarget, outbound);
-                sendMessage(replyTarget, renderedContent);
+                sendMessageWithQuote(replyTarget, renderedContent, quoteTargetFor(message));
             }
         }
         return finalContent;
@@ -2870,6 +3691,14 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
         return null;
     }
 
+    private static String quoteTargetFor(ChannelMessage message) {
+        if (message == null) return null;
+        if (message.getReplyToMessageId() != null && !message.getReplyToMessageId().isBlank()) {
+            return message.getReplyToMessageId();
+        }
+        return message.getMessageId();
+    }
+
     private boolean isCardStreamingEnabled() {
         // Default true — streaming cards are the better UX when CardKit is
         // available. Operators can flip card_streaming_enabled=false in
@@ -2913,7 +3742,97 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
                 .forEach(c -> sendOneTextChunk(targetId, c));
     }
 
+    private void sendMessageWithQuote(String targetId, String content, String quoteTarget) {
+        if (quoteTarget == null || quoteTarget.isBlank()) {
+            sendMessage(targetId, content);
+            return;
+        }
+        if (httpClient == null) return;
+        ensureTokenValid();
+        String cardFormat = getConfigString("card_format", "auto");
+        if ("never".equals(cardFormat)) {
+            sendTextChunksWithQuote(targetId, content, quoteTarget);
+            return;
+        }
+        FeishuCardFormatter.ContentFormat fmt = FeishuCardFormatter.detect(content);
+        boolean preferCard = "always".equals(cardFormat) || fmt != FeishuCardFormatter.ContentFormat.PLAIN_TEXT;
+        if (preferCard) {
+            String cardHeader = getConfigString("card_header", FeishuCardFormatter.DEFAULT_MARKDOWN_HEADER);
+            Map<String, Object> card = FeishuCardFormatter.render(content, fmt, cardHeader);
+            if (sendCardWithQuote(card, quoteTarget)) return;
+        }
+        sendTextChunksWithQuote(targetId, content, quoteTarget);
+    }
+
+    private void sendTextChunksWithQuote(String targetId, String content, String quoteTarget) {
+        List<String> chunks = splitTextForFeishu(content, MAX_TEXT_MESSAGE_CHARS);
+        for (int i = 0; i < chunks.size(); i++) {
+            String chunk = chunks.get(i);
+            if (i == 0) {
+                FeishuSendQueue queue = sendQueue;
+                if (queue == null) {
+                    sendFirstTextChunk(targetId, chunk, quoteTarget);
+                } else {
+                    queue.submit(targetId, "text", false,
+                            () -> sendFirstTextChunk(targetId, chunk, quoteTarget));
+                }
+            } else {
+                sendOneTextChunk(targetId, chunk);
+            }
+        }
+    }
+
+    private void sendFirstTextChunk(String targetId, String content, String quoteTarget) {
+        if (!sendTextReplyNow(targetId, content, quoteTarget)) {
+            sendTextNow(targetId, content);
+        }
+    }
+
     private void sendOneTextChunk(String targetId, String content) {
+        FeishuSendQueue queue = sendQueue;
+        if (queue == null) {
+            sendTextNow(targetId, content);
+            return;
+        }
+        queue.submit(targetId, "text", false, () -> sendTextNow(targetId, content));
+    }
+
+    boolean replySucceeded(HttpResponse<String> response) {
+        if (response == null || response.statusCode() != 200 || response.body() == null) return false;
+        try {
+            return objectMapper.readTree(response.body()).path("code").asInt(-1) == 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    protected boolean sendTextReplyNow(String targetId, String content, String replyToMessageId) {
+        ensureTokenValid();
+        try {
+            String jsonBody = objectMapper.writeValueAsString(Map.of(
+                    "msg_type", "text",
+                    "content", objectMapper.writeValueAsString(Map.of("text", content)),
+                    "reply_in_thread", false
+            ));
+            HttpResponse<String> response = sendApi("reply_text", token -> HttpRequest.newBuilder()
+                    .uri(URI.create(getApiBaseUrl() + "/open-apis/im/v1/messages/"
+                            + URLEncoder.encode(replyToMessageId, StandardCharsets.UTF_8) + "/reply"))
+                    .header("Content-Type", "application/json; charset=utf-8")
+                    .header("Authorization", "Bearer " + token)
+                    .POST(HttpRequest.BodyPublishers.ofString(jsonBody)));
+            if (!replySucceeded(response)) {
+                log.warn("[feishu] Quoted text reply failed: status={}, body={}",
+                        response.statusCode(), response.body());
+                return false;
+            }
+            return true;
+        } catch (Exception e) {
+            log.warn("[feishu] Quoted text reply failed; falling back to normal text: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    protected void sendTextNow(String targetId, String content) {
         String apiBase = getApiBaseUrl();
         String receiveIdType = resolveReceiveIdType(targetId);
         try {
@@ -2923,14 +3842,12 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
                     "content", objectMapper.writeValueAsString(Map.of("text", content))
             ));
 
-            HttpRequest request = HttpRequest.newBuilder()
+            HttpResponse<String> response = sendApi("send_text", token -> HttpRequest.newBuilder()
                     .uri(URI.create(apiBase + "/open-apis/im/v1/messages?receive_id_type=" + receiveIdType))
                     .header("Content-Type", "application/json; charset=utf-8")
-                    .header("Authorization", "Bearer " + tenantAccessToken)
-                    .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
-                    .build();
+                    .header("Authorization", "Bearer " + token)
+                    .POST(HttpRequest.BodyPublishers.ofString(jsonBody)));
 
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200) {
                 log.warn("[feishu] Send message failed: status={}, body={}", response.statusCode(), response.body());
             } else {
@@ -2969,6 +3886,52 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
             log.warn("[feishu] sendCard called with null target or card");
             return false;
         }
+        FeishuSendQueue queue = sendQueue;
+        if (queue == null) {
+            return sendCardNow(targetId, cardJson);
+        }
+        // 卡片按 critical 入队并等待结果：调用方（审批 / sendMessage 降级）需要
+        // 同步知道是否成功，但真正的发送在 worker 里按频控节奏完成。
+        java.util.concurrent.CompletableFuture<Boolean> result = new java.util.concurrent.CompletableFuture<>();
+        boolean accepted = queue.submit(targetId, "card", true,
+                () -> result.complete(sendCardNow(targetId, cardJson)));
+        if (!accepted) return false;
+        try {
+            return result.get(CARD_SEND_WAIT_SECONDS, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            log.warn("[feishu] Send card wait failed for {}: {}", targetId, e.getMessage());
+            return false;
+        }
+    }
+
+    private boolean sendCardWithQuote(Map<String, Object> cardJson, String quoteTarget) {
+        try {
+            String cardContent = objectMapper.writeValueAsString(cardJson);
+            if (cardContent.getBytes(StandardCharsets.UTF_8).length > MAX_CARD_CONTENT_BYTES) return false;
+            String jsonBody = objectMapper.writeValueAsString(Map.of(
+                    "msg_type", "interactive",
+                    "content", cardContent,
+                    "reply_in_thread", false
+            ));
+            HttpResponse<String> response = sendApi("reply_card", token -> HttpRequest.newBuilder()
+                    .uri(URI.create(getApiBaseUrl() + "/open-apis/im/v1/messages/"
+                            + URLEncoder.encode(quoteTarget, StandardCharsets.UTF_8) + "/reply"))
+                    .header("Content-Type", "application/json; charset=utf-8")
+                    .header("Authorization", "Bearer " + token)
+                    .POST(HttpRequest.BodyPublishers.ofString(jsonBody)));
+            if (!replySucceeded(response)) {
+                log.warn("[feishu] Quoted card reply failed: status={}, body={}",
+                        response.statusCode(), response.body());
+                return false;
+            }
+            return true;
+        } catch (Exception e) {
+            log.warn("[feishu] Quoted card reply failed; falling back to normal card: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    private boolean sendCardNow(String targetId, Map<String, Object> cardJson) {
         ensureTokenValid();
         String apiBase = getApiBaseUrl();
         String receiveIdType = resolveReceiveIdType(targetId);
@@ -2985,13 +3948,11 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
                     "msg_type", "interactive",
                     "content", cardContent
             ));
-            HttpRequest request = HttpRequest.newBuilder()
+            HttpResponse<String> response = sendApi("send_card", token -> HttpRequest.newBuilder()
                     .uri(URI.create(apiBase + "/open-apis/im/v1/messages?receive_id_type=" + receiveIdType))
                     .header("Content-Type", "application/json; charset=utf-8")
-                    .header("Authorization", "Bearer " + tenantAccessToken)
-                    .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
-                    .build();
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+                    .header("Authorization", "Bearer " + token)
+                    .POST(HttpRequest.BodyPublishers.ofString(jsonBody)));
             if (response.statusCode() != 200) {
                 log.warn("[feishu] Send card failed: status={}, body={}", response.statusCode(), response.body());
                 return false;
@@ -3013,6 +3974,15 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
             log.warn("[feishu] updateCard called with null messageId or card");
             return;
         }
+        FeishuSendQueue queue = sendQueue;
+        if (queue == null) {
+            updateCardNow(messageId, cardJson);
+            return;
+        }
+        queue.submit(messageId, "card_update", false, () -> updateCardNow(messageId, cardJson));
+    }
+
+    private void updateCardNow(String messageId, Map<String, Object> cardJson) {
         ensureTokenValid();
         String apiBase = getApiBaseUrl();
         try {
@@ -3020,13 +3990,11 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
                     "msg_type", "interactive",
                     "content", objectMapper.writeValueAsString(cardJson)
             ));
-            HttpRequest request = HttpRequest.newBuilder()
+            HttpResponse<String> response = sendApi("update_card", token -> HttpRequest.newBuilder()
                     .uri(URI.create(apiBase + "/open-apis/im/v1/messages/" + messageId))
                     .header("Content-Type", "application/json; charset=utf-8")
-                    .header("Authorization", "Bearer " + tenantAccessToken)
-                    .method("PATCH", HttpRequest.BodyPublishers.ofString(jsonBody))
-                    .build();
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+                    .header("Authorization", "Bearer " + token)
+                    .method("PATCH", HttpRequest.BodyPublishers.ofString(jsonBody)));
             if (response.statusCode() != 200) {
                 log.warn("[feishu] Update card failed: status={}, body={}", response.statusCode(), response.body());
             } else {
@@ -3240,6 +4208,15 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
     }
 
     private void sendFeishuMedia(String targetId, String msgType, Map<String, Object> content) {
+        FeishuSendQueue queue = sendQueue;
+        if (queue == null) {
+            sendMediaNow(targetId, msgType, content);
+            return;
+        }
+        queue.submit(targetId, "media", false, () -> sendMediaNow(targetId, msgType, content));
+    }
+
+    private void sendMediaNow(String targetId, String msgType, Map<String, Object> content) {
         String apiBase = getApiBaseUrl();
         String receiveIdType = resolveReceiveIdType(targetId);
         try {
@@ -3249,14 +4226,11 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
                     "content", objectMapper.writeValueAsString(content)
             ));
 
-            HttpRequest request = HttpRequest.newBuilder()
+            HttpResponse<String> response = sendApi("send_media", token -> HttpRequest.newBuilder()
                     .uri(URI.create(apiBase + "/open-apis/im/v1/messages?receive_id_type=" + receiveIdType))
                     .header("Content-Type", "application/json; charset=utf-8")
-                    .header("Authorization", "Bearer " + tenantAccessToken)
-                    .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
-                    .build();
-
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+                    .header("Authorization", "Bearer " + token)
+                    .POST(HttpRequest.BodyPublishers.ofString(jsonBody)));
             if (response.statusCode() != 200) {
                 log.warn("[feishu] Send {} failed: status={}, body={}", msgType, response.statusCode(), response.body());
             }
@@ -3286,7 +4260,15 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
             log.warn("[feishu] Channel not started, cannot proactive send");
             return;
         }
+        FeishuSendQueue queue = sendQueue;
+        if (queue == null) {
+            proactiveSendNow(targetId, content);
+            return;
+        }
+        queue.submit(targetId, "proactive", false, () -> proactiveSendNow(targetId, content));
+    }
 
+    private void proactiveSendNow(String targetId, String content) {
         ensureTokenValid();
         String apiBase = getApiBaseUrl();
         String receiveIdType = resolveReceiveIdType(targetId);
@@ -3298,14 +4280,11 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
                     "content", objectMapper.writeValueAsString(Map.of("text", content))
             ));
 
-            HttpRequest request = HttpRequest.newBuilder()
+            HttpResponse<String> response = sendApi("proactive_send", token -> HttpRequest.newBuilder()
                     .uri(URI.create(apiBase + "/open-apis/im/v1/messages?receive_id_type=" + receiveIdType))
                     .header("Content-Type", "application/json; charset=utf-8")
-                    .header("Authorization", "Bearer " + tenantAccessToken)
-                    .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
-                    .build();
-
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+                    .header("Authorization", "Bearer " + token)
+                    .POST(HttpRequest.BodyPublishers.ofString(jsonBody)));
             if (response.statusCode() != 200) {
                 log.warn("[feishu] Proactive send failed: status={}, body={}", response.statusCode(), response.body());
             } else {

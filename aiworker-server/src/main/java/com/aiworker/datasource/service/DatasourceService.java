@@ -5,8 +5,10 @@ import cn.hutool.crypto.symmetric.AES;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import com.aiworker.datasource.mcp.DatasourceMcpSyncService;
 import com.aiworker.datasource.model.DatasourceEntity;
 import com.aiworker.datasource.repository.DatasourceMapper;
 import com.aiworker.exception.aiworkerException;
@@ -28,9 +30,18 @@ public class DatasourceService {
 
     private final DatasourceMapper datasourceMapper;
     private final DatasourceConnectionManager connectionManager;
+    private final DatasourceMcpSyncService datasourceMcpSyncService;
 
-    @Value("${aiworker.datasource.encrypt-key:aiworker@2024Key!}")
+    @Value("${aiworker.datasource.encrypt-key:}")
     private String encryptKey;
+
+    @PostConstruct
+    void validateEncryptKey() {
+        if (encryptKey == null || encryptKey.isBlank()) {
+            throw new IllegalStateException(
+                    "aiworker.datasource.encrypt-key must be provided via AIWORKER_DATASOURCE_ENCRYPT_KEY");
+        }
+    }
 
     // ==================== CRUD ====================
 
@@ -68,6 +79,7 @@ public class DatasourceService {
         }
         encryptPassword(entity);
         datasourceMapper.insert(entity);
+        syncMcp(entity.getId());
         return entity;
     }
 
@@ -82,12 +94,14 @@ public class DatasourceService {
         datasourceMapper.updateById(entity);
         // 失效连接池缓存
         connectionManager.invalidate(entity.getId());
+        syncMcp(entity.getId());
         return entity;
     }
 
     public void delete(Long id) {
         datasourceMapper.deleteById(id);
         connectionManager.invalidate(id);
+        syncMcp(id);
     }
 
     public DatasourceEntity toggle(Long id, boolean enabled) {
@@ -97,7 +111,17 @@ public class DatasourceService {
         if (!enabled) {
             connectionManager.invalidate(id);
         }
+        syncMcp(id);
         return entity;
+    }
+
+    /** Mirror datasource state into its MCP row; never fail the datasource write. */
+    private void syncMcp(Long datasourceId) {
+        try {
+            datasourceMcpSyncService.syncDatasource(datasourceId);
+        } catch (Exception e) {
+            log.warn("Datasource MCP sync failed for datasource {}: {}", datasourceId, e.getMessage());
+        }
     }
 
     // ==================== 连接测试 ====================
