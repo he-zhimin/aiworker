@@ -38,7 +38,7 @@ Agent Client Protocol 是一个开放规范，定义 Agent 客户端通过 JSON-
 
 | 标识 | 显示名 | Command | 备注 |
 |---|---|---|---|
-| `claude-code` | Claude Code | `npx -y @zed-industries/claude-agent-acp` | Anthropic 的 Claude Code，读 `ANTHROPIC_API_KEY` |
+| `claude-code` | Claude Code | `npx -y @agentclientprotocol/claude-agent-acp` | Anthropic 的 Claude Code，读 `ANTHROPIC_API_KEY`。该包由 `@zed-industries/claude-agent-acp` 更名而来（旧名在 npm 已废弃，停更 0.23.1），迁移见 `V227__acp_claude_agent_package_rename.sql` |
 | `codex` | OpenAI Codex CLI | `npx -y @zed-industries/codex-acp` | OpenAI 的编码 Agent，读 `OPENAI_API_KEY` |
 | `opencode` | OpenCode | `opencode acp` | 多模型 Agent，二进制需在 `PATH` 中 |
 | `qwen-code` | Qwen Code | `qwen --acp` | 阿里的编码 Agent，读 `DASHSCOPE_API_KEY` |
@@ -57,7 +57,7 @@ Agent Client Protocol 是一个开放规范，定义 Agent 客户端通过 JSON-
 - **显示名** —— 技能页展示用的人类标签。
 - **描述** —— 运维备注。
 - **Command** —— 可执行文件（`npx`、`opencode` …），内置行锁定不可改。
-- **Args（JSON 数组）** —— CLI 参数，例如 `["-y","@zed-industries/claude-agent-acp"]`。
+- **Args（JSON 数组）** —— CLI 参数，例如 `["-y","@agentclientprotocol/claude-agent-acp"]`。
 - **Env（JSON 对象）** —— 注入子进程的额外环境变量。可视化编辑器会把 key 命中 `*API_KEY*` / `*TOKEN*` / `*SECRET*` / `*PASS*` 的值自动打码。
 - **Tool parse mode** —— `call_title` / `call_detail` / `update_detail`，决定上游工具调用事件渲染到流式抄本的方式。
 - **Trusted** —— 打开时，aiworker 会自动同意上游 Agent 发来的 `session/request_permission`；关闭时，所有权限请求一律拒绝（适合非交互场景）。
@@ -122,7 +122,7 @@ curl -X POST http://localhost:18088/api/v1/acp/endpoints/9100002/test \
 {
   "name": "claude-code",
   "command": "npx",
-  "args": ["-y", "@zed-industries/claude-agent-acp"],
+  "args": ["-y", "@agentclientprotocol/claude-agent-acp"],
   "agentCapabilities": { "loadSession": false, "promptCapabilities": { "image": true } },
   "status": "OK",
   "elapsedMs": 1842

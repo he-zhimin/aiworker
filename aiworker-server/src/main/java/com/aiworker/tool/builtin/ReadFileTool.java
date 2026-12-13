@@ -36,6 +36,7 @@ import com.aiworker.workspace.core.service.MemberFileIsolation;
 public class ReadFileTool {
 
     private final com.aiworker.i18n.I18nService i18n;
+    private final com.aiworker.tool.document.GeneratedFileCache generatedFileCache;
 
     private static final int DEFAULT_MAX_LINES = 1000;
     private static final int MAX_OUTPUT_BYTES = 30 * 1024; // 30KB
@@ -54,7 +55,8 @@ public class ReadFileTool {
             Auto-truncates large files with continuation hints: when the result has \
             truncated=true, continue with the returned nextStartLine (and \
             nextStartColumn when present, to resume reading the rest of a very long \
-            line). Text files only; use extract_document_text for PDF/Office documents.""")
+            line). Text files only; use extract_document_text for PDF/Office documents. \
+            Also accepts a generated-file download URL (/api/v1/files/generated/<id>).""")
     public String read_file(
             @ToolParam(description = "Absolute or relative file path") String filePath,
             @ToolParam(description = "Start line number (1-based, inclusive). Omit to start from line 1", required = false) Integer startLine,
@@ -68,20 +70,28 @@ public class ReadFileTool {
 
         try {
             Path path;
-            try {
-                // RFC-063r §2.5: forward ToolContext so workspace boundary
-                // honors ChatOrigin.workspaceBasePath when available.
-                path = com.aiworker.tool.guard.WorkspacePathGuard.validatePath(filePath, ctx);
-            } catch (IllegalArgumentException e) {
-                // Sandbox rejected the literal path. The LLM may have hallucinated
-                // a Linux-style path (e.g. /app/Dockerfile) for a chat-upload that
-                // actually lives under data/chat-uploads/{conversationId}/. Retry
-                // by basename before surfacing the boundary error.
-                Path attachment = ChatUploadResolver.resolve(filePath);
-                if (attachment == null) {
-                    return errorResult(filePath, e.getMessage());
+            // Accept a pasted /api/v1/files/generated/<id> link: resolve it to
+            // the cached artifact before applying the workspace boundary.
+            Path generated = com.aiworker.tool.document.GeneratedFileUrlResolver
+                    .resolve(filePath, generatedFileCache);
+            if (generated != null) {
+                path = generated;
+            } else {
+                try {
+                    // RFC-063r §2.5: forward ToolContext so workspace boundary
+                    // honors ChatOrigin.workspaceBasePath when available.
+                    path = com.aiworker.tool.guard.WorkspacePathGuard.validatePath(filePath, ctx);
+                } catch (IllegalArgumentException e) {
+                    // Sandbox rejected the literal path. The LLM may have hallucinated
+                    // a Linux-style path (e.g. /app/Dockerfile) for a chat-upload that
+                    // actually lives under data/chat-uploads/{conversationId}/. Retry
+                    // by basename before surfacing the boundary error.
+                    Path attachment = ChatUploadResolver.resolve(filePath);
+                    if (attachment == null) {
+                        return errorResult(filePath, e.getMessage());
+                    }
+                    path = attachment;
                 }
-                path = attachment;
             }
 
             // 文件存在性和类型校验

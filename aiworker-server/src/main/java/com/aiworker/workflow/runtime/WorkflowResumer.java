@@ -3,6 +3,7 @@ package com.aiworker.workflow.runtime;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import com.aiworker.workflow.compiler.ir.WorkflowGraph;
@@ -43,6 +44,9 @@ public class WorkflowResumer {
     private final PayloadStore payloadStore;
     private final ObjectMapper objectMapper;
     private final DagWorkflowResumer dagResumer;
+
+    @Autowired(required = false)
+    private RunMrDeliveryService runMrDeliveryService;
 
     public WorkflowResumer(WorkflowRunMapper runMapper,
                            WorkflowRunStepMapper stepMapper,
@@ -119,6 +123,16 @@ public class WorkflowResumer {
             // runner.continueFromIndex on the failure branch.
             runner.publishCompletionEvent(runRow, STATE_FAILED, null, runRow.getErrorMessage());
             return Outcome.failed(runRow.getId(), runRow.getErrorMessage());
+        }
+
+        // Approval is the gate for the final delivery: create/merge the MR using
+        // the branch context frozen at run start, then continue the tail.
+        if (runMrDeliveryService != null) {
+            try {
+                runMrDeliveryService.deliver(runRow.getId());
+            } catch (Exception e) {
+                log.warn("[workflow-resume] MR delivery failed for run {}: {}", runRow.getId(), e.getMessage());
+            }
         }
 
         // Hydrate the run context from prior step rows so post-resume steps can

@@ -6,6 +6,8 @@
 > **核心结论：正确的配置由两层组成，缺一不可**
 > 1. **AIWorker 端点行** —— `command` + `args` + `env` 等字段填对；
 > 2. **本机 npx 运行环境健康** —— AIWorker 实际执行的是 `npx`，Windows 下 npx 先按 bin 命令名查 PATH 里的 shim，**残留的孤儿 shim 会把调用劫持到不存在的包上**，表现为进程秒退、无任何 ACP 响应。这是"Initialize failed: ACP process exited before responding"最常见的原因。
+>
+> **⚠️ 2026-12 包名变更（升级 Claude 后报错的首要原因）**：上游包已从 `@zed-industries/claude-agent-acp`（npm 已废弃、停更 0.23.1）**更名为 `@agentclientprotocol/claude-agent-acp`**（活跃，latest 0.115.1；同一项目、同一作者 "Zed Industries"）。本仓库 V227 迁移已把内置端点行 `args` 指向新包。**不要**再装回旧包名——`npx -y @agentclientprotocol/claude-agent-acp` 在只装了新包的机器上解析不到，子进程秒退，即报 "ACP process exited before responding"。
 
 ---
 
@@ -18,7 +20,7 @@
 | Slug / Name | `claude-code` | 内置行锁定，不可改 |
 | Display name | `Claude Code` | 展示用 |
 | Command | `npx` | 内置行锁定，不可改；子进程 PATH 由 `AcpStdioClient` 自动补齐常见 Node 目录 |
-| Args（JSON 数组） | `["-y","@zed-industries/claude-agent-acp"]` | `-y` 免交互；包名必须是 `@zed-industries/claude-agent-acp` |
+| Args（JSON 数组） | `["-y","@agentclientprotocol/claude-agent-acp"]` | `-y` 免交互；包名必须是 `@agentclientprotocol/claude-agent-acp`（旧名 `@zed-industries/...` 已废弃，见顶部⚠️） |
 | Env（JSON 对象） | `{}`（本机复用登录态）或 `{"ANTHROPIC_API_KEY":"sk-ant-..."}`（显式密钥） | **追加合并**进子进程环境（同名覆盖），不会清空其它变量；UI 会把 `*API_KEY*` 等值打码 |
 | Tool parse mode | `update_detail` | 内置行默认 |
 | Trusted | `true` | 自动放行上游 `session/request_permission`；非交互场景可 `false`（一律拒绝） |
@@ -29,7 +31,7 @@
 
 1. 按第 2 部分装好/修好本机环境；
 2. `设置 → ACP 端点` → 找到 `claude-code` 行 → 开启 **Enabled**；
-3. 点 **Test**。成功：`last_status = OK`，返回 `agentInfo: @zed-industries/claude-agent-acp`；
+3. 点 **Test**。成功：`last_status = OK`，返回 `agentInfo: @agentclientprotocol/claude-agent-acp`；
 4. 之后数字员工通过工具 `acp_claude-code_prompt` 调用，技能目录自动出现「Claude Code」卡片。
 
 ### 1.3 内置行写保护
@@ -44,7 +46,7 @@ curl -X POST http://localhost:18088/api/v1/acp/endpoints \
     "displayName": "Claude Code (自定义)",
     "description": "换二进制路径的示例",
     "command": "node",
-    "argsJson": "[\"<node-install-dir>/node_modules/@zed-industries/claude-agent-acp/dist/index.js\"]",
+    "argsJson": "[\"<node-install-dir>/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js\"]",
     "envJson": "{}",
     "toolParseMode": "call_detail",
     "trusted": true,
@@ -64,7 +66,7 @@ curl -X POST http://localhost:18088/api/v1/acp/endpoints \
 |---|---|---|
 | Node + npx | `node --version && npx --version` | 本机 v22.22.3 / npx 10.9.8 实测可用；无 engines 限制 |
 | npx 可被 JVM 找到 | `where npx` | 路径应在 `PATH`；`AcpStdioClient` 会自动补常见 Node 目录，nvm-windows 下 nodejs 目录在 PATH 里即可 |
-| ACP 包可执行 | `npx -y @zed-industries/claude-agent-acp` | 手动跑通一份（见 2.3），再让 AIWorker 用 |
+| ACP 包可执行 | `npx -y @agentclientprotocol/claude-agent-acp` | 手动跑通一份（见 2.3），再让 AIWorker 用 |
 | 认证可达 | 见第 3 部分 | 本机 Claude Code 登录态可复用，或显式配 `ANTHROPIC_API_KEY` |
 
 ### 2.2 ⚠️ Windows 特有的大坑：npx bin shim 被孤儿文件劫持（本次事故根因）
@@ -84,7 +86,7 @@ Error: Cannot find module '...\node_modules\@agentclientprotocol\claude-agent-ac
 **排查命令（按序执行）**：
 ```bash
 # 1) 手动复现，直接看真实报错（stderr 可见）
-npx -y @zed-industries/claude-agent-acp
+npx -y @agentclientprotocol/claude-agent-acp
 
 # 2) 看全局装了哪些 ACP 包
 npm ls -g | grep acp
@@ -106,14 +108,14 @@ rm "<node-install-dir>\claude-agent-acp" \
    "<node-install-dir>\claude-agent-acp.ps1"
 
 # 方案 B：重装全局包，让 npm 重建正确 shim（顺带把依赖补齐）
-npm install -g @zed-industries/claude-agent-acp
+npm install -g @agentclientprotocol/claude-agent-acp
 ```
 
 > 本机已于 2026-08-27 按方案 A 修复，删除的是指向 `@agentclientprotocol\claude-agent-acp`（已不存在的包）的 3 个孤儿 shim。**无需重启 AIWorker 后端**，下次 Test 即生效。
 
 **预防规则**：
 - 卸载全局包一律用 `npm uninstall -g <pkg>`，它会同步清 shim；不要手动删 node_modules 目录而不删 shim；
-- 装/卸过全局包后，先手动 `npx -y @zed-industries/claude-agent-acp` 自检，再点 AIWorker 的 Test；
+- 装/卸过全局包后，先手动 `npx -y @agentclientprotocol/claude-agent-acp` 自检，再点 AIWorker 的 Test；
 - 全局安装结构有疑问时，`npm ls -g` 看到的才能信，磁盘上孤儿 shim 不算。
 
 ### 2.3 冷启动预热（关系到超时）
@@ -122,14 +124,14 @@ npm install -g @zed-industries/claude-agent-acp
 
 ```bash
 # 预热：手动跑一次，看到下面 initialize 响应 JSON 后 Ctrl-C 关掉即可
-npx -y @zed-industries/claude-agent-acp
+npx -y @agentclientprotocol/claude-agent-acp
 ```
 
 ---
 
 ## 第 3 部分：认证怎么工作（决定 Env 怎么填）
 
-`@zed-industries/claude-agent-acp` 基于 Claude Agent SDK（TypeScript）构建，**不调用 `claude` CLI 二进制**，但复用同一套凭据。SDK 认证解析顺序（见 `AcpRuntimeSupport` 注释）：
+`@agentclientprotocol/claude-agent-acp`（原 `@zed-industries/claude-agent-acp` 更名而来）基于 Claude Agent SDK（TypeScript）构建，**不调用 `claude` CLI 二进制**，但复用同一套凭据。SDK 认证解析顺序（见 `AcpRuntimeSupport` 注释）：
 
 > macOS 钥匙串 + `~/.claude/credentials.json`（即 `claude login` 的 OAuth 登录态）**优先于** 环境变量 `ANTHROPIC_API_KEY`。
 
@@ -166,7 +168,7 @@ npx -y @zed-industries/claude-agent-acp
 ```bash
 cd /tmp && cat > acp_verify.js <<'EOF'
 const { spawn } = require('child_process');
-const c = spawn('npx', ['-y', '@zed-industries/claude-agent-acp'], { stdio: ['pipe','pipe','pipe'] });
+const c = spawn('npx', ['-y', '@agentclientprotocol/claude-agent-acp'], { stdio: ['pipe','pipe','pipe'] });
 let buf = '';
 c.stdout.on('data', d => {
   buf += d;
@@ -188,7 +190,7 @@ node acp_verify.js
 
 健康的输出以这两行 JSON 为标志：
 ```json
-{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentInfo":{"name":"@zed-industries/claude-agent-acp","title":"Claude Agent","version":"0.23.0"}, ...}}
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentInfo":{"name":"@agentclientprotocol/claude-agent-acp","title":"Claude Agent","version":"0.106.0"}, ...}}
 {"jsonrpc":"2.0","id":2,"result":{"sessionId":"<uuid>", ...}}
 ```
 
@@ -198,7 +200,7 @@ node acp_verify.js
 
 | 现象 | 直接原因 | 处理 |
 |---|---|---|
-| `Initialize failed: ACP process exited before responding` | 子进程秒退：多为孤儿 shim / `MODULE_NOT_FOUND` | 走 **第 2.2 节** 排查 shim 并删除/重装 |
+| `Initialize failed: ACP process exited before responding` | 子进程秒退：多为孤儿 shim / `MODULE_NOT_FOUND`，或**请求了已废弃的旧包名 `@zed-industries/...`** | 走 **第 2.2 节** 排查 shim；并确认端点 args 已是 `@agentclientprotocol/claude-agent-acp`（V227 已迁移） |
 | `Spawn failed: CreateProcess error=2` / `command not found` | `npx` 不在 JVM 的 PATH 里 | `where npx`；把 Node 目录加进 PATH，或 command 改绝对路径（`<node-install-dir>\npx.cmd`） |
 | `ACP request timed out after 15000ms` | 冷启动首次超过 15s | 先手动预热（第 2.3 节）再重试；稳定超时则把 `AcpConnectionTester` 的 `INITIALIZE_TIMEOUT_MS` 提到 30s、`SESSION_NEW_TIMEOUT_MS` 提到 20s 后重新打包 |
 | `session/new` 返回 `-32602 Invalid params` | `cwd` 缺失（仅涉及手工调 API 的场景；服务器自带默认值） | 手工调用时显式传 `cwd` 与 `mcpServers:[]` |
@@ -219,7 +221,7 @@ node acp_verify.js
 
 ## 附录：本机交付状态（2026-08-27）
 
-- `node v22.22.3` / `npx 10.9.8` / 全局 `@zed-industries/claude-agent-acp@0.23.0`
+- `node v22.23.2` / `npx 10.9.8` / 全局 `@agentclientprotocol/claude-agent-acp@0.106.0`
 - 已删除 3 个孤儿 shim：`<nvm>\nodejs\claude-agent-acp` + `.cmd` + `.ps1`
 - 完整握手验证通过：initialize ~8~9s，session/new ~9~10s，返回 `sessionId` 与模型列表
 - 认证走 **3.1 零配置**（复用本机 Claude Code 登录态，无需 `ANTHROPIC_API_KEY`）

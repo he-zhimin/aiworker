@@ -67,11 +67,18 @@ class SystemLifecycleAcceptanceTest {
         userToken = authService.generateToken(authService.createUser(regular));
     }
 
+    /** Schema version follows migrations, so it must not be pinned in the test. */
+    private String latestMigrationVersion() {
+        JsonNode migrations = data(get("/api/v1/system/migrations", adminToken));
+        assertTrue(migrations.size() > 0);
+        return migrations.get(migrations.size() - 1).get("version").asText();
+    }
+
     @Test
     void versionReflectsAppliedSchemaAndIsViewableByMembers() {
         JsonNode info = data(get("/api/v1/system/version", userToken));
         assertFalse(info.get("appVersion").asText().isBlank());
-        assertEquals("222", info.get("schemaVersion").asText());
+        assertEquals(latestMigrationVersion(), info.get("schemaVersion").asText());
         assertEquals(System.getProperty("java.version"), info.get("javaVersion").asText());
         assertTrue(info.get("runnerProtocolVersions").isArray());
         assertEquals(1, info.get("runnerProtocolVersions").get(0).asInt());
@@ -85,7 +92,7 @@ class SystemLifecycleAcceptanceTest {
         JsonNode migrations = data(get("/api/v1/system/migrations", adminToken));
         assertTrue(migrations.size() > 0);
         JsonNode latest = migrations.get(migrations.size() - 1);
-        assertEquals("222", latest.get("version").asText());
+        assertEquals(latestMigrationVersion(), latest.get("version").asText());
         assertEquals("SUCCESS", latest.get("state").asText());
         assertTrue(latest.hasNonNull("installedOn"));
     }

@@ -233,6 +233,13 @@ public class SlackChannelAdapter extends AbstractChannelAdapter {
     }
 
     @Override
+    public boolean supportsNativeReply() {
+        // 回复始终投递到入站消息所在的 thread，Slack 客户端会把 thread 与
+        // 原消息关联展示，无需再加文本引用行。
+        return true;
+    }
+
+    @Override
     public void sendMessage(String targetId, String content) {
         String botToken = getConfigString("bot_token");
         if (botToken == null || content == null || content.isBlank()) {

@@ -3,6 +3,7 @@ package com.aiworker.codeproject.api;
 import com.aiworker.codeproject.model.CodeProjectEntity;
 import com.aiworker.codeproject.service.CodeProjectService;
 import com.aiworker.common.result.R;
+import com.aiworker.security.credentials.CredentialCipher;
 import com.aiworker.workspace.core.annotation.RequireWorkspaceRole;
 import com.aiworker.workspace.core.config.WorkspaceDefaults;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +24,8 @@ import java.util.List;
  * 代码项目档案管理：业务域下的仓库/工具链/PR 平台配置。
  * <p>
  * 项目归属业务域，业务域归属 workspace；跨 workspace 的 id 一律返回
- * not-found，避免通过项目/域 id 探测其他租户的配置。
+ * not-found，避免通过项目/域 id 探测其他租户的配置。读接口只返回
+ * {@link CodeProjectView}，凭证密文与明文均不出站。
  */
 @RestController
 @RequestMapping("/api/v1/code-projects")
@@ -31,40 +33,41 @@ import java.util.List;
 public class CodeProjectController {
 
     private final CodeProjectService codeProjectService;
+    private final CredentialCipher cipher;
 
     @GetMapping
     @RequireWorkspaceRole("viewer")
-    public R<List<CodeProjectEntity>> list(@RequestParam Long businessDomainId,
-                                           @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId) {
+    public R<List<CodeProjectView>> list(@RequestParam Long businessDomainId,
+                                         @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId) {
         codeProjectService.requireDomainInWorkspace(businessDomainId, workspace(workspaceId));
-        return R.ok(codeProjectService.listByDomain(businessDomainId));
+        return R.ok(codeProjectService.listByDomain(businessDomainId).stream().map(this::view).toList());
     }
 
     @GetMapping("/{id}")
     @RequireWorkspaceRole("viewer")
-    public R<CodeProjectEntity> get(@PathVariable Long id,
-                                    @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId) {
-        return R.ok(codeProjectService.requireInWorkspace(id, workspace(workspaceId)));
+    public R<CodeProjectView> get(@PathVariable Long id,
+                                  @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId) {
+        return R.ok(view(codeProjectService.requireInWorkspace(id, workspace(workspaceId))));
     }
 
     @PostMapping
     @RequireWorkspaceRole("member")
-    public R<CodeProjectEntity> create(@RequestBody CodeProjectEntity project,
-                                       @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId) {
+    public R<CodeProjectView> create(@RequestBody CodeProjectEntity project,
+                                     @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId) {
         codeProjectService.requireDomainInWorkspace(project.getBusinessDomainId(), workspace(workspaceId));
-        return R.ok(codeProjectService.create(project));
+        return R.ok(view(codeProjectService.create(project)));
     }
 
     @PutMapping("/{id}")
     @RequireWorkspaceRole("member")
-    public R<CodeProjectEntity> update(@PathVariable Long id, @RequestBody CodeProjectEntity patch,
-                                       @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId) {
+    public R<CodeProjectView> update(@PathVariable Long id, @RequestBody CodeProjectEntity patch,
+                                     @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId) {
         long ws = workspace(workspaceId);
         codeProjectService.requireInWorkspace(id, ws);
         if (patch.getBusinessDomainId() != null) {
             codeProjectService.requireDomainInWorkspace(patch.getBusinessDomainId(), ws);
         }
-        return R.ok(codeProjectService.update(id, patch));
+        return R.ok(view(codeProjectService.update(id, patch)));
     }
 
     @DeleteMapping("/{id}")
@@ -74,6 +77,19 @@ public class CodeProjectController {
         codeProjectService.requireInWorkspace(id, workspace(workspaceId));
         codeProjectService.softDelete(id);
         return R.ok(null);
+    }
+
+    @PostMapping("/{id}/test-connection")
+    @RequireWorkspaceRole("member")
+    public R<GitConnectionResult> testConnection(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-Workspace-Id", required = false) Long workspaceId) {
+        return R.ok(codeProjectService.testConnection(id, workspace(workspaceId)));
+    }
+
+    private CodeProjectView view(CodeProjectEntity entity) {
+        String token = cipher.decrypt(entity.getGitTokenCipher());
+        return CodeProjectView.of(entity, token == null ? null : cipher.mask(token));
     }
 
     private static long workspace(Long headerWorkspaceId) {

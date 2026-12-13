@@ -1863,6 +1863,9 @@ export interface Requirement {
   ownerId?: number | string | null
   conversationId?: number | string | null
   workflowId?: number | string | null
+  baseBranch?: string | null
+  workBranch?: string | null
+  repositoryBranches?: string | null
   completedAt?: string | null
   createTime?: string
   updateTime?: string
@@ -1894,6 +1897,9 @@ export interface RequirementCreatePayload {
   projectId?: number | string
   conversationId?: number | string
   workflowId?: number | string
+  baseBranch?: string
+  workBranch?: string
+  repositoryBranches?: string
 }
 
 export interface RequirementDeliveryPayload {
@@ -1977,9 +1983,16 @@ export interface CodeProject {
   repoUrl?: string | null
   vcs?: string | null
   defaultBranch?: string | null
+  sourceBranch?: string | null
+  integrateBranch?: string | null
+  targetBranch?: string | null
   provider?: string | null
   providerApiBase?: string | null
   providerProjectRef?: string | null
+  gitUsername?: string | null
+  /** Masked value only; the plaintext token is never returned by the API. */
+  gitTokenMasked?: string | null
+  gitCredentialConfigured?: boolean
   buildSystem?: string | null
   buildCommand?: string | null
   testCommand?: string | null
@@ -1994,8 +2007,17 @@ export interface CodeProject {
 }
 
 export type CodeProjectPayload = Partial<
-  Omit<CodeProject, 'id' | 'createTime' | 'updateTime'>
->
+  Omit<CodeProject, 'id' | 'createTime' | 'updateTime' | 'gitTokenMasked' | 'gitCredentialConfigured'>
+> & {
+  /** Write-only plaintext token; omitted when the credential is unchanged. */
+  gitToken?: string
+}
+
+export interface GitConnectionResult {
+  ok: boolean
+  message: string
+  headCount?: number | null
+}
 
 export const codeProjectApi = {
   list: (businessDomainId: number | string) =>
@@ -2004,6 +2026,8 @@ export const codeProjectApi = {
   update: (id: number | string, data: CodeProjectPayload) =>
     http.put<CodeProject>(`/code-projects/${id}`, data),
   remove: (id: number | string) => http.delete<void>(`/code-projects/${id}`),
+  testConnection: (id: number | string) =>
+    http.post<GitConnectionResult>(`/code-projects/${id}/test-connection`),
 }
 
 // ==================== Trigger ====================

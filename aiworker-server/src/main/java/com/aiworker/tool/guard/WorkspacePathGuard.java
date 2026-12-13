@@ -222,6 +222,13 @@ public final class WorkspacePathGuard {
 
         // 先用 normalize 检查，再尝试 toRealPath 防符号链接逃逸
         if (!normalized.startsWith(root) && !isExempt(normalized)) {
+            // Windows 映射盘与 UNC 互指同一目录：工具回报的绝对路径常是
+            // \\10.x\share\...（GetFinalPathNameByHandle 的结果），而工作区根
+            // 配置为盘符形式 R:\...；两边都取真实路径再比较即可等价。
+            Path realInside = realPathInside(normalized, root);
+            if (realInside != null) {
+                return realInside;
+            }
             throw new IllegalArgumentException(
                     "Path is outside workspace boundary: " + normalized + ", allowed root: " + root);
         }
@@ -242,6 +249,26 @@ public final class WorkspacePathGuard {
         }
 
         return normalized;
+    }
+
+    /**
+     * 当 {@code candidate} 与工作区根指向同一真实目录时返回其真实路径，
+     * 否则返回 {@code null}。用于吸收 Windows「映射盘 ↔ UNC」的表示差异：
+     * {@code R:\...} 的 {@code toRealPath()} 是 {@code \\host\share\...}，
+     * 直接字符串前缀比较会把同一目录判成越界。
+     */
+    @Nullable
+    private static Path realPathInside(Path candidate, Path root) {
+        try {
+            if (!candidate.toFile().exists() || !root.toFile().exists()) {
+                return null;
+            }
+            Path realCandidate = candidate.toRealPath();
+            Path realRoot = root.toRealPath();
+            return realCandidate.startsWith(realRoot) ? realCandidate : null;
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     /**

@@ -42,7 +42,7 @@ class DocumentExtractToolTrustedPathTest {
 
     private static final String TOKEN = "REGRESSION_TOKEN_323";
 
-    private final DocumentExtractTool tool = new DocumentExtractTool();
+    private final DocumentExtractTool tool = new DocumentExtractTool(null);
 
     @TempDir
     Path sandboxRoot; // stands in for ./data/workspace

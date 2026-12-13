@@ -133,8 +133,8 @@ class ChannelMagicCommandTest {
         // Confirmation must ride renderAndSend so adapters that pre-post a
         // "thinking..." placeholder (WeCom reply_stream) consume it — a plain
         // sendMessage leaves the placeholder bubble dangling forever.
-        verify(f.adapter).renderAndSend(eq("reply-1"), contains("上下文已清理"));
-        verify(f.adapter, never()).sendMessage(anyString(), anyString());
+        verify(f.adapter).renderAndSend(eq("reply-1"), contains("上下文已清理"), any(SendContext.class));
+        verify(f.adapter, never()).sendMessage(anyString(), anyString(), any(SendContext.class));
         f.verifyAgentNeverCalled();
     }
 
@@ -146,7 +146,7 @@ class ChannelMagicCommandTest {
         f.process("/new");
 
         verify(f.conversationService).clearMessages("wecom:alice");
-        verify(f.adapter).renderAndSend(eq("reply-1"), contains("新会话"));
+        verify(f.adapter).renderAndSend(eq("reply-1"), contains("新会话"), any(SendContext.class));
         f.verifyAgentNeverCalled();
     }
 
@@ -166,7 +166,7 @@ class ChannelMagicCommandTest {
                 eq("wecom:alice~1"), eq(100L), isNull(), isNull(), isNull());
         verify(f.channelSessionStore).saveOrUpdate(
                 eq("wecom:alice~1"), eq("wecom"), eq("reply-1"), eq("alice"), any(), any());
-        verify(f.adapter).renderAndSend(eq("reply-1"), contains("新会话"));
+        verify(f.adapter).renderAndSend(eq("reply-1"), contains("新会话"), any(SendContext.class));
         f.verifyAgentNeverCalled();
     }
 
@@ -179,7 +179,7 @@ class ChannelMagicCommandTest {
         f.process("/stop");
 
         verify(f.streamTracker).requestStop("wecom:alice");
-        verify(f.adapter).renderAndSend(eq("reply-1"), contains("已停止"));
+        verify(f.adapter).renderAndSend(eq("reply-1"), contains("已停止"), any(SendContext.class));
         verify(f.conversationService, never()).clearMessages(anyString());
         f.verifyAgentNeverCalled();
     }
@@ -192,7 +192,7 @@ class ChannelMagicCommandTest {
 
         f.process("/stop");
 
-        verify(f.adapter).renderAndSend(eq("reply-1"), contains("没有进行中的任务"));
+        verify(f.adapter).renderAndSend(eq("reply-1"), contains("没有进行中的任务"), any(SendContext.class));
     }
 
     @Test
@@ -210,7 +210,7 @@ class ChannelMagicCommandTest {
 
         verify(f.adapter).renderAndSend(eq("reply-1"), argThat(text ->
                 text.contains("会议助理") && text.contains("qwen-max")
-                        && text.contains("12") && text.contains("进行中")));
+                        && text.contains("12") && text.contains("进行中")), any(SendContext.class));
         f.verifyAgentNeverCalled();
     }
 
@@ -222,7 +222,7 @@ class ChannelMagicCommandTest {
 
         f.process("/status");
 
-        verify(f.adapter).renderAndSend(eq("reply-1"), contains("未绑定"));
+        verify(f.adapter).renderAndSend(eq("reply-1"), contains("未绑定"), any(SendContext.class));
     }
 
     @Test
@@ -232,7 +232,7 @@ class ChannelMagicCommandTest {
 
         f.process("/help");
 
-        verify(f.adapter).renderAndSend(eq("reply-1"), contains("/clear"));
+        verify(f.adapter).renderAndSend(eq("reply-1"), contains("/clear"), any(SendContext.class));
         verify(f.conversationService, never()).clearMessages(anyString());
         f.verifyAgentNeverCalled();
     }
@@ -248,7 +248,7 @@ class ChannelMagicCommandTest {
 
         verify(f.adapter).renderAndSend(eq("reply-1"), argThat(text ->
                 text.contains("qwen-max") && text.contains("claude-sonnet-5")
-                        && text.contains("/model reset")));
+                        && text.contains("/model reset")), any(SendContext.class));
         f.verifyAgentNeverCalled();
     }
 
@@ -266,7 +266,7 @@ class ChannelMagicCommandTest {
         // /model sent as the very first message is silently lost.
         verify(f.conversationService).getOrCreateSharedConversation("wecom:alice", 100L, null);
         verify(f.conversationService).updateConversationModel("wecom:alice", "dashscope", "qwen-max");
-        verify(f.adapter).renderAndSend(eq("reply-1"), contains("已切换"));
+        verify(f.adapter).renderAndSend(eq("reply-1"), contains("已切换"), any(SendContext.class));
         f.verifyAgentNeverCalled();
     }
 
@@ -279,7 +279,7 @@ class ChannelMagicCommandTest {
 
         f.process("/model qwen-max");
 
-        verify(f.adapter).renderAndSend(eq("reply-1"), contains("多个 provider"));
+        verify(f.adapter).renderAndSend(eq("reply-1"), contains("多个 provider"), any(SendContext.class));
         verify(f.conversationService, never()).updateConversationModel(anyString(), anyString(), anyString());
     }
 
@@ -297,7 +297,7 @@ class ChannelMagicCommandTest {
 
         // A 180+-row catalog would otherwise segment into several IM bubbles.
         verify(f.adapter).renderAndSend(eq("reply-1"), argThat(text ->
-                text.contains("共 25 个") && !text.contains("- p24:m24")));
+                text.contains("共 25 个") && !text.contains("- p24:m24")), any(SendContext.class));
     }
 
     @Test
@@ -312,7 +312,7 @@ class ChannelMagicCommandTest {
 
         verify(f.adapter).renderAndSend(eq("reply-1"), argThat(text ->
                 text.contains("相近") && text.contains("qwen-max")
-                        && text.contains("qwen-plus") && !text.contains("gpt-4o")));
+                        && text.contains("qwen-plus") && !text.contains("gpt-4o")), any(SendContext.class));
         verify(f.conversationService, never()).updateConversationModel(anyString(), anyString(), anyString());
     }
 
@@ -324,7 +324,7 @@ class ChannelMagicCommandTest {
         f.process("/model reset");
 
         verify(f.conversationService).clearConversationModel("wecom:alice");
-        verify(f.adapter).renderAndSend(eq("reply-1"), contains("恢复默认"));
+        verify(f.adapter).renderAndSend(eq("reply-1"), contains("恢复默认"), any(SendContext.class));
         verify(f.conversationService, never()).updateConversationModel(anyString(), anyString(), anyString());
     }
 
@@ -337,7 +337,7 @@ class ChannelMagicCommandTest {
 
         f.process("/model gpt-99");
 
-        verify(f.adapter).renderAndSend(eq("reply-1"), contains("未找到"));
+        verify(f.adapter).renderAndSend(eq("reply-1"), contains("未找到"), any(SendContext.class));
         verify(f.conversationService, never()).updateConversationModel(anyString(), anyString(), anyString());
     }
 
@@ -351,7 +351,7 @@ class ChannelMagicCommandTest {
 
         f.process("/model qwen-max");
 
-        verify(f.adapter).renderAndSend(eq("reply-1"), contains("未绑定"));
+        verify(f.adapter).renderAndSend(eq("reply-1"), contains("未绑定"), any(SendContext.class));
         verify(f.conversationService, never()).updateConversationModel(anyString(), anyString(), anyString());
     }
 

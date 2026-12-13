@@ -1,8 +1,10 @@
 package com.aiworker.codeproject.model;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -51,6 +53,15 @@ public class CodeProjectEntity {
     /** 取代写死的 dev */
     private String defaultBranch;
 
+    /** LoopForge 风格分支策略：需求分支的源分支，如 prd / main */
+    private String sourceBranch;
+
+    /** LoopForge 风格分支策略：集成/测试分支，如 dev / test / uat */
+    private String integrateBranch;
+
+    /** LoopForge 风格分支策略：最终目标分支，如 prd / main */
+    private String targetBranch;
+
     /** gitlab / github / gitea / none */
     private String provider;
 
@@ -59,6 +70,20 @@ public class CodeProjectEntity {
 
     /** 平台侧项目标识：数字 id 或 group/repo */
     private String providerProjectRef;
+
+    /** 仓库登录名（明文，可回显） */
+    private String gitUsername;
+
+    /** 仓库凭证密文（AES hex，永不通过接口返回） */
+    private String gitTokenCipher;
+
+    /**
+     * 仅用于写入的明文 token：不落库、不序列化返回。
+     * null = 保持原值，空串 = 清除，掩码值 = 未修改。
+     */
+    @TableField(exist = false)
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    private String gitToken;
 
     /** maven / gradle / npm / pnpm / yarn / dotnet / custom / none */
     private String buildSystem;

@@ -8,12 +8,20 @@ import com.aiworker.workspace.core.model.WorkspaceEntity;
 import com.aiworker.workspace.core.service.WorkspaceService;
 
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * Shared runtime helpers for ACP code paths.
  *
- * <p>Two responsibilities, both motivated by upstream ACP servers
+ * <p>Three responsibilities, all motivated by upstream ACP servers
  * (e.g. {@code @zed-industries/claude-agent-acp}) being strict about
  * inputs and noisy in failure modes:
  *
@@ -24,6 +32,11 @@ import java.util.Locale;
  *       prefer the endpoint's bound workspace {@code base_path} (per-
  *       workspace context) and fall back to the JVM working directory
  *       only as a last resort. Never returns null/blank.</li>
+ *
+ *   <li>{@link #withClaudeExecutableHint} — pin a working Claude Code
+ *       executable for the Claude ACP adapter on Windows, where a stale
+ *       npm {@code claude.cmd} shim otherwise makes {@code session/new}
+ *       fail with {@code Query closed before response received}.</li>
  *
  *   <li>{@link #translateAuthError} — turn upstream JSON-RPC noise like
  *       {@code "API Error: 403 {...forbidden...}"} into an actionable
@@ -70,6 +83,123 @@ public class AcpRuntimeSupport {
             }
         }
         return System.getProperty("user.dir", ".");
+    }
+
+    /**
+     * Ensure a Claude ACP child process can start its bundled Claude Code CLI.
+     *
+     * <p>On Windows the npm shim on PATH ({@code claude.cmd}) is sometimes
+     * stale or points at an uninstalled package. The ACP adapter then cannot
+     * spawn the CLI and surfaces the opaque JSON-RPC error
+     * {@code Query closed before response received} from {@code session/new}.
+     * When a real {@code claude.exe} is discoverable next to that shim, pin it
+     * through {@code CLAUDE_CODE_EXECUTABLE} so the adapter skips the broken
+     * shim entirely.
+     *
+     * <p>Explicit configuration always wins: a non-blank value in the
+     * endpoint env or in the server process env is never overwritten. Callers
+     * must pass this method's result to {@code AcpStdioClient.spawn}; the
+     * client's credential filter does not remove this variable.
+     */
+    public Map<String, String> withClaudeExecutableHint(AcpEndpointEntity endpoint,
+                                                         Map<String, String> configuredEnv) {
+        Map<String, String> env = configuredEnv == null ? new HashMap<>() : new HashMap<>(configuredEnv);
+        String explicit = env.get(CLAUDE_EXECUTABLE_ENV);
+        if (explicit != null && !explicit.isBlank()) {
+            return env;
+        }
+        // A blank endpoint override would erase the inherited value when
+        // AcpStdioClient merges overrides into the child environment.
+        if (env.containsKey(CLAUDE_EXECUTABLE_ENV)) {
+            env.remove(CLAUDE_EXECUTABLE_ENV);
+        }
+        if (!isBlank(System.getenv(CLAUDE_EXECUTABLE_ENV))) {
+            return env; // inherited value is already visible to the child
+        }
+        if (!isClaudeAgentEndpoint(endpoint)) {
+            return env;
+        }
+        Path executable = findClaudeExecutable();
+        if (executable == null) {
+            return env;
+        }
+        env.put(CLAUDE_EXECUTABLE_ENV, executable.toString());
+        log.info("[ACP] Using Claude Code executable {} for endpoint '{}'",
+                executable, endpoint.getName());
+        return env;
+    }
+
+    static final String CLAUDE_EXECUTABLE_ENV = "CLAUDE_CODE_EXECUTABLE";
+
+    private boolean isClaudeAgentEndpoint(AcpEndpointEntity endpoint) {
+        if (endpoint == null) return false;
+        return lower(endpoint.getName()).contains("claude")
+                || lower(endpoint.getCommand()).contains("claude-agent-acp")
+                || lower(endpoint.getArgsJson()).contains("claude-agent-acp");
+    }
+
+    /**
+     * Locate a real Claude Code executable on Windows. Order:
+     * <ol>
+     *   <li>{@code claude.exe} directly on PATH;</li>
+     *   <li>{@code node_modules/@anthropic-ai/claude-code/bin/claude.exe}
+     *       next to a {@code claude.cmd} npm shim on PATH;</li>
+     *   <li>the same npm-global location under APPDATA / LOCALAPPDATA.</li>
+     * </ol>
+     * Returns {@code null} on non-Windows hosts or when nothing usable exists.
+     */
+    static Path findClaudeExecutable() {
+        if (!isWindows()) return null;
+        String path = System.getenv("PATH");
+        if (path != null) {
+            for (String rawDir : path.split(Pattern.quote(File.pathSeparator))) {
+                String dir = rawDir == null ? "" : rawDir.trim().replace("\"", "");
+                if (dir.isEmpty()) continue;
+                try {
+                    Path dirPath = Paths.get(dir);
+                    Path direct = dirPath.resolve("claude.exe");
+                    if (isExecutable(direct)) return direct;
+                    Path shim = dirPath.resolve("claude.cmd");
+                    Path npmExe = shim.getParent()
+                            .resolve("node_modules").resolve("@anthropic-ai")
+                            .resolve("claude-code").resolve("bin").resolve("claude.exe");
+                    if (isExecutable(npmExe)) return npmExe;
+                    Path localExe = shim.getParent().resolve("bin").resolve("claude.exe");
+                    if (isExecutable(localExe)) return localExe;
+                } catch (RuntimeException ignore) {
+                    // Ignore malformed PATH entries and keep scanning.
+                }
+            }
+        }
+        String appData = System.getenv("APPDATA");
+        if (!isBlank(appData)) {
+            Path exe = Paths.get(appData, "npm", "node_modules", "@anthropic-ai",
+                    "claude-code", "bin", "claude.exe");
+            if (isExecutable(exe)) return exe;
+        }
+        String localAppData = System.getenv("LOCALAPPDATA");
+        if (!isBlank(localAppData)) {
+            Path exe = Paths.get(localAppData, "Programs", "@anthropic-ai",
+                    "claude-code", "bin", "claude.exe");
+            if (isExecutable(exe)) return exe;
+        }
+        return null;
+    }
+
+    private static boolean isExecutable(Path path) {
+        try {
+            return Files.isRegularFile(path) && Files.isExecutable(path);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private static boolean isWindows() {
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
     }
 
     /**

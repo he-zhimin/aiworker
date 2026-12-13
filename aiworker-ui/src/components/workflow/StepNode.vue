@@ -44,10 +44,24 @@
 <script setup lang="ts">
 import { computed, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Handle, Position, type NodeProps } from '@vue-flow/core'
+import { Handle, Position } from '@vue-flow/core'
 import type { StepNodeData } from '@/composables/useWorkflowGraph'
 
-const props = defineProps<NodeProps<StepNodeData>>()
+const props = defineProps<{
+  id: string
+  type: string
+  selected: boolean
+  connectable: any
+  position: any
+  dimensions: any
+  dragging: boolean
+  resizing: boolean
+  zIndex: number
+  events: any
+  sourcePosition?: Position
+  targetPosition?: Position
+  data: StepNodeData
+}>()
 const { t } = useI18n()
 
 // The canvas wrapper provides a selection callback so we can fire a

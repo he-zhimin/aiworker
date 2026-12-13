@@ -84,6 +84,22 @@ public class GitLabPullRequestProvider implements PullRequestProvider {
                 response.json().path("web_url").asText(""));
     }
 
+    @Override
+    public PullRequestResult merge(CodeProjectEntity project, int number, String token) {
+        if (isBlank(project.getProviderApiBase()) || isBlank(project.getProviderProjectRef())) {
+            return PullRequestResult.failure(0, "代码项目 " + project.getSlug() + " 未配置 GitLab provider 信息");
+        }
+        URI uri = URI.create(stripTrailingSlash(project.getProviderApiBase())
+                + "/api/v4/projects/" + encodeSegment(project.getProviderProjectRef())
+                + "/merge_requests/" + number + "/merge");
+        PrHttp.Response response = PrHttp.putJson(uri, Map.of("PRIVATE-TOKEN", token), "{}");
+        if (!response.ok()) {
+            return PullRequestResult.failure(response.status(), response.errorText());
+        }
+        String url = response.json() == null ? "" : response.json().path("web_url").asText("");
+        return PullRequestResult.ok(number, url);
+    }
+
     /** GitLab 接受数字 id；group/repo 形式需 URL 编码整段路径。 */
     static String encodeSegment(String ref) {
         if (ref.chars().allMatch(Character::isDigit)) {

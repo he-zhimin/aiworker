@@ -31,7 +31,8 @@ public class RequirementController {
     private final AgentScopeGuard guard;
 
     public record CreateBody(String title, String description, Long projectId,
-                             Long conversationId, Long workflowId) {
+                             Long conversationId, Long workflowId,
+                             String baseBranch, String workBranch, String repositoryBranches) {
     }
 
     public record DeliveryBody(Long projectId, String sourceBranch, String targetBranch,
@@ -55,7 +56,8 @@ public class RequirementController {
         String source = body.conversationId() == null ? "manual" : "conversation";
         return R.ok(requirements.create(ws, actor.userId(),
                 new RequirementService.RequirementDraft(body.title(), body.description(), body.projectId(),
-                        source, body.conversationId(), body.workflowId())));
+                        source, body.conversationId(), body.workflowId(),
+                        body.baseBranch(), body.workBranch(), body.repositoryBranches())));
     }
 
     @Operation(summary = "List requirements in the current workspace.")

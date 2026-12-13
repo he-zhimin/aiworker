@@ -45,7 +45,8 @@ public class AcpConnectionTester {
         result.put("command", endpoint.getCommand());
 
         List<String> args = endpointService.parseArgs(endpoint);
-        Map<String, String> env = endpointService.parseEnv(endpoint);
+        Map<String, String> env = runtimeSupport.withClaudeExecutableHint(
+                endpoint, endpointService.parseEnv(endpoint));
         result.put("args", args);
         // Same as AcpDelegationService — Zed's ACP server requires a
         // non-blank cwd at session/new, so the connection test must

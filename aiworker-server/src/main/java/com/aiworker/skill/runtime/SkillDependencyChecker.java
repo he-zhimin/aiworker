@@ -15,6 +15,7 @@ import com.aiworker.tool.model.ToolEntity;
 import com.aiworker.tool.repository.ToolMapper;
 
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.InputStreamReader;
 import java.net.InetSocketAddress;
 import java.net.Socket;
@@ -156,27 +157,120 @@ public class SkillDependencyChecker {
     }
 
     private boolean probeCommand(String command) {
+        if (command == null || command.isBlank()) return false;
+        String cmd = command.trim();
+        // Primary probe: resolve the executable against the JVM's own PATH.
+        // This is both faster and far more reliable than shelling out to
+        // `where` — the external probe silently reported "missing" for every
+        // binary (python / python3 / node) once the process environment and
+        // the `where` child process disagreed about PATH, which gated
+        // deck-studio out of the active skill set and broke load_skill /
+        // read_skill_file with "not found or not enabled".
+        if (isCommandOnPath(cmd)) return true;
+        // Fallback: the external lookup still catches binaries that are
+        // reachable through PATHEXT / shell aliases the in-process scan
+        // cannot see.
         try {
             String checkCmd = isWindows() ? "where" : "which";
-            ProcessBuilder pb = new ProcessBuilder(checkCmd, command);
+            ProcessBuilder pb = new ProcessBuilder(checkCmd, cmd);
             pb.redirectErrorStream(true);
             Process process = pb.start();
 
-            // 快速消耗输出
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
-                while (reader.readLine() != null) { /* drain */ }
-            }
+            // Drain the child's stdout on a separate daemon thread: reading it
+            // inline would block forever whenever the child hangs, and the
+            // process would then never reach waitFor() below.
+            Thread drain = new Thread(() -> {
+                try (BufferedReader reader = new BufferedReader(
+                        new InputStreamReader(process.getInputStream()))) {
+                    while (reader.readLine() != null) { /* drain */ }
+                } catch (Exception ignored) {
+                    // stream closed with the process
+                }
+            }, "cmd-probe-drain:" + cmd);
+            drain.setDaemon(true);
+            drain.start();
 
-            boolean finished = process.waitFor(5, TimeUnit.SECONDS);
+            boolean finished = process.waitFor(COMMAND_PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
             if (!finished) {
                 process.destroyForcibly();
+                log.warn("[SkillDep] command probe timed out after {}s: '{}'", COMMAND_PROBE_TIMEOUT_SECONDS, cmd);
                 return false;
             }
-            return process.exitValue() == 0;
+            int exit = process.exitValue();
+            if (exit != 0) {
+                log.warn("[SkillDep] command probe '{}' returned exit={} (not found on PATH)", cmd, exit);
+            }
+            return exit == 0;
         } catch (Exception e) {
-            log.debug("Command check failed for '{}': {}", command, e.getMessage());
+            log.warn("[SkillDep] command probe failed for '{}': {}", cmd, e.getMessage());
             return false;
         }
+    }
+
+    /** Timeout for a single external command probe. */
+    private static final int COMMAND_PROBE_TIMEOUT_SECONDS = 10;
+
+    /**
+     * Resolve {@code command} against the JVM's PATH without spawning a
+     * child process.
+     *
+     * <p>Mirrors what {@code where} / {@code which} do: scan every PATH
+     * entry for an executable file with the command's name, honouring
+     * PATHEXT on Windows. The current directory is checked first, matching
+     * the platform's own command resolution order.</p>
+     *
+     * <p>A candidate counts as present when it exists and is a regular file.
+     * Executability is not tested here — on Windows the extension list
+     * already decides that, and on POSIX the file mode is the authority but
+     * a probe that actually execs the binary would be far too expensive to
+     * run for every skill dependency.</p>
+     */
+    private boolean isCommandOnPath(String command) {
+        if (command.indexOf('/') >= 0 || command.indexOf('\\') >= 0) {
+            // An explicit path: check it directly.
+            File f = new File(command);
+            return f.isFile();
+        }
+        String path = System.getenv("PATH");
+        if (path == null || path.isBlank()) return false;
+        String[] extensions = commandExtensions();
+        File cwd = new File(System.getProperty("user.dir", "."));
+        if (matchesExecutable(cwd, command, extensions)) return true;
+        for (String entry : path.split(File.pathSeparator)) {
+            if (entry == null || entry.isBlank()) continue;
+            File dir = new File(entry.trim());
+            if (matchesExecutable(dir, command, extensions)) return true;
+        }
+        return false;
+    }
+
+    /** True when {@code dir} holds an executable file named {@code command}. */
+    private boolean matchesExecutable(File dir, String command, String[] extensions) {
+        if (dir == null) return false;
+        for (String ext : extensions) {
+            File candidate = new File(dir, command + ext);
+            if (candidate.isFile()) return true;
+        }
+        // A file with no extension is executable on POSIX; on Windows it is
+        // not, but checking it costs nothing and helps cross-platform setups.
+        return extensions.length > 0 && new File(dir, command).isFile();
+    }
+
+    /** Extensions to try for an extension-less command name. */
+    private String[] commandExtensions() {
+        if (!isWindows()) return new String[]{""};
+        String pathExt = System.getenv("PATHEXT");
+        if (pathExt == null || pathExt.isBlank()) {
+            return new String[]{".COM", ".EXE", ".BAT", ".CMD"};
+        }
+        String[] parts = pathExt.split(";");
+        List<String> exts = new ArrayList<>();
+        for (String p : parts) {
+            if (p == null || p.isBlank()) continue;
+            exts.add(p.trim().toLowerCase(Locale.ROOT));
+        }
+        if (exts.isEmpty()) return new String[]{".COM", ".EXE", ".BAT", ".CMD"};
+        return exts.toArray(new String[0]);
     }
 
     /**

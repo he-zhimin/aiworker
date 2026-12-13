@@ -58,4 +58,15 @@ describe('codeProjectApi', () => {
     expect(put).toHaveBeenCalledWith('/code-projects/7', patchBody)
     expect(del).toHaveBeenCalledWith('/code-projects/7')
   })
+
+  it('probes repository connectivity without sending credentials', async () => {
+    const post = vi.spyOn(http, 'post').mockResolvedValue({
+      data: { ok: true, headCount: 3, message: 'repository reachable' },
+    } as never)
+
+    const result = await codeProjectApi.testConnection('7')
+
+    expect(post).toHaveBeenCalledWith('/code-projects/7/test-connection')
+    expect(result.data?.ok).toBe(true)
+  })
 })

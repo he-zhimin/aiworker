@@ -62,7 +62,7 @@ class ChannelMessageRouterApprovalDenyTest {
 
         verify(conversationService, never()).removeApprovalPlaceholders(anyString());
         verify(conversationService, never()).saveMessage(anyString(), anyString(), anyString(), any(), anyString());
-        verify(adapter).sendMessage("reply-1", "⚠️ 审批记录已过期或已被处理。");
-        verify(adapter, never()).sendMessage(eq("reply-1"), startsWith("⛔ 已拒绝执行工具"));
+        verify(adapter).sendMessage(eq("reply-1"), eq("⚠️ 审批记录已过期或已被处理。"), any(SendContext.class));
+        verify(adapter, never()).sendMessage(eq("reply-1"), startsWith("⛔ 已拒绝执行工具"), any(SendContext.class));
     }
 }

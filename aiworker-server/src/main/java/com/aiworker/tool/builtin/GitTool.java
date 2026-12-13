@@ -8,12 +8,14 @@ import com.aiworker.codeproject.pr.PullRequestResult;
 import com.aiworker.codeproject.pr.PullRequestSpec;
 import com.aiworker.codeproject.service.CodeProjectService;
 import com.aiworker.exception.aiworkerException;
+import com.aiworker.security.credentials.CredentialResolver;
+import com.aiworker.workflow.runtime.GitCommandRunner;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.lang.Nullable;
@@ -21,10 +23,10 @@ import org.springframework.stereotype.Component;
 
 import java.io.File;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Git operations tool — exposes atomic Git operations for AI coding agents.
@@ -32,9 +34,9 @@ import java.util.concurrent.TimeUnit;
  * All operations execute in the resolved code project's {@code local_path}.
  * The project comes from the executing agent's business domain (default
  * project) or an explicit {@code project} slug; no machine-global repository
- * path, remote host or project id is assumed. PR/MR creation goes through the
- * project's {@code provider} (gitlab / github / gitea) with a token from the
- * {@code AIWORKER_PR_TOKEN} environment variable.
+ * path, remote host or project id is assumed. Git commands and PR/MR creation
+ * use credentials resolved for that project (stored credential first, then
+ * scoped environment variables) and are executed through {@link GitCommandRunner}.
  * <p>
  * Actions:
  * <ul>
@@ -50,12 +52,31 @@ import java.util.concurrent.TimeUnit;
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class GitTool {
 
     private final ObjectMapper objectMapper;
     private final CodeProjectService codeProjectService;
     private final PullRequestProviderFactory providerFactory;
+    private final CredentialResolver credentials;
+    private final GitCommandRunner git;
+
+    /** Legacy wiring: environment-only credentials and a plain git runner. */
+    public GitTool(ObjectMapper objectMapper, CodeProjectService codeProjectService,
+                   PullRequestProviderFactory providerFactory) {
+        this(objectMapper, codeProjectService, providerFactory,
+                new CredentialResolver(), new GitCommandRunner());
+    }
+
+    @Autowired
+    public GitTool(ObjectMapper objectMapper, CodeProjectService codeProjectService,
+                   PullRequestProviderFactory providerFactory, CredentialResolver credentials,
+                   GitCommandRunner git) {
+        this.objectMapper = objectMapper;
+        this.codeProjectService = codeProjectService;
+        this.providerFactory = providerFactory;
+        this.credentials = credentials;
+        this.git = git;
+    }
 
     @Tool(name = "git_ops", description = """
         Git operations for AI coding workflow.
@@ -133,34 +154,31 @@ public class GitTool {
     }
 
     private String baseBranch(CodeProjectEntity project) {
-        String b = project.getDefaultBranch();
+        String b = project.getSourceBranch();
+        if (b == null || b.isBlank()) b = project.getDefaultBranch();
         return b == null || b.isBlank() ? "main" : b.trim();
     }
 
     private String target(String targetBranch, CodeProjectEntity project) {
-        return targetBranch != null && !targetBranch.isBlank() ? targetBranch.trim() : baseBranch(project);
+        if (targetBranch != null && !targetBranch.isBlank()) return targetBranch.trim();
+        String configured = project.getTargetBranch();
+        if (configured == null || configured.isBlank()) configured = project.getIntegrateBranch();
+        return configured == null || configured.isBlank() ? baseBranch(project) : configured.trim();
     }
 
     // ==================== Git 命令 ====================
 
-    private ProcessResult runGit(File repoDir, List<String> args, long timeoutSecs)
-            throws IOException, InterruptedException {
+    private ProcessResult runGit(CodeProjectEntity project, File repoDir, List<String> args, long timeoutSecs) {
         List<String> cmd = new ArrayList<>();
         cmd.add("git");
         cmd.addAll(args);
-
-        ProcessBuilder pb = new ProcessBuilder(cmd);
-        pb.directory(repoDir);
-        pb.redirectErrorStream(true);
-        Process proc = pb.start();
-
-        String stdout = new String(proc.getInputStream().readAllBytes());
-        boolean finished = proc.waitFor(timeoutSecs, TimeUnit.SECONDS);
-        if (!finished) {
-            proc.destroyForcibly();
-            throw new IOException("git " + args + " timed out after " + timeoutSecs + "s");
+        String token = credentials.gitToken(codeProjectService.workspaceIdOf(project), project.getId());
+        try {
+            String output = git.run(repoDir.toPath(), cmd, token, Duration.ofSeconds(timeoutSecs));
+            return new ProcessResult(0, output.trim());
+        } catch (IllegalStateException e) {
+            return new ProcessResult(-1, GitCommandRunner.redact(e.getMessage(), token));
         }
-        return new ProcessResult(proc.exitValue(), stdout.trim());
     }
 
     private JsonNode createBranch(CodeProjectEntity project, File repoDir, String branch)
@@ -169,11 +187,11 @@ public class GitTool {
             return errorResult("branch name required for createBranch");
         }
         String base = baseBranch(project);
-        runGit(repoDir, List.of("fetch", "origin", base), 30);
-        ProcessResult checkout = runGit(repoDir,
+        runGit(project, repoDir, List.of("fetch", "origin", base), 30);
+        ProcessResult checkout = runGit(project, repoDir,
                 List.of("checkout", "-B", branch, "origin/" + base), 30);
         if (checkout.exitCode != 0) {
-            checkout = runGit(repoDir, List.of("checkout", branch), 30);
+            checkout = runGit(project, repoDir, List.of("checkout", branch), 30);
         }
         return resultMap("action", "createBranch", "project", project.getSlug(),
                 "branch", branch, "exitCode", checkout.exitCode, "output", checkout.output);
@@ -181,10 +199,10 @@ public class GitTool {
 
     private JsonNode listBranches(CodeProjectEntity project, File repoDir)
             throws IOException, InterruptedException {
-        runGit(repoDir, List.of("fetch", "origin", "--prune"), 30);
-        ProcessResult local = runGit(repoDir, List.of("branch", "--format=%(refname:short)"), 30);
-        ProcessResult remote = runGit(repoDir, List.of("branch", "-r", "--format=%(refname:short)"), 30);
-        String current = runGit(repoDir, List.of("branch", "--show-current"), 10).output.trim();
+        runGit(project, repoDir, List.of("fetch", "origin", "--prune"), 30);
+        ProcessResult local = runGit(project, repoDir, List.of("branch", "--format=%(refname:short)"), 30);
+        ProcessResult remote = runGit(project, repoDir, List.of("branch", "-r", "--format=%(refname:short)"), 30);
+        String current = runGit(project, repoDir, List.of("branch", "--show-current"), 10).output.trim();
         return resultMap("action", "listBranches", "project", project.getSlug(),
                 "current", current,
                 "local", local.output,
@@ -197,17 +215,17 @@ public class GitTool {
         if (branch == null || branch.isBlank()) {
             return errorResult("branch name required for switch");
         }
-        ProcessResult res = runGit(repoDir, List.of("checkout", branch), 30);
+        ProcessResult res = runGit(project, repoDir, List.of("checkout", branch), 30);
         if (res.exitCode != 0) {
-            res = runGit(repoDir, List.of("checkout", "-b", branch, "origin/" + branch), 30);
+            res = runGit(project, repoDir, List.of("checkout", "-b", branch, "origin/" + branch), 30);
         }
         return resultMap("action", "switch", "project", project.getSlug(),
                 "branch", branch, "exitCode", res.exitCode, "output", res.output);
     }
 
     private JsonNode status(CodeProjectEntity project, File repoDir) throws IOException, InterruptedException {
-        ProcessResult res = runGit(repoDir, List.of("status", "--porcelain"), 30);
-        String current = runGit(repoDir, List.of("branch", "--show-current"), 10).output.trim();
+        ProcessResult res = runGit(project, repoDir, List.of("status", "--porcelain"), 30);
+        String current = runGit(project, repoDir, List.of("branch", "--show-current"), 10).output.trim();
         return resultMap("action", "status", "project", project.getSlug(),
                 "branch", current, "exitCode", res.exitCode, "output", res.output);
     }
@@ -215,7 +233,7 @@ public class GitTool {
     private JsonNode diff(CodeProjectEntity project, File repoDir, String targetBranch)
             throws IOException, InterruptedException {
         String base = target(targetBranch, project);
-        ProcessResult res = runGit(repoDir, List.of("diff", base + "..."), 30);
+        ProcessResult res = runGit(project, repoDir, List.of("diff", base + "..."), 30);
         return resultMap("action", "diff", "project", project.getSlug(),
                 "base", base, "exitCode", res.exitCode, "output", res.output);
     }
@@ -225,12 +243,12 @@ public class GitTool {
         if (message == null || message.isBlank()) {
             return errorResult("commit message required");
         }
-        ProcessResult add = runGit(repoDir, List.of("add", "-A"), 30);
+        ProcessResult add = runGit(project, repoDir, List.of("add", "-A"), 30);
         if (add.exitCode != 0) {
             return resultMap("action", "commit", "project", project.getSlug(),
                     "step", "add", "exitCode", add.exitCode, "output", add.output);
         }
-        ProcessResult commit = runGit(repoDir, List.of("commit", "-m", message), 60);
+        ProcessResult commit = runGit(project, repoDir, List.of("commit", "-m", message), 60);
         return resultMap("action", "commit", "project", project.getSlug(),
                 "exitCode", commit.exitCode, "output", commit.output);
     }
@@ -240,7 +258,7 @@ public class GitTool {
         if (branch == null || branch.isBlank()) {
             return errorResult("branch name required for push");
         }
-        ProcessResult res = runGit(repoDir, List.of("push", "-u", "origin", branch), 60);
+        ProcessResult res = runGit(project, repoDir, List.of("push", "-u", "origin", branch), 60);
         return resultMap("action", "push", "project", project.getSlug(),
                 "branch", branch, "exitCode", res.exitCode, "output", res.output);
     }
@@ -259,13 +277,12 @@ public class GitTool {
                     + " 不支持自动创建 PR（当前可用：" + String.join("/", providerFactory.supported())
                     + "），请在代码项目档案中配置 provider 与 provider_project_ref");
         }
-        String token = resolvePrToken();
+        String token = credentials.prToken(codeProjectService.workspaceIdOf(project), project.getId());
         if (token == null) {
-            return errorResult("未设置 PR 访问令牌：请设置环境变量 AIWORKER_PR_TOKEN"
-                    + "（兼容旧变量 AIWORKER_GITLAB_TOKEN）");
+            return errorResult("未设置 PR 访问令牌：请在代码项目的仓库凭证中配置，或设置环境变量 AIWORKER_PR_TOKEN");
         }
 
-        ProcessResult branchRes = runGit(repoDir, List.of("branch", "--show-current"), 10);
+        ProcessResult branchRes = runGit(project, repoDir, List.of("branch", "--show-current"), 10);
         String sourceBranch = branchRes.output.trim();
         if (sourceBranch.isEmpty()) {
             return errorResult("Could not determine current branch");
@@ -284,26 +301,13 @@ public class GitTool {
                 "prNumber", result.number(), "prUrl", result.url());
     }
 
-    private String resolvePrToken() {
-        String token = System.getenv("AIWORKER_PR_TOKEN");
-        if (token != null && !token.isBlank()) {
-            return token;
-        }
-        token = System.getenv("AIWORKER_GITLAB_TOKEN");
-        if (token != null && !token.isBlank()) {
-            log.warn("[git_ops] AIWORKER_GITLAB_TOKEN is deprecated; set AIWORKER_PR_TOKEN instead");
-            return token;
-        }
-        return null;
-    }
-
     private JsonNode rebase(CodeProjectEntity project, File repoDir, String targetBranch)
             throws IOException, InterruptedException {
         String t = target(targetBranch, project);
-        runGit(repoDir, List.of("fetch", "origin", t), 30);
-        ProcessResult res = runGit(repoDir, List.of("rebase", "origin/" + t), 60);
+        runGit(project, repoDir, List.of("fetch", "origin", t), 30);
+        ProcessResult res = runGit(project, repoDir, List.of("rebase", "origin/" + t), 60);
         if (res.exitCode != 0) {
-            ProcessResult status = runGit(repoDir, List.of("status", "--porcelain"), 10);
+            ProcessResult status = runGit(project, repoDir, List.of("status", "--porcelain"), 10);
             boolean hasConflicts = status.output.contains("UU") || status.output.contains("AA");
             return resultMap("action", "rebase", "project", project.getSlug(),
                     "target", t, "exitCode", res.exitCode,
@@ -316,11 +320,11 @@ public class GitTool {
     private JsonNode detectConflicts(CodeProjectEntity project, File repoDir, String targetBranch)
             throws IOException, InterruptedException {
         String t = target(targetBranch, project);
-        runGit(repoDir, List.of("fetch", "origin", t), 30);
-        ProcessResult merge = runGit(repoDir,
+        runGit(project, repoDir, List.of("fetch", "origin", t), 30);
+        ProcessResult merge = runGit(project, repoDir,
                 List.of("merge", "--no-commit", "--no-ff", "origin/" + t), 60);
         boolean hasConflicts = merge.exitCode != 0;
-        runGit(repoDir, List.of("merge", "--abort"), 10);
+        runGit(project, repoDir, List.of("merge", "--abort"), 10);
         return resultMap("action", "detectConflicts", "project", project.getSlug(),
                 "target", t, "hasConflicts", hasConflicts,
                 "exitCode", merge.exitCode, "output", merge.output);

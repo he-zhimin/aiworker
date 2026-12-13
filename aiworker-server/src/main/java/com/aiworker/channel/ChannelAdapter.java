@@ -134,6 +134,29 @@ public interface ChannelAdapter {
     }
 
     /**
+     * 带引用上下文发送单条消息。
+     * <p>
+     * 与 {@link #renderAndSend(String, String, SendContext)} 的区别是不做渲染/分段，
+     * 供 Router 发送回执、审批提示、错误信息等短消息时使用。
+     * 默认实现丢弃上下文，行为与两参版本一致。
+     */
+    default void sendMessage(String targetId, String content, SendContext ctx) {
+        sendMessage(targetId, content);
+    }
+
+    /**
+     * 该渠道是否具备平台原生「回复某条消息」能力。
+     * <p>
+     * 返回 true 的渠道（飞书 reply API、企业微信 frame 回复、Slack thread、
+     * QQ msg_id、Telegram reply_to_message_id）由适配器自己把消息挂到被回复
+     * 消息上，不再需要文本引用前缀；返回 false 的渠道由
+     * {@code AbstractChannelAdapter} 在正文前加「回复某某：摘要」。
+     */
+    default boolean supportsNativeReply() {
+        return false;
+    }
+
+    /**
      * Render and deliver an approval notice. Channels that support a
      * native interactive surface (WeCom {@code button_interaction},
      * DingTalk {@code ActionCard}, etc.) override this to skip the
@@ -176,6 +199,19 @@ public interface ChannelAdapter {
      */
     default boolean usesInteractiveApprovalCards() {
         return false;
+    }
+
+    /**
+     * 单轮（一条入站消息触发的处理）内允许转发的「阶段进度叙述」条数上限。
+     * <p>
+     * 部分渠道对单个会话有硬性出站消息配额（例如 iLink 微信：一条入站消息
+     * 最多允许 10 条出站消息，第 11 条起返回 {@code ret=-2 prepare failed}）。
+     * 进度叙述只是过程提示，必须为最终回复与附件留出配额，因此由适配器
+     * 声明上限，{@code ChannelMessageRouter} 超限后静默丢弃后续叙述。
+     * <p>默认不限制（{@link Integer#MAX_VALUE}），保持既有渠道行为不变。
+     */
+    default int maxNarrationMessagesPerTurn() {
+        return Integer.MAX_VALUE;
     }
 
     // ==================== 主动推送 ====================

@@ -6,6 +6,8 @@ import com.aiworker.channel.AbstractChannelAdapter;
 import com.aiworker.channel.ChannelMessage;
 import com.aiworker.channel.ChannelMessageRouter;
 import com.aiworker.channel.ExponentialBackoff;
+import com.aiworker.channel.ReplyReference;
+import com.aiworker.channel.SendContext;
 import com.aiworker.channel.model.ChannelEntity;
 import com.aiworker.workspace.conversation.model.MessageContentPart;
 
@@ -502,15 +504,84 @@ public class TelegramChannelAdapter extends AbstractChannelAdapter {
 
         try {
             // 先尝试 Markdown 格式发送
-            boolean sent = trySendText(targetId, content, "Markdown");
+            boolean sent = trySendText(targetId, content, "Markdown", null);
             if (!sent) {
                 // Markdown 解析失败，降级为纯文本
                 log.debug("[telegram] Markdown failed, retrying as plain text");
-                trySendText(targetId, content, null);
+                trySendText(targetId, content, null, null);
             }
         } finally {
             stopTyping(targetId);
         }
+    }
+
+    @Override
+    public boolean supportsNativeReply() {
+        return true;
+    }
+
+    @Override
+    public void renderAndSend(String targetId, String content, SendContext ctx) {
+        String replyTo = nativeReplyId(ctx);
+        if (replyTo == null) {
+            renderAndSend(targetId, content);
+            return;
+        }
+        String format = getConfigString("message_format", "auto");
+        int maxLen = com.aiworker.channel.ChannelMessageRenderer.PLATFORM_LIMITS
+                .getOrDefault(getChannelType(), 20000);
+        List<String> segments = com.aiworker.channel.ChannelMessageRenderer.renderForChannel(
+                content,
+                getConfigBoolean("filter_thinking", true),
+                getConfigBoolean("filter_tool_messages", true),
+                format, maxLen);
+        for (int i = 0; i < segments.size(); i++) {
+            // 只有第一段建立原生回复关系，后续分段正常发送
+            if (i == 0) {
+                sendMessage(targetId, segments.get(i), replyTo);
+            } else {
+                sendMessage(targetId, segments.get(i));
+            }
+        }
+    }
+
+    @Override
+    public void sendMessage(String targetId, String content, SendContext ctx) {
+        String replyTo = nativeReplyId(ctx);
+        if (replyTo == null) {
+            sendMessage(targetId, content);
+            return;
+        }
+        sendMessage(targetId, content, replyTo);
+    }
+
+    /** 带 reply_to_message_id 的原生回复发送。 */
+    private void sendMessage(String targetId, String content, String replyToMessageId) {
+        if (httpClient == null || botToken == null) {
+            log.warn("[telegram] Channel not started, cannot send message");
+            return;
+        }
+        if (getConfigBoolean("show_typing", true)) {
+            startTyping(targetId);
+        }
+        try {
+            boolean sent = trySendText(targetId, content, "Markdown", replyToMessageId);
+            if (!sent) {
+                log.debug("[telegram] Markdown failed, retrying as plain text");
+                trySendText(targetId, content, null, replyToMessageId);
+            }
+        } finally {
+            stopTyping(targetId);
+        }
+    }
+
+    private static String nativeReplyId(SendContext ctx) {
+        ReplyReference ref = ctx == null ? null : ctx.replyReference();
+        if (ref == null || ref.messageId() == null) {
+            return null;
+        }
+        // Telegram 消息 ID 是纯数字；其它形态不能放进 reply_to_message_id
+        return ref.messageId().matches("\\d{1,20}") ? ref.messageId() : null;
     }
 
     /**
@@ -519,13 +590,19 @@ public class TelegramChannelAdapter extends AbstractChannelAdapter {
      * @return true 如果发送成功或遇到非 parse_mode 相关的错误（不应重试）
      */
     @SuppressWarnings("unchecked")
-    private boolean trySendText(String targetId, String content, String parseMode) {
+    private boolean trySendText(String targetId, String content, String parseMode,
+                                String replyToMessageId) {
         try {
             Map<String, Object> body = new java.util.LinkedHashMap<>();
             body.put("chat_id", targetId);
             body.put("text", content);
             if (parseMode != null) {
                 body.put("parse_mode", parseMode);
+            }
+            if (replyToMessageId != null) {
+                body.put("reply_to_message_id", Long.parseLong(replyToMessageId));
+                // 原消息被删除时仍允许发送，避免整条回复丢失
+                body.put("allow_sending_without_reply", true);
             }
 
             String jsonBody = objectMapper.writeValueAsString(body);

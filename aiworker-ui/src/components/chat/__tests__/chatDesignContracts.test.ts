@@ -120,4 +120,23 @@ describe('chat design contracts', () => {
     expect(getComputedStyle(document.querySelector('.welcome-screen')!).maxWidth).toBe('960px')
     document.documentElement.style.removeProperty('--mc-content-reading-width')
   })
+
+  // 员工视角（切换员工后左侧历史会话只显示该员工）相关的接线契约。
+  // 这些点一旦脱钩，侧边栏就会退化成「切换员工无反应」：
+  //  - locked-agent 之前被硬编码成 false，退出条永远不渲染；
+  //  - exitAgentScope 只改 lockedAgentMode，而列表过滤只看 allAgentsFilter，
+  //    于是「查看全部」点了没反应。
+  it('binds the agent scope bar to the live employee scope state', () => {
+    expect(consoleSource).toContain(':locked-agent="lockedAgentMode"')
+    expect(consoleSource).not.toContain(':locked-agent="false"')
+    expect(sidebarSource).toContain('v-if="lockedAgent && (!collapsed || isMobile)"')
+    expect(sidebarSource).toContain("@click=\"emit('exit-agent-scope')\"")
+  })
+
+  it('keeps the agent scope flags in sync when switching or leaving the scope', () => {
+    expect(consoleSource).toContain('applyAgentScope(scopeForPickedAgent())')
+    expect(consoleSource).toContain('applyAgentScope(scopeForAllAgents())')
+    // 列表过滤必须复用同一个纯函数，不能出现第二份过滤实现。
+    expect(consoleSource).toContain('filterConversationsByAgent(conversations.value, selectedAgentId.value, allAgentsFilter.value)')
+  })
 })

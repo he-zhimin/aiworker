@@ -52,6 +52,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *   <li>base_url: API 基础地址（默认 https://ilinkai.weixin.qq.com）</li>
  *   <li>media_download_enabled: 是否下载媒体文件（默认 true）</li>
  *   <li>media_dir: 媒体文件保存目录（默认 data/media）</li>
+ *   <li>stream_progress_max: 单轮最多转发多少条阶段进度叙述（默认 3；iLink 每条入站消息只有 10 条出站配额）</li>
  * </ul>
  *
  * @author aiworker Team
@@ -182,6 +183,31 @@ public class WeixinChannelAdapter extends AbstractChannelAdapter {
     public String getChannelType() {
         return CHANNEL_TYPE;
     }
+
+    /**
+     * iLink 微信对单条入站消息的出站配额是 10 条：第 11 条起 sendmessage 返回
+     * {@code ret=-2 prepare failed}，且本轮内不会恢复。PPT 生成这类多步任务
+     * 每步都发进度叙述会瞬间吃满配额，导致最终回复与 PPTX 附件（第 11、12 条）
+     * 全部发送失败——用户侧表现为「生成了但没发到微信」。
+     * <p>
+     * 因此进度叙述默认最多转发 3 条，把剩余配额留给最终回复、分段与附件。
+     * 可通过渠道配置 {@code stream_progress_max} 调整；设为 0 等价于关闭叙述转发。
+     */
+    @Override
+    public int maxNarrationMessagesPerTurn() {
+        String raw = getConfigString("stream_progress_max", "").trim();
+        if (!raw.isEmpty()) {
+            try {
+                return Math.max(0, Integer.parseInt(raw));
+            } catch (NumberFormatException ignored) {
+                log.warn("[weixin] Invalid stream_progress_max='{}', falling back to default", raw);
+            }
+        }
+        return DEFAULT_MAX_NARRATION_PER_TURN;
+    }
+
+    /** 单轮进度叙述转发上限（为 iLink 的 10 条出站配额预留最终回复与附件）。 */
+    private static final int DEFAULT_MAX_NARRATION_PER_TURN = 3;
 
     // ==================== 生命周期 ====================
 

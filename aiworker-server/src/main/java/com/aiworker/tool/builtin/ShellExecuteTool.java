@@ -162,6 +162,9 @@ public class ShellExecuteTool {
             ProcessBuilder pb = buildShellProcess(sanitizedCommand, ctx);
             // 不继承环境变量中的敏感信息
             com.aiworker.common.security.SecretEnvFilter.stripSensitive(pb.environment());
+            // 工作流冻结的分支上下文只注入非敏感键，供脚本直接消费。
+            com.aiworker.workflow.runtime.WorkflowBranchContextRegistry.applyTo(
+                    pb.environment(), ToolExecutionContext.conversationId(ctx));
 
             // 将 stdout/stderr 重定向到临时文件，而非通过管道读取。
             // 这样 waitFor(timeout) 不会被管道阻塞：

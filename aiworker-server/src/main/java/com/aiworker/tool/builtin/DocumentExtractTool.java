@@ -38,6 +38,12 @@ import java.util.zip.ZipInputStream;
 @Component
 public class DocumentExtractTool {
 
+    private final com.aiworker.tool.document.GeneratedFileCache generatedFileCache;
+
+    public DocumentExtractTool(com.aiworker.tool.document.GeneratedFileCache generatedFileCache) {
+        this.generatedFileCache = generatedFileCache;
+    }
+
     private static final int COMMAND_TIMEOUT_SECONDS = 30;
     private static final int MAX_OUTPUT_LENGTH = 500000; // 500KB — CLOB column has no size limit
     private static final boolean IS_WINDOWS = System.getProperty("os.name", "")
@@ -69,6 +75,8 @@ public class DocumentExtractTool {
                        Poppler/Python 的环境，或验证 Tika 单独是否能解开
 
         如果提取失败，会返回详细的尝试过程和错误信息
+
+        filePath 也支持 /api/v1/files/generated/<id> 形式的生成文件下载链接。
         """)
     public String extract_document_text(
             @ToolParam(description = "文件的绝对路径或相对路径") String filePath,
@@ -78,6 +86,14 @@ public class DocumentExtractTool {
             @Nullable ToolContext ctx) {
 
         Path path;
+        // A user may paste the download link of an artifact the assistant
+        // produced earlier; materialize it locally before path validation.
+        Path generated = com.aiworker.tool.document.GeneratedFileUrlResolver
+                .resolve(filePath, generatedFileCache);
+        if (generated != null) {
+            path = generated;
+            return extractResolved(filePath, path, options);
+        }
         try {
             path = WorkspacePathGuard.validatePath(filePath, ctx);
         } catch (IllegalArgumentException e) {

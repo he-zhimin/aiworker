@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.aiworker.security.credentials.CredentialResolver;
+import com.aiworker.security.credentials.ProjectCredentialSource;
+import com.aiworker.security.credentials.ProjectCredentialSource.ProjectCredential;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -134,6 +136,36 @@ class RunRepositoryServiceTest {
                 new RunRepositoryService.RepositorySpec("app", source.toUri().toString(), null)));
 
         assertEquals("workspace-token", seenToken.get());
+    }
+
+    @Test
+    void checkoutResolvesTokenByRepoUrl() {
+        AtomicReference<String> seenToken = new AtomicReference<>();
+        GitCommandRunner recorder = new GitCommandRunner() {
+            @Override
+            public String run(Path workingDir, List<String> command, String token, Duration timeout) {
+                seenToken.set(token);
+                return "";
+            }
+        };
+        CredentialResolver resolver = new CredentialResolver(key -> null, new ProjectCredentialSource() {
+            @Override
+            public ProjectCredential byProjectId(long workspaceId, long projectId) {
+                return null;
+            }
+
+            @Override
+            public ProjectCredential byRepoUrl(long workspaceId, String repoUrl) {
+                return "https://example.com/x.git".equals(repoUrl)
+                        ? new ProjectCredential(7L, "bot", "repo-token") : null;
+            }
+        });
+        RunRepositoryService service = new RunRepositoryService(runWorkspace, recorder, true, 120, resolver);
+
+        service.checkout(9L, 82L, List.of(
+                new RunRepositoryService.RepositorySpec("app", "https://example.com/x.git", null)));
+
+        assertEquals("repo-token", seenToken.get());
     }
 
     private RunRepositoryService service(boolean allowLocal) {

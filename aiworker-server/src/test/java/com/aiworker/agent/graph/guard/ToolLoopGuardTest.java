@@ -86,7 +86,18 @@ class ToolLoopGuardTest {
         assertTrue(e2.warnings().get(0).contains("相同参数"));
     }
 
-    // ==================== detector 1: exact failure ====================
+    @Test
+    @DisplayName("内容依赖型工具：同参重复失败不算原样重试（文件内容在变）")
+    void contentDependentTool_skipsExactFailure() {
+        Map<String, Object> stats = Map.of();
+        ToolLoopGuard.Evaluation e1 = ToolLoopGuard.evaluate(stats,
+                List.of(call("c1", "render_html_deck", "{\"filePath\":\"d/report.html\",\"outputDir\":\"d/out\"}")),
+                List.of(result("c1", "render_html_deck", "{\"ok\":false,\"error\":\"溢出\"}")));
+        ToolLoopGuard.Evaluation e2 = ToolLoopGuard.evaluate(e1.stats(),
+                List.of(call("c1", "render_html_deck", "{\"filePath\":\"d/report.html\",\"outputDir\":\"d/out\"}")),
+                List.of(result("c1", "render_html_deck", "{\"ok\":false,\"error\":\"溢出\"}")));
+        assertTrue(e2.warnings().isEmpty(), "同参但内容已改，不应报'相同参数失败'");
+    }
 
     @Test
     @DisplayName("同参失败：1 次不警告，2 次警告，5 次熔断")

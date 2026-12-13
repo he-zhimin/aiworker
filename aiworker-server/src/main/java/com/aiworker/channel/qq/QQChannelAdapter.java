@@ -763,6 +763,12 @@ public class QQChannelAdapter extends AbstractChannelAdapter {
     // ==================== 消息发送 ====================
 
     @Override
+    public boolean supportsNativeReply() {
+        // replyToken 里带有原消息 msg_id，发送时由 QQ 平台建立引用回复关系
+        return true;
+    }
+
+    @Override
     public void sendMessage(String targetId, String content) {
         if (httpClient == null) {
             log.warn("[qq] Channel not started, cannot send message");

@@ -1848,6 +1848,34 @@ export function useChat(options: UseChatOptions): UseChatReturn {
     }
   })
 
+  // ===== Stream EOF recovery =====
+  // A long turn (ACP sub-agent / heavy tool chains) can outlive the servlet
+  // async timeout (10 min), or a proxy can cut the connection right at the
+  // end. The response body then ends WITHOUT done/message_complete and the
+  // assistant bubble stays status='generating' — the loading bar sits on
+  // 思考中 forever because pollActivity() skips status probing while
+  // isGenerating is true, and only a manual refresh re-syncs from the DB.
+  // Finalize the turn locally here (same effect as a manual refresh:
+  // ChatConsole's onStreamEnd refreshes the messages). If the backend is
+  // actually still running, the next activity poll sees streamStatus=running
+  // and re-attaches through reconnectStream().
+  stream.on('stream_eof', () => {
+    if (!isGenerating.value || !currentAssistantId.value) return
+    if (streamPhase.value === 'stopped' || streamPhase.value === 'failed') return
+    const convId = streamConversationId
+    const assistantId = currentAssistantId.value
+    setMessageStatus(assistantId, 'completed')
+    currentAssistantId.value = null
+    streamPhase.value = 'completed'
+    phaseInfo.value = null
+    compactStatus.value = null
+    lifecycleStage.value = null
+    onStreamEnd?.({
+      conversationId: convId,
+      reason: 'completed',
+    })
+  })
+
   // ===== Interrupt + Queue events =====
 
   stream.on('turn_interrupt_requested', () => {

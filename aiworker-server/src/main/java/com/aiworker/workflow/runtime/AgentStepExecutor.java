@@ -64,6 +64,7 @@ public class AgentStepExecutor {
                 + "-" + UUID.randomUUID();
         AgentInvocation invocation;
         long startedNanos = System.nanoTime();
+        WorkflowBranchContextRegistry.register(conversationId, context);
         try {
             invocation = agentInvoker.invokeWithUsage(agentId, prompt, conversationId);
             if (invocation == null) invocation = new AgentInvocation("", 0, 0, 0, 0, 0, null, null);
@@ -77,6 +78,8 @@ public class AgentStepExecutor {
             }
             return StepResult.failed("agent invocation failed for step '" + step.name()
                     + "': " + e.getMessage());
+        } finally {
+            WorkflowBranchContextRegistry.clear(conversationId);
         }
         long durationMs = elapsedMs(startedNanos);
 

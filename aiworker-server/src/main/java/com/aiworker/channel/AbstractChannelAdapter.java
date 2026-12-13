@@ -320,6 +320,41 @@ public abstract class AbstractChannelAdapter implements ChannelAdapter {
     }
 
     /**
+     * 带引用上下文渲染并发送：先按渠道能力补引用行，再走各渠道自己的渲染/分段。
+     * <p>
+     * 引用只加在整条消息的最前面（分段后自然落在第一段），不会每段重复。
+     */
+    @Override
+    public void renderAndSend(String targetId, String content, SendContext ctx) {
+        renderAndSend(targetId, decorateReply(content, ctx));
+    }
+
+    @Override
+    public void sendMessage(String targetId, String content, SendContext ctx) {
+        sendMessage(targetId, decorateReply(content, ctx));
+    }
+
+    /**
+     * 平台没有原生引用能力时，给正文加一行「回复某某：原消息摘要」。
+     * <p>
+     * 可用渠道配置 {@code quote_reply=false} 关闭。原生引用渠道跳过，
+     * 避免平台已展示引用还要再重复一行文字。
+     */
+    protected String decorateReply(String content, SendContext ctx) {
+        if (content == null || ctx == null || ctx.replyReference() == null) {
+            return content;
+        }
+        if (supportsNativeReply()) {
+            return content;
+        }
+        if (!getConfigBoolean("quote_reply", true)) {
+            return content;
+        }
+        String prefix = ctx.replyReference().quotePrefix();
+        return prefix == null ? content : prefix + content;
+    }
+
+    /**
      * 按渠道配置过滤外发文本（不做平台分割）
      * <p>
      * 卡片式流式渠道不经过 {@link #renderAndSend}（它们自己管理消息长度和

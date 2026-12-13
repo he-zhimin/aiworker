@@ -14,6 +14,8 @@ import com.aiworker.channel.AbstractChannelAdapter;
 import com.aiworker.channel.ChannelMessage;
 import com.aiworker.channel.ChannelMessageRouter;
 import com.aiworker.channel.ExponentialBackoff;
+import com.aiworker.channel.ReplyReference;
+import com.aiworker.channel.SendContext;
 import com.aiworker.channel.StreamingChannelAdapter;
 import com.aiworker.channel.model.ChannelEntity;
 import com.aiworker.workspace.conversation.model.MessageContentPart;
@@ -423,6 +425,9 @@ public class DingTalkChannelAdapter extends AbstractChannelAdapter implements St
             if (cardContent.isBlank()) {
                 cardContent = "（无回复内容）";
             }
+            // 卡片路径不经过 renderAndSend，引用行在这里补：卡片最终内容
+            // 以「回复某某：原消息摘要」开头，用户能对上正在回答哪条提问。
+            cardContent = decorateReply(cardContent, SendContext.forReply(ReplyReference.from(message)));
             aiCardManager.finishCard(outTrackId, cardContent);
 
             log.info("[dingtalk] AI Card streaming completed: outTrackId={}, contentLen={}",
@@ -466,7 +471,9 @@ public class DingTalkChannelAdapter extends AbstractChannelAdapter implements St
         if (!finalContent.isBlank()) {
             String replyTarget = message.getReplyToken() != null ? message.getReplyToken()
                     : (message.getChatId() != null ? message.getChatId() : message.getSenderId());
-            renderAndSend(replyTarget, finalContent);
+            // 文本回退路径同样补上引用行（钉钉没有原生"回复某条消息"能力）
+            renderAndSend(replyTarget,
+                    decorateReply(finalContent, SendContext.forReply(ReplyReference.from(message))));
         }
         return finalContent;
     }

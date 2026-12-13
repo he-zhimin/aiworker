@@ -40,7 +40,7 @@ VALUES
      'npx', '["-y","@zed-industries/codex-acp"]', '{}',
      'call_detail', TRUE, TRUE, FALSE, 52428800, 1, NOW(), NOW(), 0),
     (9100002, 'claude-code', 'Claude Code', 'Delegate to Anthropic''s Claude Code agent via npx',
-     'npx', '["-y","@zed-industries/claude-agent-acp"]', '{}',
+     'npx', '["-y","@agentclientprotocol/claude-agent-acp"]', '{}',
      'update_detail', TRUE, TRUE, FALSE, 52428800, 1, NOW(), NOW(), 0),
     (9100003, 'opencode', 'OpenCode', 'Delegate to OpenCode ACP agent (binary on PATH)',
      'opencode', '["acp"]', '{}',

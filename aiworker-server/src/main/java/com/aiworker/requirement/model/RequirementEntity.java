@@ -43,6 +43,15 @@ public class RequirementEntity {
     /** 关联工作流定义（可选） */
     private Long workflowId;
 
+    /** LoopForge 风格：需求基线分支（prd / main） */
+    private String baseBranch;
+
+    /** LoopForge 风格：需求工作分支（feature/...） */
+    private String workBranch;
+
+    /** LoopForge 风格：多仓库分支覆盖 JSON，形如 {"42":"feature/a"} */
+    private String repositoryBranches;
+
     private LocalDateTime completedAt;
 
     private LocalDateTime createTime;

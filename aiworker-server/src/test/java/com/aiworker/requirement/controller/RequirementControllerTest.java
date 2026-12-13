@@ -33,7 +33,7 @@ class RequirementControllerTest {
         when(requirements.create(eq(99L), eq(7L), any())).thenReturn(requirement(1L, 99L, 7L));
 
         R<RequirementEntity> response = controller.create(
-                new RequirementController.CreateBody("T", null, null, null, null), 99L);
+                new RequirementController.CreateBody("T", null, null, null, null, null, null, null), 99L);
 
         assertEquals(200, response.getCode());
         assertEquals(1L, response.getData().getId());

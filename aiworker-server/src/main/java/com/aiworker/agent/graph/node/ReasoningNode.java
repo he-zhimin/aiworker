@@ -35,6 +35,7 @@ import com.aiworker.channel.web.ChatStreamTracker;
 import com.aiworker.team.service.TeamContextBuilder;
 
 import java.util.*;
+import java.util.regex.Pattern;
 import java.util.concurrent.CancellationException;
 
 import static com.aiworker.agent.graph.state.aiworkerStateKeys.*;
@@ -200,6 +201,19 @@ public class ReasoningNode implements NodeAction {
     private static final int MAX_OUTPUT_CONTINUATION_RETRIES = 2;
 
     /**
+     * Continuation nudge for the "narration-only" stop: the model describes the
+     * next action ("开始分片写 HTML，第一片包含……：") but emits no tool_call, so the
+     * run ends with a promise and no artifact. Unlike an empty turn there IS
+     * visible text, so without this branch the final-answer path accepts the
+     * promise as the answer.
+     */
+    private static final String NARRATION_NUDGE =
+            "你上一条回复只描述了\"接下来要做什么\"，但没有发出任何 tool_call，任务实际上没有推进。"
+            + "现在立刻调用对应工具开始执行：写文件就调用 write_file（每次写 1–2 页，不要试图一次写完），"
+            + "然后按流程继续 render_html_deck → build_html_deck.py → send_file。"
+            + "不要在聊天里回显 HTML，也不要再用\"开始 / 接下来 / 现在\"加动作描述结束回复。";
+
+    /**
      * Why a no-tool-call reasoning turn cannot yet be accepted as a final answer.
      * Both non-FINAL states route a turn into the bounded continuation-nudge loop
      * instead of letting the final-answer branch emit an empty string and end the
@@ -217,6 +231,13 @@ public class ReasoningNode implements NodeAction {
          * interleaved-thinking models after a tool result. Nudge it to emit it.
          */
         THINKING_ONLY,
+        /**
+         * Visible text present but it is only a promise/narration of the next
+         * action ("开始写…："、'接下来我会生成…'), with no tool call. Accepting it as
+         * the final answer ends the run with no artifact, so nudge for the actual
+         * tool call instead.
+         */
+        NARRATION,
         /** No content, no thinking, no tool call — a fully blank turn. Nudge to continue. */
         BLANK,
     }
@@ -233,10 +254,89 @@ public class ReasoningNode implements NodeAction {
         }
         boolean noContent = result.text() == null || result.text().isBlank();
         if (!noContent) {
-            return ContinuationIntent.FINAL;
+            return looksLikeNarration(result.text())
+                    ? ContinuationIntent.NARRATION
+                    : ContinuationIntent.FINAL;
         }
         boolean noThinking = result.thinking() == null || result.thinking().isBlank();
         return noThinking ? ContinuationIntent.BLANK : ContinuationIntent.THINKING_ONLY;
+    }
+
+    /** 结尾是冒号/省略号，或开头是"接下来/现在/我将"这类预告语。 */
+    private static final Pattern NARRATION_TAIL = Pattern.compile("[：:…]$|\\.\\.\\.$");
+    private static final Pattern NARRATION_LEAD = Pattern.compile(
+            "^(接下来|下面|现在|马上|随后|我将|我会|我先|我这就|正在|开始|首先|好的?[，,]?我(这|马上)?(就|会|将))");
+    /**
+     * 出现在句中（不一定在开头）的"下一步"预告词。线上原样：
+     * "合同与示例已读入。接下来按「封面 → … → 结语」共 8 页规划，底色交替，
+     * 分片写入 HTML。" —— 读契约/示例这种前置步骤会把预告词从句首挤到第二句，
+     * 只认句首的 {@link #NARRATION_LEAD} 会漏判，回合停在"我先规划好了"，
+     * 用户看到的就是"输出到一半就没有了"。
+     */
+    private static final Pattern NARRATION_PLAN_MARKER = Pattern.compile(
+            "接下来|下面(我|将|会|要)|随后|紧接着|马上|我这就|现在开始|准备(开始)?(写|生成|制作|输出)");
+    /** 文案里必须出现动作动词，纯感慨不算预告。 */
+    private static final Pattern NARRATION_ACTION = Pattern.compile(
+            "写|生成|创建|调用|读取|保存|发送|构建|输出|执行|渲染|撰写|整理|write|create|call|build|render|generate",
+            Pattern.CASE_INSENSITIVE);
+    /**
+     * 未执行的修正计划："统一把标题改为…，重写全文。" 这类没有冒号/预告词的叙述。
+     * 除"重写/改为/修复"外还覆盖渲染报错后模型常用的几何修正动词
+     * （拉高/上移/压缩/重新渲染/overwrite 全文）——只写"仍需拉高至 ≥428px，
+     * 直接 overwrite 全文并重新渲染"而不调用工具，同样说明任务没有推进。
+     */
+    private static final Pattern NARRATION_EDIT_ACTION = Pattern.compile(
+            "重写|重排|重新生[成写]|重新构建|重新渲染|重新跑|overwrite|改为|改成|调整为|补齐|补全|修复"
+                    + "|拉高|加高|加宽|上移|下移|左移|右移|前移|后移|压缩|缩小|放大|缩减|替换|覆盖",
+            Pattern.CASE_INSENSITIVE);
+    /** 仅在提到交付物时才把修正动词当作未执行预告，避免误伤普通答复。 */
+    private static final Pattern NARRATION_ARTIFACT = Pattern.compile(
+            "页|页面|HTML|PPT|幻灯片|元素|布局|版式|字号|间距|文本框|封面|页脚|标题|文件",
+            Pattern.CASE_INSENSITIVE);
+    /** 用户请求明显包含 PPT 生成，但文本里没有任何交付证据，视为未执行的预告。 */
+    private static final Pattern PPT_INTENT = Pattern.compile(
+            "PPT|pptx|演示文稿|幻灯片", Pattern.CASE_INSENSITIVE);
+
+    /** 已交付证据：只保留真实可点击的下载链接。单纯的中文完成声明（“已生成”“已完成”）
+     * 以及工具名/文件名的文本提及（send_file、report.pptx）都不可作豁免，因为模型可能
+     * 在计划文字里顺口提到，而并未实际调用工具或生成文件，误判为已交付会导致
+     * “只说不干、无 PPT 就结束”。 */
+    private static final Pattern NARRATION_DELIVERED = Pattern.compile("https?://");
+
+    /**
+     * 判断一条"有文字但没有 tool_call"的回复是不是纯预告：模型说"开始写…："
+     * 却没有任何工具调用时，任务实际上没有推进，不能当作最终答案接受。
+     * 不再按长度硬截断，避免长 PPT 生成计划漏过检测。
+     */
+    static boolean looksLikeNarration(String text) {
+        if (text == null) {
+            return false;
+        }
+        String trimmed = text.trim();
+        if (trimmed.isEmpty()) {
+            return false;
+        }
+        if (NARRATION_DELIVERED.matcher(trimmed).find()) {
+            return false;
+        }
+        boolean promise = NARRATION_TAIL.matcher(trimmed).find()
+                || NARRATION_LEAD.matcher(trimmed).find()
+                || NARRATION_PLAN_MARKER.matcher(trimmed).find();
+        if (promise && NARRATION_ACTION.matcher(trimmed).find()) {
+            return true;
+        }
+        // 没有冒号/预告词，但整段只是在描述"接下来要改什么"的修正计划
+        // （例如"统一把页面标题改为…，并相应调整各页元素位置，重写全文。"），
+        // 同样属于未执行的预告。
+        boolean editPlan = NARRATION_EDIT_ACTION.matcher(trimmed).find()
+                && NARRATION_ARTIFACT.matcher(trimmed).find();
+        if (editPlan) {
+            return true;
+        }
+        // 明确提到 PPT 交付但未给出任何交付证据（链接 / send_file / .pptx 文件名），
+        // 视为未执行的预告，防止模型只说不干就结束回合。
+        return PPT_INTENT.matcher(trimmed).find()
+                && !NARRATION_DELIVERED.matcher(trimmed).find();
     }
 
     /**
@@ -1066,15 +1166,21 @@ public class ReasoningNode implements NodeAction {
                     intent = classifyContinuation(result)) {
                 emptyRetries++;
                 boolean afterTool = lastTurnIsToolResponse(promptMessages);
-                String nudge = afterTool
-                        ? POST_TOOL_EMPTY_NUDGE
-                        : (intent == ContinuationIntent.THINKING_ONLY
-                                ? THINKING_ONLY_NUDGE
-                                : EMPTY_COMPLETION_NUDGE);
+                String nudge = intent == ContinuationIntent.NARRATION
+                        ? NARRATION_NUDGE
+                        : (afterTool
+                                ? POST_TOOL_EMPTY_NUDGE
+                                : (intent == ContinuationIntent.THINKING_ONLY
+                                        ? THINKING_ONLY_NUDGE
+                                        : EMPTY_COMPLETION_NUDGE));
                 log.warn("[ReasoningNode] {} completion (afterTool={}); nudging to continue "
                                 + "(retry {}/{}), conv={}",
                         intent, afterTool, emptyRetries, MAX_EMPTY_COMPLETION_RETRIES, conversationId);
                 List<Message> nudgedMessages = new ArrayList<>(promptMessages);
+                if (intent == ContinuationIntent.NARRATION && result.text() != null) {
+                    // 让模型看到自己刚才那句"预告"，再要求它改成真实工具调用。
+                    nudgedMessages.add(AssistantMessage.builder().content(result.text()).build());
+                }
                 nudgedMessages.add(new UserMessage(nudge));
                 Prompt nudgePrompt = new Prompt(nudgedMessages, options);
                 nextLlmCallCount++;
@@ -1298,6 +1404,85 @@ public class ReasoningNode implements NodeAction {
                     .build();
         } else {
             String content = result.text();
+
+            // Guard: the model tried to end the turn with prose while the
+            // task still owes a deliverable. Without this, a model that
+            // narrates ("我现在就开始生成…") instead of calling the next
+            // tool terminates the run with nothing on disk — the agent
+            // reports success and the user gets no file.
+            // Guard 1: narration-style stop (existing behavior, now uses the
+            // turn's active callbacks after progressive disclosure).
+            boolean narrationGuard = shouldContinueForPendingDeliverable(accessor, content,
+                    activeCallbacks);
+
+            // Guard 2: PPT intent forced guard. Even when looksLikeNarration is
+            // false, a turn that mentions PPT delivery but issues no terminal
+            // delivery tool call (send_file / render_pptx / ...) must not be
+            // accepted as a final answer — otherwise the run ends with no PPTX
+            // on disk and the user sees "ended without outputting PPT".
+            // The delivered-already check is required: once send_file succeeded,
+            // the wrap-up answer naturally mentions "PPT" without another tool
+            // call, and re-prompting there re-sends the file on every iteration.
+            boolean pptGuard = content != null
+                    && PPT_INTENT.matcher(content).find()
+                    && noTerminalDeliveryToolCall(result)
+                    && !hasDeliveredArtifactThisTurn(accessor.messages())
+                    && accessor.iterationCount() < Math.max(0, accessor.maxIterations() - 1);
+
+            if (narrationGuard || pptGuard) {
+                String guardName = pptGuard ? "PPT_INTENT" : "narration";
+                log.warn("[ReasoningNode] {} guard triggered: model attempted to finish with {} chars "
+                                + "but no deliverable was produced (iteration {}/{}); re-prompting to continue "
+                                + "the tool chain",
+                        guardName, content != null ? content.length() : 0,
+                        accessor.iterationCount(), accessor.maxIterations());
+                String nudge = DELIVERABLE_PENDING_NUDGE;
+                List<Message> continuationMessages = new ArrayList<>(promptMessages);
+                continuationMessages.add(new UserMessage(nudge));
+                ChatOptions continuationOptions = options;
+                result = streamingHelper.streamCall(chatModel,
+                        new Prompt(continuationMessages, continuationOptions),
+                        conversationId, "reasoning_deliverable_continuation");
+                nextLlmCallCount++;
+                if (result.hasToolCalls()) {
+                    log.info("[ReasoningNode] Continuation produced {} tool call(s): {}",
+                            result.toolCalls().size(),
+                            result.toolCalls().stream().map(AssistantMessage.ToolCall::name).toList());
+                    return reasonOutput()
+                            .needsToolCall(true)
+                            .shouldSummarize(false)
+                            .toolCalls(result.toolCalls())
+                            .messages(List.of((Message) result.assistantMessage()))
+                            .currentPhase("reasoning")
+                            .currentThinking(result.thinking())
+                            .streamedContent(result.text() != null ? result.text() : "")
+                            .streamedThinking(result.thinking())
+                            .contentStreamed(true)
+                            .thinkingStreamed(!result.thinking().isEmpty())
+                            .llmCallCount(nextLlmCallCount)
+                            .mergeUsage(state, result)
+                            .events(buildEvents(phaseEvent, iterStartEvent))
+                            .build();
+                }
+                if (result.hasFatalError()) {
+                    log.error("[ReasoningNode] Fatal LLM error after deliverable continuation: {}",
+                            result.errorMessage());
+                    return reasonOutput()
+                            .needsToolCall(false)
+                            .shouldSummarize(false)
+                            .finalAnswer("[错误] " + result.errorMessage())
+                            .llmCallCount(nextLlmCallCount)
+                            .finishReason(FinishReason.ERROR_FALLBACK)
+                            .contentStreamed(true)
+                            .thinkingStreamed(true)
+                            .mergeUsage(state, result)
+                            .build();
+                }
+                content = result.text();
+                log.info("[ReasoningNode] Deliverable continuation answered with {} chars (no tool call)",
+                        content != null ? content.length() : 0);
+            }
+
             log.info("[ReasoningNode] LLM produced final answer ({} chars)", content != null ? content.length() : 0);
             pushPhase(conversationId, "drafting_answer", Map.of(
                     "iteration", accessor.iterationCount(),
@@ -1340,6 +1525,152 @@ public class ReasoningNode implements NodeAction {
                     .events(buildEvents(phaseEvent, iterStartEvent, iterEndEvent))
                     .build();
         }
+    }
+
+    /**
+     * Nudge injected when the model tries to end a turn with prose while the
+     * task still owes a file. It restates the contract instead of describing
+     * the next step, because the model's own narration is what produced the
+     * premature stop in the first place.
+     */
+    private static final String DELIVERABLE_PENDING_NUDGE = "\n\n"
+            + "## 交付尚未完成（不要用文字结束本轮）\n\n"
+            + "你上一条回复只有文字，没有发出任何工具调用，因此任务**还没有产出任何文件**。\n"
+            + "请立即调用工具继续推进，**这一轮必须包含至少一个 tool_call**：\n"
+            + "- 如果还没写文件 → 调用 `write_file` 写入内容；\n"
+            + "- 如果文件已写好 → 调用 `render_html_deck` 渲染，或执行脚本生成最终产物；\n"
+            + "- 如果产物已生成 → 调用 `send_file` 把文件发给用户。\n"
+            + "禁止用「我现在就开始…」「接下来我将…」这类描述代替实际的工具调用。\n";
+
+    /**
+     * Tool names whose invocation means the agent has actually produced (or
+     * is about to produce) a user-facing artifact. Used to decide whether a
+     * prose-only turn is a premature stop or a legitimate final answer.
+     */
+    private static final Set<String> DELIVERABLE_TOOL_NAMES = Set.of(
+            "write_file", "edit_file", "append_file",
+            "render_html_deck", "render_html_image", "renderPptx", "renderPptxFromFile",
+            "render_docx", "renderDocx", "renderDocxFromFile", "render_docx_from_files",
+            "render_xlsx", "renderXlsx", "render_pdf", "renderPdf",
+            "runSkillScript", "run_skill_script",
+            "send_file", "sendFile",
+            "image_generate", "video_generate",
+            "code_execute", "codeExecute", "shell_execute", "shellExecute",
+            "local_shell", "execute_shell_command");
+
+    /**
+     * Tools that produce a finished, user-facing artifact (or deliver one).
+     * Unlike {@link #DELIVERABLE_TOOL_NAMES}, intermediate steps such as
+     * {@code write_file}/{@code runSkillScript} are excluded: writing the first
+     * chunk of an HTML deck is not a reason to accept a prose wrap-up.
+     */
+    private static final Set<String> TERMINAL_DELIVERY_TOOL_NAMES = Set.of(
+            "send_file", "sendFile",
+            "render_pptx", "render_pptx_from_file", "renderPptx", "renderPptxFromFile",
+            "render_docx", "render_docx_from_files", "renderDocx", "renderDocxFromFile",
+            "render_xlsx", "renderXlsx", "render_pdf", "renderPdf",
+            "image_generate", "video_generate");
+
+    /**
+     * Decides whether a prose-only turn should be turned back into a tool
+     * call instead of ending the run.
+     *
+     * <p>The guard is deliberately narrow so it cannot hijack ordinary Q&amp;A
+     * agents:
+     * <ol>
+     *   <li>the iteration budget must still have room — otherwise the model
+     *       is out of turns and re-prompting would only loop;</li>
+     *   <li>the agent must actually own a deliverable-capable tool in this
+     *       turn — an agent with only read/search tools has nothing to
+     *       produce, so its prose answer is legitimate;</li>
+     *   <li>no finished artifact has been delivered yet in the current turn —
+     *       once a file was sent or a document was rendered, a prose wrap-up is
+     *       a normal ending. Intermediate writes (a single HTML chunk) must not
+     *       disable the guard, otherwise chunked deck building ends after the
+     *       first page;</li>
+     *   <li>the turn looks like narration rather than an answer: either it is
+     *       very short, or it announces an action it did not perform.</li>
+     * </ol>
+     */
+    private boolean shouldContinueForPendingDeliverable(aiworkerStateAccessor accessor,
+                                                        String content,
+                                                        List<ToolCallback> activeCallbacks) {
+        if (accessor == null) return false;
+        // (1) iteration budget
+        int max = accessor.maxIterations();
+        if (max <= 0 || accessor.iterationCount() >= max - 1) return false;
+
+        // (3) has a finished artifact already been delivered in this turn?
+        if (hasDeliveredArtifactThisTurn(accessor.messages())) return false;
+
+        // (2) does this agent own a deliverable-capable tool at all?
+        // Use the turn's active callbacks (after progressive disclosure) rather
+        // than the static tool set, so a tool demoted from the advertised set
+        // doesn't silently disable the guard.
+        if (!hasDeliverableToolAvailable(activeCallbacks)) return false;
+
+        // (4) does the turn read like narration instead of an answer?
+        return looksLikeNarration(content);
+    }
+
+    /**
+     * True when the current turn (messages after the newest user request) has
+     * already delivered a finished artifact. Intermediate deliverable tools
+     * such as write_file deliberately do not count.
+     */
+    private boolean hasDeliveredArtifactThisTurn(List<Message> messages) {
+        if (messages == null) return false;
+        for (int i = messages.size() - 1; i >= 0; i--) {
+            Message m = messages.get(i);
+            if (m instanceof UserMessage) return false;
+            if (m instanceof AssistantMessage am && am.getToolCalls() != null) {
+                for (AssistantMessage.ToolCall tc : am.getToolCalls()) {
+                    String name = tc.name();
+                    if (name != null && TERMINAL_DELIVERY_TOOL_NAMES.contains(name.toLowerCase(Locale.ROOT))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * True when the latest streaming result carries no terminal delivery tool
+     * call (send_file / render_pptx / ...). Used by the PPT intent forced guard
+     * so a turn that only talks about PPT without actually delivering is not
+     * accepted as a final answer.
+     */
+    private static boolean noTerminalDeliveryToolCall(NodeStreamingChatHelper.StreamResult result) {
+        if (result == null || result.toolCalls() == null || result.toolCalls().isEmpty()) {
+            return true;
+        }
+        for (AssistantMessage.ToolCall tc : result.toolCalls()) {
+            String name = tc.name() == null ? "" : tc.name().toLowerCase(Locale.ROOT);
+            if (TERMINAL_DELIVERY_TOOL_NAMES.contains(name)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Case-insensitive membership test for the mixed-case tool name sets. */
+    private static boolean matchesToolName(Set<String> names, String name) {
+        if (name == null) return false;
+        String lower = name.toLowerCase(Locale.ROOT);
+        for (String candidate : names) {
+            if (candidate.toLowerCase(Locale.ROOT).equals(lower)) return true;
+        }
+        return false;
+    }
+
+    /** True when the agent's tool set contains at least one deliverable tool. */
+    private boolean hasDeliverableToolAvailable(List<ToolCallback> callbacks) {
+        if (callbacks == null) return false;
+        for (ToolCallback cb : callbacks) {
+            if (matchesToolName(DELIVERABLE_TOOL_NAMES, cb.getToolDefinition().name())) return true;
+        }
+        return false;
     }
 
     private static String evidenceWarning(List<String> unsupportedReferences) {

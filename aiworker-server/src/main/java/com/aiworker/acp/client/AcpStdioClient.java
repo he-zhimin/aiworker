@@ -132,7 +132,10 @@ public class AcpStdioClient implements AutoCloseable {
         // Keep stderr separate from stdout so we don't poison JSON-RPC
         // framing when the child agent writes a banner / log line.
         pb.redirectErrorStream(false);
+        log.info("[ACP] spawning command={} cwd={}", pb.command(),
+                pb.directory() == null ? null : pb.directory().getAbsolutePath());
         Process proc = pb.start();
+        log.info("[ACP] spawned pid={} command={}", proc.pid(), pb.command().get(0));
         // Drain stderr in the background — many CLIs print diagnostics
         // there (e.g. Zed agents print version on startup). Keep the last
         // few lines so a handshake/prompt timeout can say *why* the CLI
@@ -405,7 +408,7 @@ public class AcpStdioClient implements AutoCloseable {
                 JsonNode error = msg.get("error");
                 if (error != null && !error.isNull()) {
                     future.completeExceptionally(
-                            new IOException("ACP error: " + error.toString()));
+                            new IOException("ACP error: " + error.toString() + stderrSuffix()));
                 } else {
                     future.complete(msg.get("result"));
                 }

@@ -38,7 +38,7 @@ The Flyway migration that ships with aiworker seeds four endpoints, all **disabl
 
 | Slug | Display name | Command | Notes |
 |---|---|---|---|
-| `claude-code` | Claude Code | `npx -y @zed-industries/claude-agent-acp` | Anthropic's Claude Code; reads `ANTHROPIC_API_KEY` |
+| `claude-code` | Claude Code | `npx -y @agentclientprotocol/claude-agent-acp` | Anthropic's Claude Code; reads `ANTHROPIC_API_KEY`. Renamed from `@zed-industries/claude-agent-acp` (old scope deprecated on npm, frozen at 0.23.1); see `V227__acp_claude_agent_package_rename.sql` |
 | `codex` | OpenAI Codex CLI | `npx -y @zed-industries/codex-acp` | OpenAI's coding agent; reads `OPENAI_API_KEY` |
 | `opencode` | OpenCode | `opencode acp` | Multi-model agent; binary must be on `PATH` |
 | `qwen-code` | Qwen Code | `qwen --acp` | Alibaba's coding agent; reads `DASHSCOPE_API_KEY` |
@@ -57,7 +57,7 @@ Built-in rows are write-protected — you can edit `args_json` / `env_json` / `d
 - **Display name** — human label shown on the Skills page.
 - **Description** — operator notes.
 - **Command** — the executable (`npx`, `opencode`, …). Locked on built-in rows.
-- **Args (JSON array)** — CLI arguments, e.g. `["-y","@zed-industries/claude-agent-acp"]`.
+- **Args (JSON array)** — CLI arguments, e.g. `["-y","@agentclientprotocol/claude-agent-acp"]`.
 - **Env (JSON object)** — extra env vars merged into the child process. The visual editor masks values whose key matches `*API_KEY*`, `*TOKEN*`, `*SECRET*`, or `*PASS*`.
 - **Tool parse mode** — `call_title` / `call_detail` / `update_detail`. Controls how upstream tool-call events render into the streamed transcript.
 - **Trusted** — when ON, aiworker auto-allows any `session/request_permission` the upstream agent asks for. When OFF, every permission request is denied (use this for non-interactive contexts).
@@ -122,7 +122,7 @@ Response shape:
 {
   "name": "claude-code",
   "command": "npx",
-  "args": ["-y", "@zed-industries/claude-agent-acp"],
+  "args": ["-y", "@agentclientprotocol/claude-agent-acp"],
   "agentCapabilities": { "loadSession": false, "promptCapabilities": { "image": true } },
   "status": "OK",
   "elapsedMs": 1842

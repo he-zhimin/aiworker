@@ -708,7 +708,7 @@ public class ChannelMessageRouter {
                     inboundIdentity(pending.firstMessage));
             try {
                 String replyTarget = resolveReplyTarget(pending.firstMessage);
-                pending.adapter.sendMessage(replyTarget, "系统繁忙，请稍后再试");
+                sendReply(pending.adapter, pending.firstMessage, replyTarget, "系统繁忙，请稍后再试");
             } catch (Exception e) {
                 log.error("[{}] Failed to send busy message: {}", channelType, e.getMessage());
             }
@@ -913,7 +913,7 @@ public class ChannelMessageRouter {
         try {
             String replyTarget = resolveReplyTarget(entry.message());
             if (replyTarget != null) {
-                entry.adapter().sendMessage(replyTarget, text);
+                sendReply(entry.adapter(), entry.message(), replyTarget, text);
             }
         } catch (Exception e) {
             log.warn("[{}] Failed to send busy notice: {}",
@@ -969,7 +969,7 @@ public class ChannelMessageRouter {
         String originalRequester = pending.getUserId();
         boolean systemOriginated = originalRequester == null || "system".equals(originalRequester);
         if (systemOriginated || !originalRequester.equals(message.getSenderId())) {
-            adapter.sendMessage(replyTarget, systemOriginated
+            sendReply(adapter, message, replyTarget, systemOriginated
                     ? "⚠️ 该审批由系统/定时任务发起，请在管理端处理。"
                     : "⚠️ 只有原始请求者可以审批此操作。");
             log.warn("[{}] Approval resolve rejected: sender={} != requester={} (systemOriginated={})",
@@ -987,10 +987,11 @@ public class ChannelMessageRouter {
      * {@code true} (caller must abort) when the ids don't line up.
      */
     private boolean pendingIdMismatch(String userText, PendingApproval pending,
-                                      ChannelAdapter adapter, String replyTarget) {
+                                      ChannelAdapter adapter, ChannelMessage message,
+                                      String replyTarget) {
         String shortId = extractShortId(userText);
         if (shortId != null && !pending.getPendingId().startsWith(shortId)) {
-            adapter.sendMessage(replyTarget, "⚠️ 审批ID不匹配。当前待审批: "
+            sendReply(adapter, message, replyTarget, "⚠️ 审批ID不匹配。当前待审批: "
                     + pending.getPendingId().substring(0, Math.min(6, pending.getPendingId().length())));
             return true;
         }
@@ -1066,7 +1067,7 @@ public class ChannelMessageRouter {
 
                 if (isApproveCommand(userText)) {
                     // pendingId 校验：approve / deny 共用——命令带 shortId 时必须匹配当前 pending。
-                    if (pendingIdMismatch(userText, pending, adapter, replyTarget)) {
+                    if (pendingIdMismatch(userText, pending, adapter, message, replyTarget)) {
                         return;
                     }
                     // 身份校验：approve / deny 共用同一道门禁（群聊安全 + system/null fail-closed）。
@@ -1077,7 +1078,7 @@ public class ChannelMessageRouter {
                     ResolveOutcome consumeOutcome = approvalService.resolveAndConsume(
                             pending.getPendingId(), message.getSenderId());
                     if (consumeOutcome.isAlreadyResolved()) {
-                        adapter.sendMessage(replyTarget, "⚠️ 审批记录已过期或已被处理。");
+                        sendReply(adapter, message, replyTarget, "⚠️ 审批记录已过期或已被处理。");
                         return;
                     }
                     PendingApproval consumed = consumeOutcome.consumedSnapshot();
@@ -1091,7 +1092,7 @@ public class ChannelMessageRouter {
                 } else if (isDenyCommand(userText)) {
                     // pendingId 校验：与 approve 一致——命令带 shortId 时必须匹配当前 pending，
                     // 否则 /deny <其它ID> 会错误地拒绝当前 conversation 的 pending。
-                    if (pendingIdMismatch(userText, pending, adapter, replyTarget)) {
+                    if (pendingIdMismatch(userText, pending, adapter, message, replyTarget)) {
                         return;
                     }
                     // 身份校验：deny 与 approve 共用门禁。否则群里任意成员可拒绝/取消他人的
@@ -1104,14 +1105,14 @@ public class ChannelMessageRouter {
                     ResolveOutcome denyOutcome = approvalService.resolve(
                             pending.getPendingId(), message.getSenderId(), "denied");
                     if (denyOutcome.isAlreadyResolved()) {
-                        adapter.sendMessage(replyTarget, "⚠️ 审批记录已过期或已被处理。");
+                        sendReply(adapter, message, replyTarget, "⚠️ 审批记录已过期或已被处理。");
                         return;
                     }
                     conversationService.removeApprovalPlaceholders(conversationId);
                     String denyHint = "⛔ 已拒绝执行工具: " + pending.getToolName();
                     persistAndBroadcastApprovalHint(conversationId, denyHint,
                             "denied", pending.getPendingId(), pending.getToolName());
-                    adapter.sendMessage(replyTarget, denyHint);
+                    sendReply(adapter, message, replyTarget, denyHint);
                     log.info("[{}] Approval DENIED via IM command: pendingId={}, tool={}, msgRewritten={}",
                             adapter.getChannelType(), pending.getPendingId(), pending.getToolName(),
                             denyOutcome.messagesRewritten());
@@ -1139,7 +1140,7 @@ public class ChannelMessageRouter {
                     String cancelHint = "⛔ 审批已取消。将继续处理您的新消息。";
                     persistAndBroadcastApprovalHint(conversationId, cancelHint,
                             "cancelled", pending.getPendingId(), pending.getToolName());
-                    adapter.sendMessage(replyTarget, cancelHint);
+                    sendReply(adapter, message, replyTarget, cancelHint);
                     log.info("[{}] Approval auto-cancelled (non-approval message): pendingId={}",
                             adapter.getChannelType(), pending.getPendingId());
                     // Fall through to process the new message normally.
@@ -1254,6 +1255,14 @@ public class ChannelMessageRouter {
                     // still see it via the live broadcast).
                     final boolean relayNarration = channelConfigBoolean(
                             channelEntity, "stream_progress", true);
+                    // Per-turn budget for progress narration. Some channels have a
+                    // hard per-turn outbound quota (iLink WeChat: 10 messages per
+                    // inbound, 11th+ → ret=-2 "prepare failed"). Narration is only
+                    // a progress hint, so it must never consume the quota reserved
+                    // for the final reply and attachments.
+                    final int narrationBudget = adapter.maxNarrationMessagesPerTurn();
+                    final java.util.concurrent.atomic.AtomicInteger narrationSent =
+                            new java.util.concurrent.atomic.AtomicInteger();
                     // Shared accumulator: builds the segments/toolCalls metadata
                     // the Web console renders for history, mirrors events +
                     // deltas to live Web observers, and captures token usage +
@@ -1288,9 +1297,15 @@ public class ChannelMessageRouter {
                                     // its own outgoing message so the user sees progress mid-run.
                                     String narration = delta.content() != null ? delta.content().trim() : "";
                                     if (relayNarration && !narration.isEmpty() && replyTarget != null) {
+                                        if (narrationSent.get() >= narrationBudget) {
+                                            log.debug("[{}] Narration relay budget exhausted ({}/{}), dropping",
+                                                    channelType, narrationSent.get(), narrationBudget);
+                                            return;
+                                        }
                                         String publishable = narrationTracker.stageNarration(narration, delta.kind());
                                         if (publishable != null) {
-                                            relayNarrationSafely(adapter, replyTarget, publishable);
+                                            narrationSent.incrementAndGet();
+                                            relayNarrationSafely(adapter, message, replyTarget, publishable);
                                         }
                                     }
                                 }
@@ -1302,8 +1317,9 @@ public class ChannelMessageRouter {
                     // (before the final reply) unless it duplicates it.
                     String heldNarration = narrationTracker.settle(!reply.isBlank());
                     if (heldNarration != null && replyTarget != null
-                            && !heldNarration.equals(reply.trim())) {
-                        relayNarrationSafely(adapter, replyTarget, heldNarration);
+                            && !heldNarration.equals(reply.trim())
+                            && narrationSent.get() < narrationBudget) {
+                        relayNarrationSafely(adapter, message, replyTarget, heldNarration);
                     }
 
                     // The IM sync path bypasses FinalAnswerNode, so hallucinated
@@ -1360,7 +1376,7 @@ public class ChannelMessageRouter {
                         if (!isError) {
                             publishConversationCompletedEvent(agentId, conversationId, message.getContent(), reply, chatOrigin);
                         }
-                        adapter.renderAndSend(replyTarget, reply);
+                        renderReply(adapter, message, replyTarget, reply);
                         log.info("[{}] Reply sent to {}: {}chars",
                                 adapter.getChannelType(), replyTarget, reply.length());
 
@@ -1413,7 +1429,7 @@ public class ChannelMessageRouter {
             // 尝试发送错误提示
             try {
                 String errorTarget = resolveReplyTarget(message);
-                adapter.sendMessage(errorTarget, "抱歉，处理消息时出现错误：" + e.getMessage());
+                sendReply(adapter, message, errorTarget, "抱歉，处理消息时出现错误：" + e.getMessage());
             } catch (Exception sendErr) {
                 log.error("[{}] Failed to send error message: {}",
                         adapter.getChannelType(), sendErr.getMessage());
@@ -1489,7 +1505,7 @@ public class ChannelMessageRouter {
                                 ChannelConversationRotation.generationOf(targetConversation),
                                 queuedInOldSession);
                 if (replyTarget != null) {
-                    adapter.renderAndSend(replyTarget, confirmation);
+                    renderReply(adapter, message, replyTarget, confirmation);
                 }
                 if (!wakeText.isEmpty()) {
                     enqueueWakeText(message, adapter, channelEntity, targetConversation, wakeText);
@@ -1513,7 +1529,7 @@ public class ChannelMessageRouter {
             // consume it here: the confirmation overwrites the placeholder
             // bubble in place and the keepalive refresher is stopped.
             // Plain sendMessage would leave the placeholder dangling forever.
-            adapter.renderAndSend(replyTarget, reply);
+            renderReply(adapter, message, replyTarget, reply);
         }
         log.info("[{}] Magic command handled: {} conversationId={}, sender={}",
                 adapter.getChannelType(), command.type(), conversationId,
@@ -1811,9 +1827,10 @@ public class ChannelMessageRouter {
      * Send a progress narration as its own outgoing message. A failed send
      * must not abort the agent run — the final reply still goes out.
      */
-    private void relayNarrationSafely(ChannelAdapter adapter, String replyTarget, String narration) {
+    private void relayNarrationSafely(ChannelAdapter adapter, ChannelMessage message,
+                                      String replyTarget, String narration) {
         try {
-            adapter.renderAndSend(replyTarget, narration);
+            renderReply(adapter, message, replyTarget, narration);
         } catch (Exception sendErr) {
             log.warn("[{}] Narration relay failed (non-fatal): {}",
                     adapter.getChannelType(), sendErr.getMessage());
@@ -1919,7 +1936,7 @@ public class ChannelMessageRouter {
             }
             try {
                 String errorTarget = resolveReplyTarget(message);
-                streamingAdapter.sendMessage(errorTarget, "抱歉，流式处理失败：" + e.getMessage());
+                sendReply(streamingAdapter, message, errorTarget, "抱歉，流式处理失败：" + e.getMessage());
             } catch (Exception sendErr) {
                 log.error("[{}] Failed to send streaming error message: {}", channelType, sendErr.getMessage());
             }
@@ -1949,7 +1966,7 @@ public class ChannelMessageRouter {
         String approveHint = "✅ 已批准执行工具: " + consumed.getToolName();
         persistAndBroadcastApprovalHint(conversationId, approveHint,
                 "approved", consumed.getPendingId(), consumed.getToolName());
-        adapter.sendMessage(replyTarget, approveHint);
+        sendReply(adapter, triggerMessage, replyTarget, approveHint);
 
         // 清理 DB 中残留的审批占位消息
         conversationService.removeApprovalPlaceholders(conversationId);
@@ -1983,7 +2000,7 @@ public class ChannelMessageRouter {
                     replayResult.runtimeModel(), replayResult.runtimeProvider());
 
             // 发送回复
-            adapter.renderAndSend(replyTarget, reply);
+            renderReply(adapter, triggerMessage, replyTarget, reply);
 
             log.info("[{}] Replay completed: tool={}, replyLen={}",
                     adapter.getChannelType(), consumed.getToolName(), reply.length());
@@ -1991,7 +2008,7 @@ public class ChannelMessageRouter {
             log.error("[approval-replay] Replay failed: {}", e.getMessage(), e);
             String errHint = "❌ 工具执行失败: " + e.getMessage();
             persistAndBroadcastApprovalHint(conversationId, errHint, null, null, null);
-            adapter.sendMessage(replyTarget, errHint);
+            sendReply(adapter, triggerMessage, replyTarget, errHint);
         }
     }
 
@@ -2359,6 +2376,32 @@ public class ChannelMessageRouter {
             return message.getReplyToken();
         }
         return message.getChatId() != null ? message.getChatId() : message.getSenderId();
+    }
+
+    /**
+     * 本次入站消息的引用上下文：所有外发消息都带上它。
+     * <p>
+     * 有原生回复能力的渠道（飞书 / 企业微信 / Slack / QQ / Telegram）据此把消息
+     * 挂到用户那条消息上；其余渠道由适配器在正文前加「回复某某：原消息摘要」。
+     */
+    private SendContext replyContext(ChannelMessage message) {
+        return SendContext.forReply(ReplyReference.from(message));
+    }
+
+    /** 发送短消息（回执 / 审批提示 / 错误），附带入站消息引用。 */
+    private void sendReply(ChannelAdapter adapter, ChannelMessage message, String target, String content) {
+        if (target == null) {
+            return;
+        }
+        adapter.sendMessage(target, content, replyContext(message));
+    }
+
+    /** 渲染并发送回复，附带入站消息引用。 */
+    private void renderReply(ChannelAdapter adapter, ChannelMessage message, String target, String content) {
+        if (target == null) {
+            return;
+        }
+        adapter.renderAndSend(target, content, replyContext(message));
     }
 
     /**

@@ -67,6 +67,16 @@ public final class ToolLoopGuard {
     static final Set<String> IDEMPOTENT_TOOLS = Set.of(
             "read_file", "web_search", "extract_document_text", "extract_pdf_text");
 
+    /**
+     * Tools whose result depends on file contents that the model edits between
+     * calls, not on the call arguments. Re-rendering {@code decks/x/report.html}
+     * always passes the same {@code filePath}/{@code outputDir} while the HTML
+     * changes each round, so identical arguments do NOT mean "retrying blindly".
+     * These tools skip detector 1 and rely on the per-tool failure counter.
+     */
+    static final Set<String> CONTENT_DEPENDENT_TOOLS = Set.of(
+            "render_html_deck", "runSkillScript");
+
     /** Counter-key prefixes inside the stats map. */
     private static final String KEY_EXACT_FAILURE = "ef:";
     private static final String KEY_TOOL_FAILURE = "tf:";
@@ -134,7 +144,9 @@ public final class ToolLoopGuard {
             boolean failed = isFailure(result.responseData());
 
             if (failed) {
-                int exactCount = increment(stats, KEY_EXACT_FAILURE + signature);
+                int exactCount = CONTENT_DEPENDENT_TOOLS.contains(toolName)
+                        ? 0
+                        : increment(stats, KEY_EXACT_FAILURE + signature);
                 int toolCount = increment(stats, KEY_TOOL_FAILURE + toolName);
 
                 if (exactCount >= EXACT_FAILURE_HALT_AFTER) {

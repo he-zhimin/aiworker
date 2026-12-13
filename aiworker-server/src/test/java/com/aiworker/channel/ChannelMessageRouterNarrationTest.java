@@ -48,9 +48,9 @@ class ChannelMessageRouterNarrationTest {
         f.process("帮我查天气");
 
         InOrder inOrder = inOrder(f.adapter);
-        inOrder.verify(f.adapter).renderAndSend("reply-1", "我先查一下天气");
-        inOrder.verify(f.adapter).renderAndSend("reply-1", "再帮你汇总结果");
-        inOrder.verify(f.adapter).renderAndSend("reply-1", "今天北京晴,26 度。");
+        inOrder.verify(f.adapter).renderAndSend(eq("reply-1"), eq("我先查一下天气"), any(SendContext.class));
+        inOrder.verify(f.adapter).renderAndSend(eq("reply-1"), eq("再帮你汇总结果"), any(SendContext.class));
+        inOrder.verify(f.adapter).renderAndSend(eq("reply-1"), eq("今天北京晴,26 度。"), any(SendContext.class));
         f.verifyPersistedAssistantContent("今天北京晴,26 度。");
         f.verifyNoProcessingError();
     }
@@ -65,8 +65,8 @@ class ChannelMessageRouterNarrationTest {
 
         f.process("你好");
 
-        verify(f.adapter, times(1)).renderAndSend(anyString(), anyString());
-        verify(f.adapter).renderAndSend("reply-1", "最终答案");
+        verify(f.adapter, times(1)).renderAndSend(anyString(), anyString(), any(SendContext.class));
+        verify(f.adapter).renderAndSend(eq("reply-1"), eq("最终答案"), any(SendContext.class));
         f.verifyPersistedAssistantContent("最终答案");
     }
 
@@ -81,8 +81,8 @@ class ChannelMessageRouterNarrationTest {
 
         f.process("帮我查天气");
 
-        verify(f.adapter, never()).renderAndSend("reply-1", "我先查一下天气");
-        verify(f.adapter).renderAndSend("reply-1", "今天晴。");
+        verify(f.adapter, never()).renderAndSend(eq("reply-1"), eq("我先查一下天气"), any(SendContext.class));
+        verify(f.adapter).renderAndSend(eq("reply-1"), eq("今天晴。"), any(SendContext.class));
         f.verifyPersistedAssistantContent("今天晴。");
     }
 
@@ -91,14 +91,14 @@ class ChannelMessageRouterNarrationTest {
     void narrationSendFailureIsNonFatal() throws Exception {
         Fixture f = new Fixture();
         doThrow(new RuntimeException("boom"))
-                .when(f.adapter).renderAndSend("reply-1", "我先查一下天气");
+                .when(f.adapter).renderAndSend(eq("reply-1"), eq("我先查一下天气"), any(SendContext.class));
         f.streamReturns(
                 StreamDelta.segmentOnly("我先查一下天气", null),
                 StreamDelta.persistOnly("今天晴。", null));
 
         f.process("帮我查天气");
 
-        verify(f.adapter).renderAndSend("reply-1", "今天晴。");
+        verify(f.adapter).renderAndSend(eq("reply-1"), eq("今天晴。"), any(SendContext.class));
         f.verifyPersistedAssistantContent("今天晴。");
         f.verifyNoProcessingError();
     }
@@ -117,8 +117,8 @@ class ChannelMessageRouterNarrationTest {
 
         f.process("各会议室的环境情况");
 
-        verify(f.adapter, never()).renderAndSend("reply-1", rehearsal);
-        verify(f.adapter).renderAndSend("reply-1", "接口返回为空，所有会议室均无环境数据。");
+        verify(f.adapter, never()).renderAndSend(eq("reply-1"), eq(rehearsal), any(SendContext.class));
+        verify(f.adapter).renderAndSend(eq("reply-1"), eq("接口返回为空，所有会议室均无环境数据。"), any(SendContext.class));
         f.verifyPersistedAssistantContent("接口返回为空，所有会议室均无环境数据。");
         f.verifyNoProcessingError();
     }
@@ -136,7 +136,7 @@ class ChannelMessageRouterNarrationTest {
 
         f.process("查一下状态");
 
-        verify(f.adapter).renderAndSend("reply-1", "我先调用工具查询状态：");
+        verify(f.adapter).renderAndSend(eq("reply-1"), eq("我先调用工具查询状态："), any(SendContext.class));
     }
 
     @Test
@@ -153,9 +153,9 @@ class ChannelMessageRouterNarrationTest {
 
         f.process("帮我查天气");
 
-        verify(f.adapter, never()).renderAndSend("reply-1", "我先查一下天气");
-        verify(f.adapter).renderAndSend("reply-1", "查到了，整理结果");
-        verify(f.adapter).renderAndSend("reply-1", "今天晴。");
+        verify(f.adapter, never()).renderAndSend(eq("reply-1"), eq("我先查一下天气"), any(SendContext.class));
+        verify(f.adapter).renderAndSend(eq("reply-1"), eq("查到了，整理结果"), any(SendContext.class));
+        verify(f.adapter).renderAndSend(eq("reply-1"), eq("今天晴。"), any(SendContext.class));
     }
 
     @Test
@@ -168,7 +168,7 @@ class ChannelMessageRouterNarrationTest {
 
         f.process("你好");
 
-        verify(f.adapter).renderAndSend("reply-1", "答案第一段。答案第二段。");
+        verify(f.adapter).renderAndSend(eq("reply-1"), eq("答案第一段。答案第二段。"), any(SendContext.class));
         f.verifyPersistedAssistantContent("答案第一段。答案第二段。");
     }
 
@@ -233,7 +233,7 @@ class ChannelMessageRouterNarrationTest {
 
         /** processMessage swallows failures into a generic error reply — assert none fired. */
         void verifyNoProcessingError() {
-            verify(adapter, never()).sendMessage(anyString(), contains("处理消息时出现错误"));
+            verify(adapter, never()).sendMessage(anyString(), contains("处理消息时出现错误"), any(SendContext.class));
         }
     }
 }

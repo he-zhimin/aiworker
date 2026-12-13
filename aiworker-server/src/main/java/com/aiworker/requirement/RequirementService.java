@@ -46,7 +46,12 @@ public class RequirementService {
     }
 
     public record RequirementDraft(String title, String description, Long projectId, String source,
-                                   Long conversationId, Long workflowId) {
+                                   Long conversationId, Long workflowId,
+                                   String baseBranch, String workBranch, String repositoryBranches) {
+        public RequirementDraft(String title, String description, Long projectId, String source,
+                                Long conversationId, Long workflowId) {
+            this(title, description, projectId, source, conversationId, workflowId, null, null, null);
+        }
     }
 
     public record IssueImport(String source, String externalId, String url, String title,
@@ -78,6 +83,9 @@ public class RequirementService {
         requirement.setOwnerId(ownerId);
         requirement.setConversationId(draft.conversationId());
         requirement.setWorkflowId(draft.workflowId());
+        requirement.setBaseBranch(draft.baseBranch());
+        requirement.setWorkBranch(draft.workBranch());
+        requirement.setRepositoryBranches(draft.repositoryBranches());
         requirement.setCreateTime(now);
         requirement.setUpdateTime(now);
         requirement.setDeleted(0);

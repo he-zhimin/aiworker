@@ -15,6 +15,8 @@ import com.aiworker.workspace.core.service.ChatUploadLocationResolver;
 import com.aiworker.channel.ChannelMessageRouter;
 import com.aiworker.channel.ExponentialBackoff;
 import com.aiworker.channel.ProvisionalContentTracker;
+import com.aiworker.channel.ReplyReference;
+import com.aiworker.channel.SendContext;
 import com.aiworker.channel.StreamingChannelAdapter;
 import com.aiworker.channel.media.GeneratedFileScrubber;
 import com.aiworker.channel.media.MediaSource;
@@ -3740,6 +3742,43 @@ public class FeishuChannelAdapter extends AbstractChannelAdapter implements Stre
         }
         splitTextForFeishu(content, MAX_TEXT_MESSAGE_CHARS)
                 .forEach(c -> sendOneTextChunk(targetId, c));
+    }
+
+    @Override
+    public boolean supportsNativeReply() {
+        return true;
+    }
+
+    /**
+     * 带引用上下文发送：飞书用 reply API 把消息挂到入站消息上，
+     * 这样每条外发消息都能看到「回复的是哪条」。
+     */
+    @Override
+    public void renderAndSend(String targetId, String content, SendContext ctx) {
+        String quoteTarget = quoteTargetOf(ctx);
+        if (quoteTarget == null) {
+            renderAndSend(targetId, content);
+            return;
+        }
+        sendMessageWithQuote(targetId, filterOutboundContent(content), quoteTarget);
+    }
+
+    @Override
+    public void sendMessage(String targetId, String content, SendContext ctx) {
+        String quoteTarget = quoteTargetOf(ctx);
+        if (quoteTarget == null) {
+            sendMessage(targetId, content);
+            return;
+        }
+        sendMessageWithQuote(targetId, content, quoteTarget);
+    }
+
+    private static String quoteTargetOf(SendContext ctx) {
+        ReplyReference ref = ctx == null ? null : ctx.replyReference();
+        if (ref == null || ref.messageId() == null || ref.messageId().isBlank()) {
+            return null;
+        }
+        return ref.messageId();
     }
 
     private void sendMessageWithQuote(String targetId, String content, String quoteTarget) {

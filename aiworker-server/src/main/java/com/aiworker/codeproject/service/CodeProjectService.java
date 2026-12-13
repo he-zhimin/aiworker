@@ -2,17 +2,26 @@ package com.aiworker.codeproject.service;
 
 import com.aiworker.agent.AgentService;
 import com.aiworker.agent.model.AgentEntity;
+import com.aiworker.codeproject.api.GitConnectionResult;
 import com.aiworker.codeproject.model.CodeProjectEntity;
 import com.aiworker.codeproject.repository.CodeProjectMapper;
 import com.aiworker.domain.model.BusinessDomainEntity;
 import com.aiworker.domain.repository.BusinessDomainMapper;
 import com.aiworker.exception.aiworkerException;
+import com.aiworker.security.credentials.CredentialCipher;
+import com.aiworker.security.credentials.CredentialResolver;
+import com.aiworker.workflow.runtime.GitCommandRunner;
+import com.aiworker.workspace.core.config.WorkspaceDefaults;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.file.Path;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -26,15 +35,42 @@ import java.util.List;
 @Service
 public class CodeProjectService {
 
+    private static final long DEFAULT_CONNECTION_TIMEOUT_SECONDS = 15;
+
     private final CodeProjectMapper mapper;
     private final AgentService agentService;
     private final BusinessDomainMapper domains;
+    private final CredentialCipher cipher;
+    private final CredentialResolver credentials;
+    private final GitCommandRunner git;
+    private final boolean allowLocalRepositories;
+    private final long connectionTimeoutSeconds;
 
     public CodeProjectService(CodeProjectMapper mapper, AgentService agentService,
                               BusinessDomainMapper domains) {
+        this(mapper, agentService, domains, new CredentialCipher("", ""));
+    }
+
+    public CodeProjectService(CodeProjectMapper mapper, AgentService agentService,
+                              BusinessDomainMapper domains, CredentialCipher cipher) {
+        this(mapper, agentService, domains, cipher, new CredentialResolver(), new GitCommandRunner(),
+                false, DEFAULT_CONNECTION_TIMEOUT_SECONDS);
+    }
+
+    @Autowired
+    public CodeProjectService(CodeProjectMapper mapper, AgentService agentService,
+                              BusinessDomainMapper domains, CredentialCipher cipher,
+                              CredentialResolver credentials, GitCommandRunner git,
+                              @Value("${aiworker.workflow.git.allow-local-repos:false}") boolean allowLocalRepositories,
+                              @Value("${aiworker.code-project.connection-timeout-seconds:15}") long connectionTimeoutSeconds) {
         this.mapper = mapper;
         this.agentService = agentService;
         this.domains = domains;
+        this.cipher = cipher;
+        this.credentials = credentials;
+        this.git = git;
+        this.allowLocalRepositories = allowLocalRepositories;
+        this.connectionTimeoutSeconds = connectionTimeoutSeconds;
     }
 
     /**
@@ -83,6 +119,25 @@ public class CodeProjectService {
                 .last("LIMIT 1"));
     }
 
+    /** Resolve a code project by repository URL within one workspace. */
+    public CodeProjectEntity findByWorkspaceAndRepoUrl(long workspaceId, String repoUrl) {
+        if (repoUrl == null || repoUrl.isBlank()) return null;
+        List<BusinessDomainEntity> workspaceDomains = domains.selectList(
+                new LambdaQueryWrapper<BusinessDomainEntity>()
+                        .eq(BusinessDomainEntity::getWorkspaceId, workspaceId));
+        if (workspaceDomains == null || workspaceDomains.isEmpty()) return null;
+        List<Long> domainIds = workspaceDomains.stream()
+                .map(BusinessDomainEntity::getId)
+                .filter(java.util.Objects::nonNull)
+                .toList();
+        if (domainIds.isEmpty()) return null;
+        return mapper.selectOne(new LambdaQueryWrapper<CodeProjectEntity>()
+                .in(CodeProjectEntity::getBusinessDomainId, domainIds)
+                .eq(CodeProjectEntity::getRepoUrl, repoUrl)
+                .eq(CodeProjectEntity::getDeleted, 0)
+                .last("LIMIT 1"));
+    }
+
     public CodeProjectEntity findDefault(Long businessDomainId) {
         return mapper.selectOne(new LambdaQueryWrapper<CodeProjectEntity>()
                 .eq(CodeProjectEntity::getBusinessDomainId, businessDomainId)
@@ -96,9 +151,53 @@ public class CodeProjectService {
         return id == null ? null : mapper.selectById(id);
     }
 
+    /** Workspace owning the project; falls back to the configured default workspace. */
+    public long workspaceIdOf(CodeProjectEntity project) {
+        long fallback = WorkspaceDefaults.orDefault(null);
+        if (project == null || project.getBusinessDomainId() == null) return fallback;
+        BusinessDomainEntity domain = domains.selectById(project.getBusinessDomainId());
+        return domain != null && domain.getWorkspaceId() != null ? domain.getWorkspaceId() : fallback;
+    }
+
+    /** Probes the repository with the same credentials a workflow run would use. */
+    public GitConnectionResult testConnection(Long id, long workspaceId) {
+        CodeProjectEntity project = requireInWorkspace(id, workspaceId);
+        String repoUrl = project.getRepoUrl();
+        if (repoUrl == null || repoUrl.isBlank()) {
+            return new GitConnectionResult(false, "repository url is not configured", null);
+        }
+        boolean https = repoUrl.startsWith("https://");
+        boolean local = allowLocalRepositories && repoUrl.startsWith("file://");
+        if (!https && !local) {
+            return new GitConnectionResult(false, "unsupported repository url: only https is allowed", null);
+        }
+        String token = credentials.gitToken(workspaceId, project.getId());
+        Path workingDir = Path.of(System.getProperty("java.io.tmpdir"));
+        if (project.getLocalPath() != null && !project.getLocalPath().isBlank()
+                && java.nio.file.Files.isDirectory(Path.of(project.getLocalPath()))) {
+            workingDir = Path.of(project.getLocalPath());
+        }
+        try {
+            String output = git.run(workingDir, List.of("git", "ls-remote", "--heads", repoUrl),
+                    token, Duration.ofSeconds(connectionTimeoutSeconds));
+            long heads = output.lines().filter(line -> !line.isBlank()).count();
+            return new GitConnectionResult(true, "repository reachable", (int) heads);
+        } catch (IllegalStateException e) {
+            return new GitConnectionResult(false, GitCommandRunner.redact(e.getMessage(), token), null);
+        }
+    }
+
     @Transactional
     public CodeProjectEntity create(CodeProjectEntity project) {
+        return create(project, project.getGitToken());
+    }
+
+    @Transactional
+    public CodeProjectEntity create(CodeProjectEntity project, String plainToken) {
         validateRequired(project);
+        if (plainToken != null && !plainToken.isBlank()) {
+            project.setGitTokenCipher(encryptToken(plainToken));
+        }
         if (findByDomainAndSlug(project.getBusinessDomainId(), project.getSlug()) != null) {
             throw new aiworkerException("业务域 " + project.getBusinessDomainId()
                     + " 下已存在代码项目 slug：" + project.getSlug());
@@ -120,6 +219,15 @@ public class CodeProjectService {
     /** 部分更新：null 字段保持不变；显式把 isDefault 设为 true 会清掉同域其他默认。 */
     @Transactional
     public CodeProjectEntity update(Long id, CodeProjectEntity patch) {
+        return update(id, patch, patch.getGitToken());
+    }
+
+    /**
+     * @param plainToken null = keep stored credential, blank = clear,
+     *                   masked echo = keep, any other value = rotate
+     */
+    @Transactional
+    public CodeProjectEntity update(Long id, CodeProjectEntity patch, String plainToken) {
         CodeProjectEntity existing = getById(id);
         if (existing == null || Integer.valueOf(1).equals(existing.getDeleted())) {
             throw new aiworkerException("代码项目不存在：id=" + id);
@@ -137,9 +245,16 @@ public class CodeProjectService {
         if (patch.getRepoUrl() != null) existing.setRepoUrl(patch.getRepoUrl());
         if (patch.getVcs() != null) existing.setVcs(patch.getVcs());
         if (patch.getDefaultBranch() != null) existing.setDefaultBranch(patch.getDefaultBranch());
+        if (patch.getSourceBranch() != null) existing.setSourceBranch(patch.getSourceBranch());
+        if (patch.getIntegrateBranch() != null) existing.setIntegrateBranch(patch.getIntegrateBranch());
+        if (patch.getTargetBranch() != null) existing.setTargetBranch(patch.getTargetBranch());
         if (patch.getProvider() != null) existing.setProvider(patch.getProvider());
         if (patch.getProviderApiBase() != null) existing.setProviderApiBase(patch.getProviderApiBase());
         if (patch.getProviderProjectRef() != null) existing.setProviderProjectRef(patch.getProviderProjectRef());
+        if (patch.getGitUsername() != null) existing.setGitUsername(patch.getGitUsername());
+        if (plainToken != null && !cipher.isMasked(plainToken)) {
+            existing.setGitTokenCipher(plainToken.isBlank() ? null : encryptToken(plainToken));
+        }
         if (patch.getBuildSystem() != null) existing.setBuildSystem(patch.getBuildSystem());
         if (patch.getBuildCommand() != null) existing.setBuildCommand(patch.getBuildCommand());
         if (patch.getTestCommand() != null) existing.setTestCommand(patch.getTestCommand());
@@ -219,6 +334,14 @@ public class CodeProjectService {
 
     // ==================== 内部 ====================
 
+    private String encryptToken(String plainToken) {
+        try {
+            return cipher.encrypt(plainToken);
+        } catch (IllegalStateException e) {
+            throw new aiworkerException(400, e.getMessage());
+        }
+    }
+
     private void validateRequired(CodeProjectEntity project) {
         if (project.getBusinessDomainId() == null) {
             throw new aiworkerException("代码项目缺少 businessDomainId");
@@ -240,6 +363,11 @@ public class CodeProjectService {
         if (project.getVcs() == null || project.getVcs().isBlank()) project.setVcs("git");
         if (project.getProvider() == null || project.getProvider().isBlank()) project.setProvider("none");
         if (project.getBuildSystem() == null || project.getBuildSystem().isBlank()) project.setBuildSystem("none");
+        String baseline = project.getDefaultBranch() == null || project.getDefaultBranch().isBlank()
+                ? "main" : project.getDefaultBranch();
+        if (project.getSourceBranch() == null || project.getSourceBranch().isBlank()) project.setSourceBranch(baseline);
+        if (project.getTargetBranch() == null || project.getTargetBranch().isBlank()) project.setTargetBranch(baseline);
+        if (project.getIntegrateBranch() == null || project.getIntegrateBranch().isBlank()) project.setIntegrateBranch("dev");
         if (project.getTimeoutSecs() == null || project.getTimeoutSecs() <= 0) project.setTimeoutSecs(600);
         if (project.getEnabled() == null) project.setEnabled(1);
         project.setDeleted(0);

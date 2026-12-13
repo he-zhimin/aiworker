@@ -61,7 +61,6 @@ public class RunRepositoryService {
         validateAll(repos);
         Path runDir = runWorkspace.ensure(workspaceId, runId);
         Path reposDir = prepareReposDir(runDir, workspaceId, runId);
-        String token = credentials.gitToken(workspaceId);
         List<Path> checkedOut = new ArrayList<>(repos.size());
         for (RepositorySpec repo : repos) {
             Path target = reposDir.resolve(repo.name());
@@ -73,6 +72,7 @@ public class RunRepositoryService {
                 List<String> clone = new ArrayList<>(List.of("git", "clone", "--quiet"));
                 clone.add(repo.url());
                 clone.add(target.toString());
+                String token = credentials.gitToken(workspaceId, repo.url());
                 git.run(runDir, clone, token, timeout);
                 if (repo.ref() != null && !repo.ref().isBlank()) {
                     git.run(target, List.of("git", "checkout", "--detach", "--quiet", repo.ref()),

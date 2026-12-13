@@ -1730,6 +1730,13 @@ public class WeComChannelAdapter extends AbstractChannelAdapter implements Strea
     }
 
     @Override
+    public boolean supportsNativeReply() {
+        // 回复绑定入站 frame（aibot_respond_msg / reply_stream），企业微信客户端
+        // 会把它显示为对该条消息的应答
+        return true;
+    }
+
+    @Override
     public void sendMessage(String targetId, String content) {
         if (webSocket == null) {
             log.warn("[wecom] Channel not started, cannot send message");

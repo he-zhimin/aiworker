@@ -13,7 +13,7 @@
       :current-conversation-id="currentConversationId"
       :agents="agents"
       :selected-agent-id="selectedAgentId"
-      :locked-agent="false"
+      :locked-agent="lockedAgentMode"
       :allow-all-agents="true"
       :agent-filter-value="allAgentsFilter ? ALL_AGENTS : selectedAgentId"
       :collapsed="convPanelCollapsed"
@@ -336,6 +336,12 @@ import { CHAT_SESSION_KEY, type ChatSessionRef } from '@/composables/chatSession
 import { reconstructErrorInfo } from '@/types/chatError'
 import { mergeRecentPage, extractMessages } from '@/utils/messageReconcile'
 import { locateMessageInHistory, type MessageLocationResult } from '@/utils/messageNavigation'
+import {
+  ALL_AGENTS,
+  filterConversationsByAgent,
+  scopeForAllAgents,
+  scopeForPickedAgent,
+} from '@/utils/agentScope'
 import type { Conversation, Agent, ModelConfig, ProviderInfo, ActiveModelsInfo, ChatAttachment, MessageContentPart, Message, ToolCallMeta, StreamPhase } from '@/types'
 
 // 导入组件化组件
@@ -442,21 +448,29 @@ const inputText = ref('')
 // 进入时由 URL 的 locked=1 开启；在会话内切换员工同样保持该视角，让列表跟随
 // 新员工。侧边栏的「查看全部」可退出，回到全工作区会话列表。
 const lockedAgentMode = ref(false)
-const ALL_AGENTS = '__all__'
 // 员工筛选框的「全部员工」模式：会话列表不按员工过滤。
 const allAgentsFilter = ref(false)
 // 路由水合的单调序号：async hydrate 里有 await（工作区切换、拉消息），
 // 期间用户可能又切了员工/会话。只有最新一次水合允许写回选中态，
 // 防止旧导航的迟到结果把新选择覆盖回去（表现为「切员工有时不生效」）。
 let hydrateSeq = 0
+// 用户刚在员工下拉里选定的员工。切换员工依赖 watcher 里的 router.replace
+// 异步同步 URL；在此期间可能还有一条更早的「打开旧会话」导航落地，它带着
+// 旧 agentId 反向水合，表现就是「切过去闪一下又跳回会话里的员工」。
+// URL 跟上新选择之前，先忽略不匹配的 agentId 水合。
+let pendingAgentPick: string | null = null
+// ChatConsole 被 keep-alive 缓存后可能同时存在多个实例（切换工作区/进出对话页），
+// 非当前可见实例里的 watcher 仍会响应 route.query 变化，并用它自己的旧状态
+// 反向 router.replace，导致切换员工后 URL/选中态被旧实例拉回去（闪回）。
+// 只有激活中的实例才允许同步/水合路由。
+let viewActive = true
+// 会话列表请求序号：工作区切换后旧请求可能迟到，只接受最新一次结果。
+let conversationsSeq = 0
 
 // 左侧会话列表跟随顶部员工下拉框：具体员工只展示其对话；全部员工展示全部。
-const visibleConversations = computed(() => {
-  if (allAgentsFilter.value || !selectedAgentId.value) return conversations.value
-  return conversations.value.filter(
-    c => c.agentId != null && String(c.agentId) === String(selectedAgentId.value),
-  )
-})
+const visibleConversations = computed(() =>
+  filterConversationsByAgent(conversations.value, selectedAgentId.value, allAgentsFilter.value),
+)
 const modelSaving = ref(false)
 // Monotonic counter for in-flight setModel PUTs. The finally handler
 // only clears modelSaving when its captured seq is still the latest, so a
@@ -530,16 +544,28 @@ function onHeaderMenuSelect(item: DropdownMenuItem) {
   else if (item.key === 'clear') clearMessages()
 }
 
+/** 应用一组员工视角状态（列表过滤方式 + 是否显示侧边栏退出条）。 */
+function applyAgentScope(scope: { allAgentsFilter: boolean; lockedAgentMode: boolean }) {
+  allAgentsFilter.value = scope.allAgentsFilter
+  lockedAgentMode.value = scope.lockedAgentMode
+}
+
 async function onAgentPicked(value: string | number | null) {
   if (value != null && String(value) === ALL_AGENTS) {
-    allAgentsFilter.value = true
     // 「全部员工」本身就是全量视角，退出员工视角，避免侧边栏残留「查看全部」出口。
-    lockedAgentMode.value = false
+    applyAgentScope(scopeForAllAgents())
     return
   }
-  allAgentsFilter.value = false
   if (value == null) return
+  // 选定了具体员工 → 列表切到该员工（历史会话跟随员工），并进入员工视角。
+  // 即便选的就是当前员工也要应用：否则「全部员工」视角下选回同一个员工时，
+  // 列表已按员工过滤却没有退出条，两个标志位会脱节。
+  applyAgentScope(scopeForPickedAgent())
   if (String(value) === String(selectedAgentId.value)) return
+
+  // 记录本次用户选择：在 URL 同步到新 agentId 之前，任何更早导航的
+  // 水合都不能把选中员工改回旧值（否则会闪一下跳回会话里的员工）。
+  pendingAgentPick = String(value)
 
   const target = agents.value.find(a => a.id != null && String(a.id) === String(value))
   const targetWs = target?.workspaceId ? String(target.workspaceId) : ''
@@ -553,8 +579,15 @@ async function onAgentPicked(value: string | number | null) {
     // watcher 触发的 hydrate 可能先一步完成工作区切换 —— 两者都必须看到
     // 同一个目标员工，否则会出现「切了员工但界面又跳回旧员工」的偶发问题。
     currentConversationId.value = ''
+    // 切到其他工作区的员工时也必须清空消息面板：否则工作区 key 未变化
+    // （或重挂载被延迟）时，顶部员工已切换、中间还停留在上一个员工的对话内容。
+    messages.value = []
+    resetMessagePage()
+    messageNavigationSeq++
+    pendingMessageTarget = null
+    messageNavigationNotice.value = ''
     selectedAgentId.value = value
-    lockedAgentMode.value = true
+    applyAgentScope(scopeForPickedAgent())
     await router.replace({ path: '/chat', query: { agentId: String(value), locked: '1' } })
     // hydrate 的 route watcher 可能已经切过工作区；这里再检查一次，避免重复切换
     // 触发第二次重挂载。
@@ -568,14 +601,17 @@ async function onAgentPicked(value: string | number | null) {
   // 会读成「没反应」。因此这里保持员工过滤（lockedAgentMode=true），
   // 让 visibleConversations 立即以新员工为条件重算；需要看全部会话时
   // 走侧边栏的「查看全部」(exitAgentScope) 退出该视角。
-  lockedAgentMode.value = true
+  applyAgentScope(scopeForPickedAgent())
   selectedAgentId.value = value
   newConversation()
 }
 
 /** 退出「只看当前员工会话」的视角，回到全部会话列表。 */
 function exitAgentScope() {
-  lockedAgentMode.value = false
+  // 侧边栏的「查看全部」必须真的让列表回到全量：visibleConversations 只在
+  // allAgentsFilter 为真时放弃按员工过滤，所以这里必须同时打开「全部员工」
+  // 视角，否则退出条点了列表仍按员工过滤（读起来就是「按钮没用」）。
+  applyAgentScope(scopeForAllAgents())
 }
 
 function selectModel(value: string) {
@@ -1550,6 +1586,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  viewActive = false
   window.removeEventListener('mc:chat-shortcut', handleChatShortcut)
   document.removeEventListener('click', handleCodeCopy)
   disposeECharts()
@@ -1573,6 +1610,16 @@ onBeforeUnmount(() => {
 })
 
 onDeactivated(() => {
+  // 先标记失活：下面的 resetForNewConversation 会触发状态 watcher，
+  // 失活实例不能再改写全局路由。
+  viewActive = false
+  // 关键：把「刚选的员工」标记清掉。跨工作区切换员工时，本实例会先写入
+  // pendingAgentPick，再切工作区；若失活发生在 URL watcher 消费它之前，
+  // 这个标记会跟着实例一起被 keep-alive 缓存下来。以后本工作区被重新激活时，
+  // hydrate 会因 routeAgentId !== pendingAgentPick 直接 return，导致选中员工
+  // 永远停在旧值（顶部员工名不刷新、左侧列表按旧员工过滤成空列表），
+  // 而地址栏却是新员工 —— 即「闪回 / 不跟随」。失活即作废该标记。
+  pendingAgentPick = null
   if (activityPollTimer !== null) {
     clearInterval(activityPollTimer)
     activityPollTimer = null
@@ -1590,6 +1637,10 @@ onDeactivated(() => {
 })
 
 onActivated(async () => {
+  viewActive = true
+  // 缓存实例恢复时，路由才是唯一可信来源：清掉可能残留的「刚选员工」标记，
+  // 否则它会挡住下面按 URL 的补水合（见 onDeactivated 中的说明）。
+  pendingAgentPick = null
   document.addEventListener('click', handleCodeCopy)
   startECharts()
   startKatex()
@@ -1599,7 +1650,32 @@ onActivated(async () => {
   // agent created/edited/deleted elsewhere (e.g. the Employees page) never
   // reached this component's own `agents` list otherwise, and stayed
   // invisible in the picker until a full page reload forced a fresh mount.
-  await loadAgents()
+  // 失活期间可能切了工作区/员工：激活时同时刷新员工和会话列表，
+  // 否则左侧列表要等下一次 4s 轮询才会跟上，表现为「切了员工会话没跟着变」。
+  await Promise.all([loadAgents(), loadConversations()])
+  // 失活期间路由可能已经变了（例如从员工页点了另一个员工的「对话」），
+  // 那时 watcher 因 viewActive=false 被跳过，激活后补一次水合。
+  if (viewActive) {
+    const routeAgentId = route.query.agentId ? String(route.query.agentId) : ''
+    const routeConvId = String(route.query.conversationId || '')
+    const stateAgentId = String(selectedAgentId.value ?? '')
+    if ((routeAgentId && routeAgentId !== stateAgentId)
+        || (routeConvId && routeConvId !== currentConversationId.value)) {
+      await hydrateStateFromRoute()
+    }
+    // 员工入口语义是「该员工的新对话」（URL 只有 agentId、没有 conversationId）。
+    // 切回曾被缓存的工作区时，keep-alive 会把上一次的实例连同旧会话一起还原；
+    // 若旧会话属于别的员工，就会出现「员工/URL 已切换、中间还是旧对话内容」。
+    // 此时必须清掉缓存会话，为 URL 指定的员工开一个新对话。
+    const cachedConv = conversations.value.find(c => c.conversationId === currentConversationId.value)
+    const cachedAgentId = cachedConv?.agentId != null ? String(cachedConv.agentId) : ''
+    const staleAgent = cachedAgentId
+      ? cachedAgentId !== routeAgentId
+      : (stateAgentId !== '' && stateAgentId !== routeAgentId)
+    if (routeAgentId && !routeConvId && currentConversationId.value && staleAgent) {
+      newConversation()
+    }
+  }
   activityPollTimer = window.setInterval(pollActivity, ACTIVITY_POLL_MS)
   elapsedTickTimer = window.setInterval(() => {
     if (activeCronRuns.value.length > 0) elapsedNow.value = Date.now()
@@ -1942,8 +2018,12 @@ function recomputePromptFlags() {
 watch([providers, activeModels], recomputePromptFlags, { deep: true })
 
 async function loadConversations() {
+  const seq = ++conversationsSeq
   try {
     const res: any = await conversationApi.list()
+    // 切工作区/切员工时可能有多个请求并发（激活、4s 轮询、手动刷新），
+    // 只接受最后一次请求的结果，避免旧工作区的迟到响应覆盖新列表。
+    if (seq !== conversationsSeq) return
     conversations.value = res.data || []
   } catch (e) {
     mcToast.error(t('chat.loadConversationsFailed'))
@@ -2012,8 +2092,18 @@ async function loadOlderMessagePage(
 }
 
 async function hydrateStateFromRoute() {
+  // 失活（keep-alive 缓存）实例不参与路由水合，避免旧状态回写。
+  if (!viewActive) return
   const seq = ++hydrateSeq
-  let agentId = route.query.agentId ? String(route.query.agentId) : ''
+  // 用户刚选了员工时，URL 里可能还残留上一个 agentId（syncRouteState 的
+  // router.replace 尚未落地）。此时若把旧 agentId 写回选中态，就会覆盖用户
+  // 的选择，表现为切员工后「闪一下又跳回会话里的员工」。等 URL 跟上再水合。
+  const routeAgentId = route.query.agentId ? String(route.query.agentId) : ''
+  if (pendingAgentPick) {
+    if (routeAgentId !== pendingAgentPick) return
+    pendingAgentPick = null
+  }
+  let agentId = routeAgentId
   let conversationId = String(route.query.conversationId || '')
   const routeMessageId = route.query.messageId ? String(route.query.messageId) : ''
   if (routeMessageId && conversationId) {
@@ -2059,11 +2149,34 @@ async function hydrateStateFromRoute() {
     selectedAgentId.value = agentId
   }
 
+  // 员工视角（URL 带 locked=1）必须在下面任何 await 之前落定。
+  // syncRouteState 由 selectedAgentId / currentConversationId / lockedAgentMode
+  // 的 watcher 触发：若等到水合末尾才设置 lockedAgentMode，中途的 await
+  // （拉消息、拉状态）会让 watcher 用「还没进员工视角」的旧值重写 URL，
+  // locked=1 被抹掉、退出条随之消失，但列表仍按员工过滤 —— 标志位脱节。
+  //
+  // 反过来，URL 不带 locked 时不能动 allAgentsFilter：用户主动选过「全部员工」
+  // 后它是 true，而 syncRouteState 不会写 locked；若强行改回 false，
+  // 列表会被重新按员工过滤，表现为「点了全部员工又跳回某个员工」。
+  if (route.query.locked === '1' && !!agentId) {
+    applyAgentScope(scopeForPickedAgent())
+  } else {
+    lockedAgentMode.value = false
+  }
+
   if (conversationId && conversationId !== currentConversationId.value) {
     const matchedConversation = conversations.value.find(conv => conv.conversationId === conversationId)
     if (matchedConversation) {
-      await selectConversation(matchedConversation, true)
-      if (seq !== hydrateSeq) return
+      // URL 里的员工与这条会话所属员工不一致（切换员工过程中的中间态）：
+      // 以 URL 指定的员工为准开新会话，绝不能把它改回会话里的员工，
+      // 否则表现就是「切完员工闪一下又跳回会话中的员工」。
+      if (agentId && matchedConversation.agentId != null
+          && String(matchedConversation.agentId) !== agentId) {
+        newConversation()
+      } else {
+        await selectConversation(matchedConversation, true)
+        if (seq !== hydrateSeq) return
+      }
     } else {
       // 会话不在已加载列表中（可能来自 Sessions 页面跳转），尝试加载最新一页消息
       currentConversationId.value = conversationId
@@ -2098,10 +2211,8 @@ async function hydrateStateFromRoute() {
     selectedAgentId.value = agents.value[0].id
   }
 
-  // 从员工入口进入（/chat?agentId=X&locked=1）时进入该员工的会话视角：
-  // 左侧只显示该员工的会话。会话内切换员工时该视角保持（见 onAgentPicked），
-  // 退出视角时 URL 由 syncRouteState 去掉 locked。刷新/路由同步时以 URL 为准。
-  lockedAgentMode.value = route.query.locked === '1' && !!agentId
+  // 员工视角已在 await 之前按 URL 落定（见上），此处不再重复设置：
+  // 末尾再设一次会让中途 await 期间的 URL 重写把 locked=1 抹掉。
 
   if (messageTarget && currentConversationId.value === messageTarget.conversationId) {
     await locateRequestedMessage(messageTarget.messageId, seq)
@@ -2131,6 +2242,8 @@ async function locateRequestedMessage(messageId: string, hydrateId: number) {
 }
 
 function syncRouteState() {
+  // 缓存中的失活实例不能改写全局路由（否则会把当前实例的选择拉回去）。
+  if (!viewActive) return
   const query: Record<string, string> = {}
   if (selectedAgentId.value) query.agentId = String(selectedAgentId.value)
   if (currentConversationId.value) query.conversationId = currentConversationId.value
@@ -2139,6 +2252,9 @@ function syncRouteState() {
 }
 
 async function selectConversation(conv: Conversation, preserveMessageNavigation = false) {
+  // 用户主动打开某条会话时，以该会话的实际员工为准，作废上一步「选员工」
+  // 的待落地状态，避免它把随后带旧 agentId 的导航一直挡掉。
+  pendingAgentPick = null
   if (isMobile.value) convPanelOpen.value = false
   if (!preserveMessageNavigation) {
     messageNavigationSeq++

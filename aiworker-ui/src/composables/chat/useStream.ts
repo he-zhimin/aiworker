@@ -13,6 +13,10 @@ export type SSEEventType =
   | 'message_complete'
   | 'done'
   | 'error'
+  // Client-side synthetic event: the response body ended without a terminal
+  // event (servlet async timeout / proxy cut / backend restart). Lets useChat
+  // finalize the turn instead of leaving the bubble on 思考中 until refresh.
+  | 'stream_eof'
   | 'session'
   | 'message_start'
   // Agent 事件
@@ -246,8 +250,16 @@ export function useStream(options: UseStreamOptions): UseStreamReturn {
    */
   const seenEventIds = new Set<string>()
 
+  /** Whether the active connection already produced a terminal event. */
+  let terminalEventSeen = false
+  /** Guards the EOF fallback against events from superseded connections. */
+  let activeConnectSeq = 0
+
   // 触发事件
   const emit = (event: SSEEvent) => {
+    if (event.type === 'done' || event.type === 'error') {
+      terminalEventSeen = true
+    }
     // De-dup by server-assigned id. Events without an id (legacy / heartbeat)
     // bypass — they're either idempotent or carry their own dedup logic.
     if (event.id) {
@@ -305,6 +317,10 @@ export function useStream(options: UseStreamOptions): UseStreamReturn {
   const connect = async (body?: any) => {
     // 断开已有连接
     disconnect()
+
+    // Invalidate the previous connect's EOF fallback and start a fresh one.
+    const connectSeq = ++activeConnectSeq
+    terminalEventSeen = false
 
     parser = new SSEParser()
     error.value = null
@@ -463,6 +479,13 @@ export function useStream(options: UseStreamOptions): UseStreamReturn {
       }
 
       await read()
+
+      // EOF without done/error: the server closed the stream (servlet async
+      // timeout on a long run, proxy cut, restart). Surface it so the caller
+      // can finalize instead of hanging on "思考中" forever.
+      if (connectSeq === activeConnectSeq && !terminalEventSeen) {
+        emit({ type: 'stream_eof', data: {} })
+      }
       
     } catch (e) {
       if (e instanceof Error && e.name === 'AbortError') {
@@ -497,6 +520,9 @@ export function useStream(options: UseStreamOptions): UseStreamReturn {
 
   // 断开连接
   const disconnect = () => {
+    // Supersede the active connection so its EOF fallback cannot fire after
+    // an intentional disconnect / conversation switch.
+    activeConnectSeq++
     if (streamTimeoutTimer) {
       clearTimeout(streamTimeoutTimer)
       streamTimeoutTimer = null

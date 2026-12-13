@@ -79,6 +79,8 @@
             <div><dt>{{ t('requirements.columns.source') }}</dt><dd>{{ selected.source || '-' }}</dd></div>
             <div><dt>{{ t('requirements.detail.owner') }}</dt><dd>{{ selected.ownerId ?? '-' }}</dd></div>
             <div><dt>{{ t('requirements.columns.workflow') }}</dt><dd>{{ selected.workflowId ?? '-' }}</dd></div>
+            <div><dt>{{ t('requirements.create.baseBranchField') }}</dt><dd>{{ selected.baseBranch || '-' }}</dd></div>
+            <div><dt>{{ t('requirements.create.workBranchField') }}</dt><dd>{{ selected.workBranch || '-' }}</dd></div>
             <div><dt>{{ t('requirements.detail.conversation') }}</dt><dd>{{ selected.conversationId ?? '-' }}</dd></div>
             <div><dt>{{ t('requirements.detail.created') }}</dt><dd>{{ formatTime(selected.createTime) }}</dd></div>
             <div><dt>{{ t('requirements.detail.completed') }}</dt><dd>{{ formatTime(selected.completedAt) }}</dd></div>
@@ -86,6 +88,7 @@
           <p v-if="selected.description" class="req-desc">{{ selected.description }}</p>
 
           <div class="drawer-actions">
+            <button v-if="selected.workflowId" class="mc-btn mc-btn--primary" :disabled="busy" @click="runRequirement">{{ t('requirements.detail.runWorkflow') }}</button>
             <button class="mc-btn mc-btn--ghost" :disabled="busy" @click="syncDeliveries">{{ t('requirements.detail.sync') }}</button>
             <button
               v-if="selected.status !== 'completed' && selected.status !== 'cancelled'"
@@ -171,6 +174,14 @@
           </label>
           <p v-if="selectedCreateWorkflow && !selectedCreateWorkflow.latestRevisionId"
              class="field-hint">{{ t('requirements.create.workflowUnpublishedHint') }}</p>
+          <div class="form-row">
+            <label class="field">{{ t('requirements.create.baseBranchField') }}
+              <input v-model="createForm.baseBranch" class="form-input" placeholder="prd / main" />
+            </label>
+            <label class="field">{{ t('requirements.create.workBranchField') }}
+              <input v-model="createForm.workBranch" class="form-input" placeholder="feature/srm-xxx" />
+            </label>
+          </div>
           <div class="modal-actions">
             <button type="button" class="mc-btn mc-btn--ghost" @click="createOpen = false">{{ t('common.cancel') }}</button>
             <button type="submit" class="mc-btn mc-btn--primary" :disabled="busy">{{ t('requirements.create.submit') }}</button>
@@ -251,7 +262,9 @@ const deliveryForm = ref({
 })
 
 const createOpen = ref(false)
-const createForm = ref({ title: '', description: '', projectId: '', workflowId: '' })
+const createForm = ref({
+  title: '', description: '', projectId: '', workflowId: '', baseBranch: '', workBranch: '',
+})
 const projectOptions = ref<Array<{ id: number | string; label: string }>>([])
 const workflowOptions = ref<WorkflowSummary[]>([])
 const optionsLoading = ref(false)
@@ -326,7 +339,9 @@ async function refreshSelected() {
 }
 
 function openCreate() {
-  createForm.value = { title: '', description: '', projectId: '', workflowId: '' }
+  createForm.value = {
+    title: '', description: '', projectId: '', workflowId: '', baseBranch: '', workBranch: '',
+  }
   createOpen.value = true
   void loadBindOptions()
 }
@@ -378,6 +393,8 @@ async function createRequirement() {
     }
     if (createForm.value.projectId) payload.projectId = createForm.value.projectId
     if (createForm.value.workflowId) payload.workflowId = createForm.value.workflowId
+    if (createForm.value.baseBranch.trim()) payload.baseBranch = createForm.value.baseBranch.trim()
+    if (createForm.value.workBranch.trim()) payload.workBranch = createForm.value.workBranch.trim()
     const res = await requirementApi.create(payload)
     const created = res.data as unknown as Requirement
     mcToast.success(t('requirements.create.created', { id: created?.id ?? '' }))
@@ -388,6 +405,30 @@ async function createRequirement() {
     }
   } catch (e) {
     mcToast.error(t('requirements.create.failed', { msg: errorText(e) }))
+  } finally {
+    busy.value = false
+  }
+}
+
+async function runRequirement() {
+  const req = selected.value
+  if (!req?.workflowId) {
+    mcToast.error(t('requirements.detail.runNoWorkflow'))
+    return
+  }
+  busy.value = true
+  try {
+    const res = await workflowApi.runNow(Number(req.workflowId), {
+      requirementId: req.id,
+      projectId: req.projectId ?? undefined,
+      requirement: req.description || req.title,
+      branch: req.workBranch ?? undefined,
+      sourceBranch: req.baseBranch ?? undefined,
+    })
+    const run = res.data as unknown as { runId?: number | string }
+    mcToast.success(t('requirements.detail.runStarted', { id: run?.runId ?? '' }))
+  } catch (e) {
+    mcToast.error(t('requirements.detail.runFailed', { msg: errorText(e) }))
   } finally {
     busy.value = false
   }

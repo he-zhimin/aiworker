@@ -1,0 +1,114 @@
+{
+  "meta": {
+    "title": "2026 年度工作汇报",
+    "scenario": "report",
+    "pageTarget": 10,
+    "brand": "AIWorker"
+  },
+  "slides": [
+    {
+      "archetype": "cover",
+      "year": "2026",
+      "title": "2026年度工作汇报",
+      "author": "汇报人：张三",
+      "logo": "AIWorker"
+    },
+    {
+      "archetype": "toc",
+      "items": [
+        { "title": "年度回顾", "desc": "回顾全年目标完成情况与关键里程碑" },
+        { "title": "指标趋势", "desc": "交付量、按期率、质量与满意度走势" },
+        { "title": "下一步计划", "desc": "聚焦流程、平台、人才与数据四项举措" },
+        { "title": "保障措施", "desc": "组织机制、预算投入与风险应对安排" }
+      ]
+    },
+    {
+      "archetype": "section",
+      "number": "01",
+      "title": "年度工作回顾",
+      "subtitle": "2026.01 — 2026.11"
+    },
+    {
+      "archetype": "points4",
+      "header": "核心成果",
+      "subheader": "KEY RESULTS",
+      "items": [
+        { "title": "交付效率提升", "sub": "EFFICIENCY" },
+        { "title": "质量稳步改善", "sub": "QUALITY" },
+        { "title": "成本持续优化", "sub": "COST" },
+        { "title": "团队能力升级", "sub": "TALENT" }
+      ]
+    },
+    {
+      "archetype": "chart",
+      "title": "关键指标趋势",
+      "chart": {
+        "title": "月度交付量",
+        "categories": ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"],
+        "series": [
+          { "name": "交付量", "values": [72, 78, 85, 91, 96, 102, 108, 115, 121, 128, 132, 138] }
+        ]
+      },
+      "kpis": [
+        { "value": "1,280", "label": "交付总量" },
+        { "value": "96.4%", "label": "按期率" },
+        { "value": "38天", "label": "平均周期" },
+        { "value": "4.2", "label": "缺陷密度" },
+        { "value": "92分", "label": "满意度" }
+      ]
+    },
+    {
+      "archetype": "section",
+      "number": "02",
+      "title": "下一步计划",
+      "subtitle": "2027 年重点方向"
+    },
+    {
+      "archetype": "points4",
+      "header": "重点举措",
+      "subheader": "KEY ACTIONS",
+      "items": [
+        { "title": "流程标准化", "sub": "PROCESS" },
+        { "title": "平台一体化", "sub": "PLATFORM" },
+        { "title": "人才梯队化", "sub": "PEOPLE" },
+        { "title": "数据资产化", "sub": "DATA" }
+      ]
+    },
+    {
+      "archetype": "chart",
+      "title": "目标与基线",
+      "chart": {
+        "title": "季度目标进度",
+        "categories": ["Q1", "Q2", "Q3", "Q4"],
+        "series": [
+          { "name": "目标值", "values": [320, 350, 380, 410] }
+        ]
+      },
+      "kpis": [
+        { "value": "1,500", "label": "年度目标" },
+        { "value": "98%", "label": "目标按期率" },
+        { "value": "30天", "label": "周期目标" },
+        { "value": "3.8", "label": "质量目标" },
+        { "value": "95分", "label": "满意度目标" }
+      ]
+    },
+    {
+      "archetype": "themes4",
+      "header": "重点方向",
+      "subheader": "KEY THEMES",
+      "items": [
+        { "title": "客户成功", "sub": "CUSTOMER" },
+        { "title": "产品创新", "sub": "PRODUCT" },
+        { "title": "组织效能", "sub": "ORGANIZATION" },
+        { "title": "生态协同", "sub": "ECOSYSTEM" }
+      ]
+    },
+    {
+      "archetype": "ending",
+      "title": "感谢聆听",
+      "subtitle": "2026 年度工作汇报 · 张三",
+      "author": "汇报人：张三",
+      "logo": "AIWorker"
+    }
+  ]
+}

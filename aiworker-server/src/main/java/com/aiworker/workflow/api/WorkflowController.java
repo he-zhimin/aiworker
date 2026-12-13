@@ -1,6 +1,10 @@
 package com.aiworker.workflow.api;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.aiworker.codeproject.model.CodeProjectEntity;
+import com.aiworker.codeproject.service.CodeProjectService;
+import com.aiworker.requirement.model.RequirementEntity;
+import com.aiworker.requirement.repository.RequirementMapper;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +30,7 @@ import com.aiworker.workflow.runtime.WorkflowRunResult;
 import com.aiworker.workflow.runtime.WorkflowRunner;
 import com.aiworker.workflow.service.WorkflowService;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import com.aiworker.workspace.core.annotation.RequireWorkspaceRole;
@@ -50,6 +55,8 @@ public class WorkflowController {
     private final WorkflowAclPort aclPort;
     private final WorkflowGraphLoader graphLoader;
     private final WorkflowRunner workflowRunner;
+    private final CodeProjectService codeProjectService;
+    private final RequirementMapper requirementMapper;
     /** Optional — only present when the LLM module is wired (production).
      *  Tests that don't boot the chat-model factory get a null and the
      *  /draft/generate endpoint returns 503 instead of crashing. */
@@ -203,7 +210,8 @@ public class WorkflowController {
             throw new aiworkerException(409, "workflow published revision is not executable: workflowId="
                     + id + ", revisionId=" + workflow.getLatestRevisionId());
         }
-        Map<String, Object> inputs = body == null || body.inputs() == null ? Map.of() : body.inputs();
+        Map<String, Object> inputs = normalizeBranchInputs(
+                body == null || body.inputs() == null ? Map.of() : body.inputs(), workspaceId);
         WorkflowRunResult result = workflowRunner.run(loaded.graph(), new WorkflowRunRequest(
                 id,
                 loaded.revisionId(),
@@ -343,6 +351,70 @@ public class WorkflowController {
                     .body(buildCompileFailure(result.errors()));
         }
         return ResponseEntity.ok(R.ok());
+    }
+
+    /**
+     * Fill branch inputs from the matching code project so per-system branch
+     * models (prd/dev/main/test/uat) live in project config, not in every run.
+     * Explicit non-blank run inputs always win.
+     */
+    private Map<String, Object> normalizeBranchInputs(Map<String, Object> source, long workspaceId) {
+        Map<String, Object> inputs = new LinkedHashMap<>(source == null ? Map.of() : source);
+        Object rid = inputs.get("requirementId");
+        if (rid != null && !String.valueOf(rid).isBlank()) {
+            try {
+                RequirementEntity req = requirementMapper.selectById(Long.valueOf(String.valueOf(rid)));
+                if (req != null && req.getWorkspaceId() != null && req.getWorkspaceId() == workspaceId) {
+                    fillIfBlank(inputs, "requirement",
+                            req.getDescription() == null || req.getDescription().isBlank()
+                                    ? req.getTitle() : req.getDescription());
+                    if (req.getProjectId() != null) {
+                        fillIfBlank(inputs, "projectId", String.valueOf(req.getProjectId()));
+                    }
+                    fillIfBlank(inputs, "sourceBranch", req.getBaseBranch());
+                    fillIfBlank(inputs, "branch", req.getWorkBranch());
+                    fillIfBlank(inputs, "repositoryBranches", req.getRepositoryBranches());
+                }
+            } catch (NumberFormatException ignored) {
+                // non-numeric requirementId: leave inputs as-is
+            }
+        }
+        CodeProjectEntity project = null;
+        Object pid = inputs.get("projectId");
+        if (pid != null && !String.valueOf(pid).isBlank()) {
+            try {
+                project = codeProjectService.requireInWorkspace(Long.valueOf(String.valueOf(pid)), workspaceId);
+            } catch (NumberFormatException ignored) {
+                project = null;
+            }
+        }
+        if (project == null) {
+            project = codeProjectService.findByWorkspaceAndRepoUrl(
+                    workspaceId, asText(inputs.get("repository")));
+        }
+        if (project != null) {
+            fillIfBlank(inputs, "projectId", String.valueOf(project.getId()));
+            fillIfBlank(inputs, "repository", project.getRepoUrl());
+            fillIfBlank(inputs, "sourceBranch", project.getSourceBranch());
+            fillIfBlank(inputs, "testBranch", project.getIntegrateBranch());
+            fillIfBlank(inputs, "targetBranch", project.getTargetBranch());
+        }
+        fillIfBlank(inputs, "sourceBranch", "prd");
+        fillIfBlank(inputs, "testBranch", "dev");
+        fillIfBlank(inputs, "targetBranch", "prd");
+        return inputs;
+    }
+
+    private static String asText(Object value) {
+        return value == null ? null : String.valueOf(value);
+    }
+
+    private static void fillIfBlank(Map<String, Object> inputs, String key, String value) {
+        if (value == null || value.isBlank()) return;
+        Object current = inputs.get(key);
+        if (current == null || String.valueOf(current).isBlank()) {
+            inputs.put(key, value);
+        }
     }
 
     public record ManualRunRequest(Map<String, Object> inputs) {}

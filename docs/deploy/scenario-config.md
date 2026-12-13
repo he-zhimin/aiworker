@@ -90,7 +90,11 @@ node scripts/build.js --repo {repo} {options}
 | `gitea` | `{provider_api_base}/api/v1/repos/{ref}/pulls` | `Authorization: token` |
 | `none` | 不创建，工具返回可读错误 | — |
 
-令牌只从环境变量读取：`AIWORKER_PR_TOKEN`（兼容旧变量 `AIWORKER_GITLAB_TOKEN`，启动日志会提示迁移）。令牌不落库、不写日志。
+令牌解析优先级：代码项目的「仓库凭证」（`aiworker_code_project.git_token_cipher`，AES 密文，界面只写不回显）→ `AIWORKER_PR_TOKEN_PROJECT_<projectId>` → `AIWORKER_PR_TOKEN_WS_<workspaceId>` → `AIWORKER_PR_TOKEN`。旧变量 `AIWORKER_GITLAB_TOKEN` 不再读取，请迁移到项目凭证或 `AIWORKER_PR_TOKEN`。
+
+clone 与 `git_ops` 的 fetch/push 使用同一份项目凭证，env 兜底顺序为 `AIWORKER_GIT_TOKEN_PROJECT_<projectId>` → `AIWORKER_GIT_TOKEN_WS_<workspaceId>` → `AIWORKER_GIT_TOKEN`。令牌不写日志或命令行参数；git 错误信息经脱敏后返回。
+
+仓库凭证的加密密钥来自 `AIWORKER_CREDENTIAL_ENCRYPT_KEY`，未设置时回落到 `AIWORKER_DATASOURCE_ENCRYPT_KEY`；至少 16 个字符，未配置时界面保存凭证会返回明确错误，不会静默写入明文或弱密钥密文。连接探测超时由 `AIWORKER_CODE_PROJECT_CONNECTION_TIMEOUT_SECONDS` 控制（默认 15 秒）。
 
 ### 从旧配置迁移
 

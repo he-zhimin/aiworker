@@ -205,6 +205,18 @@
             <el-input v-model="form.defaultBranch" placeholder="main" />
           </label>
           <label class="field">
+            <span class="field-label">{{ t('settings.codeProjects.sourceBranch') }}</span>
+            <el-input v-model="form.sourceBranch" placeholder="prd / main" />
+          </label>
+          <label class="field">
+            <span class="field-label">{{ t('settings.codeProjects.integrateBranch') }}</span>
+            <el-input v-model="form.integrateBranch" placeholder="dev / test / uat" />
+          </label>
+          <label class="field">
+            <span class="field-label">{{ t('settings.codeProjects.targetBranch') }}</span>
+            <el-input v-model="form.targetBranch" placeholder="prd / main" />
+          </label>
+          <label class="field">
             <span class="field-label">{{ t('settings.codeProjects.localPath') }}</span>
             <el-input v-model="form.localPath" placeholder="/data/srm" />
           </label>
@@ -229,6 +241,35 @@
             <span class="field-label">{{ t('settings.codeProjects.providerProjectRef') }}</span>
             <el-input v-model="form.providerProjectRef" placeholder="group/repo" />
           </label>
+        </div>
+      </div>
+
+      <div class="dialog-section">
+        <h4 class="dialog-heading">{{ t('settings.codeProjects.sectionCredentials') }}</h4>
+        <div class="dialog-grid">
+          <label class="field">
+            <span class="field-label">{{ t('settings.codeProjects.gitUsername') }}</span>
+            <el-input v-model="form.gitUsername" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span class="field-label">{{ t('settings.codeProjects.gitToken') }}</span>
+            <el-input
+              v-model="form.gitToken"
+              type="password"
+              show-password
+              autocomplete="new-password"
+              :placeholder="tokenPlaceholder"
+            />
+          </label>
+          <p class="field-hint field--wide">{{ t('settings.codeProjects.credentialsHint') }}</p>
+          <div class="field field--wide credential-actions">
+            <button class="mc-btn mc-btn--secondary" :disabled="!editingId || testing" @click="testCredential">
+              {{ testing ? t('settings.codeProjects.testing') : t('settings.codeProjects.testConnection') }}
+            </button>
+            <button class="mc-btn mc-btn--ghost" :disabled="!form.gitTokenMasked" @click="clearCredential">
+              {{ t('settings.codeProjects.clearToken') }}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -358,11 +399,17 @@ interface ProjectForm {
   enabled: boolean
   repoUrl: string
   defaultBranch: string
+  sourceBranch: string
+  integrateBranch: string
+  targetBranch: string
   localPath: string
   vcs: string
   provider: string
   providerApiBase: string
   providerProjectRef: string
+  gitUsername: string
+  gitToken: string
+  gitTokenMasked: string
   buildSystem: string
   buildCommand: string
   testCommand: string
@@ -380,11 +427,17 @@ const emptyForm = (): ProjectForm => ({
   enabled: true,
   repoUrl: '',
   defaultBranch: 'main',
+  sourceBranch: 'prd',
+  integrateBranch: 'dev',
+  targetBranch: 'prd',
   localPath: '',
   vcs: 'git',
   provider: 'none',
   providerApiBase: '',
   providerProjectRef: '',
+  gitUsername: '',
+  gitToken: '',
+  gitTokenMasked: '',
   buildSystem: 'none',
   buildCommand: '',
   testCommand: '',
@@ -400,6 +453,11 @@ const editingId = ref<string | null>(null)
 const saving = ref(false)
 const formError = ref('')
 const form = reactive<ProjectForm>(emptyForm())
+const tokenDirty = ref(false)
+const testing = ref(false)
+const tokenPlaceholder = computed(() => form.gitTokenMasked
+  ? t('settings.codeProjects.gitTokenConfigured', { masked: form.gitTokenMasked })
+  : t('settings.codeProjects.gitTokenNotConfigured'))
 
 async function loadDomains() {
   loading.value = true
@@ -500,6 +558,7 @@ function resetForm(next: ProjectForm) {
 function openCreate() {
   editingId.value = null
   formError.value = ''
+  tokenDirty.value = false
   resetForm(emptyForm())
   dialogVisible.value = true
 }
@@ -507,6 +566,7 @@ function openCreate() {
 function openEdit(p: CodeProject) {
   editingId.value = String(p.id)
   formError.value = ''
+  tokenDirty.value = false
   resetForm({
     name: p.name ?? '',
     slug: p.slug ?? '',
@@ -514,11 +574,17 @@ function openEdit(p: CodeProject) {
     enabled: p.enabled !== 0,
     repoUrl: p.repoUrl ?? '',
     defaultBranch: p.defaultBranch ?? '',
+    sourceBranch: p.sourceBranch ?? p.defaultBranch ?? 'prd',
+    integrateBranch: p.integrateBranch ?? 'dev',
+    targetBranch: p.targetBranch ?? p.defaultBranch ?? 'prd',
     localPath: p.localPath ?? '',
     vcs: p.vcs || 'git',
     provider: p.provider || 'none',
     providerApiBase: p.providerApiBase ?? '',
     providerProjectRef: p.providerProjectRef ?? '',
+    gitUsername: p.gitUsername ?? '',
+    gitToken: '',
+    gitTokenMasked: p.gitTokenMasked ?? '',
     buildSystem: p.buildSystem || 'none',
     buildCommand: p.buildCommand ?? '',
     testCommand: p.testCommand ?? '',
@@ -554,11 +620,15 @@ async function submitProject() {
     enabled: form.enabled ? 1 : 0,
     repoUrl: form.repoUrl.trim(),
     defaultBranch: form.defaultBranch.trim(),
+    sourceBranch: form.sourceBranch.trim(),
+    integrateBranch: form.integrateBranch.trim(),
+    targetBranch: form.targetBranch.trim(),
     localPath: form.localPath.trim(),
     vcs: form.vcs,
     provider: form.provider,
     providerApiBase: form.providerApiBase.trim(),
     providerProjectRef: form.providerProjectRef.trim(),
+    gitUsername: form.gitUsername.trim(),
     buildSystem: form.buildSystem,
     buildCommand: form.buildCommand.trim(),
     testCommand: form.testCommand.trim(),
@@ -568,6 +638,7 @@ async function submitProject() {
     nodeHome: form.nodeHome.trim(),
     envJson: form.envJson.trim(),
   }
+  if (tokenDirty.value) payload.gitToken = form.gitToken.trim()
   saving.value = true
   try {
     if (editingId.value) {
@@ -578,11 +649,36 @@ async function submitProject() {
       mcToast.success(t('settings.codeProjects.created'))
     }
     dialogVisible.value = false
+    tokenDirty.value = false
     await loadProjects()
   } catch (e: any) {
     formError.value = e?.message ?? String(e)
   } finally {
     saving.value = false
+  }
+}
+
+function clearCredential() {
+  form.gitToken = ''
+  form.gitTokenMasked = ''
+  tokenDirty.value = true
+}
+
+async function testCredential() {
+  if (!editingId.value) return
+  testing.value = true
+  try {
+    const response: any = await codeProjectApi.testConnection(editingId.value)
+    const result = response?.data ?? response
+    if (result?.ok) {
+      mcToast.success(t('settings.codeProjects.testOk', { n: result.headCount ?? 0 }))
+    } else {
+      mcToast.error(t('settings.codeProjects.testFailed', { msg: result?.message ?? '' }))
+    }
+  } catch (e: any) {
+    mcToast.error(t('settings.codeProjects.testFailed', { msg: e?.message ?? String(e) }))
+  } finally {
+    testing.value = false
   }
 }
 
@@ -666,6 +762,8 @@ onMounted(() => {
 .field--wide { grid-column: span 2; }
 .field--switch { align-items: flex-start; }
 .field-label { font-size: 12px; font-weight: 600; color: var(--mc-text-secondary); }
+.field-hint { margin: 0; font-size: 12px; color: var(--mc-text-tertiary); }
+.credential-actions { flex-direction: row; gap: 10px; flex-wrap: wrap; }
 .full-width { width: 100%; }
 
 .table-card { padding: 0; overflow-x: auto; }

@@ -82,7 +82,8 @@ public class AcpDelegationService {
         boolean trusted = !Boolean.FALSE.equals(endpoint.getTrusted());
         String resolvedCwd = runtimeSupport.resolveCwd(endpoint, cwdHint);
         List<String> args = endpointService.parseArgs(endpoint);
-        Map<String, String> env = endpointService.parseEnv(endpoint);
+        Map<String, String> env = runtimeSupport.withClaudeExecutableHint(
+                endpoint, endpointService.parseEnv(endpoint));
         long handshakeTimeoutMs = Math.max(1, props.getAcpDelegation().getHandshakeTimeoutSecs()) * 1000L;
         long promptTimeoutMs = Math.max(1, props.getAcpDelegation().getPromptTimeoutSecs()) * 1000L;
 

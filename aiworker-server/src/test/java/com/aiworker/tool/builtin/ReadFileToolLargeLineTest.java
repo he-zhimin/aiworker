@@ -40,7 +40,7 @@ class ReadFileToolLargeLineTest {
         // locale-agnostic and the answer covers every varargs arity uniformly.
         I18nService i18n = mock(I18nService.class, inv ->
                 "msg".equals(inv.getMethod().getName()) ? inv.getArgument(0) : null);
-        tool = new ReadFileTool(i18n);
+        tool = new ReadFileTool(i18n, null);
         // Ensure no workspace boundary is active so absolute temp paths validate.
         // The fallback root is JVM-static and may have been registered by an
         // earlier Spring test in the same fork; clear it and restore after.

@@ -56,6 +56,15 @@ final class PrHttp {
         return send(builder.build());
     }
 
+    static Response putJson(URI uri, Map<String, String> headers, String jsonBody) {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(uri)
+                .timeout(REQUEST_TIMEOUT)
+                .header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString(jsonBody == null ? "{}" : jsonBody));
+        headers.forEach(builder::header);
+        return send(builder.build());
+    }
+
     static Response getJson(URI uri, Map<String, String> headers) {
         HttpRequest.Builder builder = HttpRequest.newBuilder(uri)
                 .timeout(REQUEST_TIMEOUT)

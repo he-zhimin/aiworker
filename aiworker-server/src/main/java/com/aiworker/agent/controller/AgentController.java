@@ -139,8 +139,14 @@ public class AgentController {
             // provider/model chain → global default.
             primary = providerRouter.resolveAgentPrimary(id, agent.getModelName());
         } catch (Exception e) {
-            // No default model configured yet — return a capabilities snapshot that
-            // tells the UI "we can't say anything about this agent's modalities".
+            primary = null;
+        }
+        // resolveAgentPrimary returns null (rather than throwing) when neither the
+        // agent, its preferred chain, nor a global default model is configured. A
+        // try/catch cannot guard that, so check explicitly — otherwise the NPE here
+        // turns every employee switch into a 500 and the chat page silently loses
+        // its model hint.
+        if (primary == null) {
             return R.ok(AgentCapabilitiesVO.builder()
                     .agentId(id)
                     .modelName("")

@@ -135,6 +135,13 @@ aiworker:
   # AES key used for external datasource passwords. No default is compiled in.
   datasource:
     encrypt-key: ${AIWORKER_DATASOURCE_ENCRYPT_KEY:}
+  # AES key used for code-project git credentials. Falls back to the datasource
+  # key when unset. No default is compiled in; writes are rejected when absent.
+  credential:
+    encrypt-key: ${AIWORKER_CREDENTIAL_ENCRYPT_KEY:}
+  code-project:
+    # Timeout for the repository connectivity probe in seconds.
+    connection-timeout-seconds: ${AIWORKER_CODE_PROJECT_CONNECTION_TIMEOUT_SECONDS:15}
   storage:
     # 服务端落盘数据根目录（头像、生成的文档、TTS 音频、通道暂存）。
     # 相对路径按进程工作目录解析；Docker 部署建议指向持久化卷。

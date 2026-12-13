@@ -104,6 +104,14 @@ public class ModelConfigController {
     public R<ActiveModelsInfo> getActiveModel() {
         ModelConfigEntity model = modelConfigService.getDefaultModel();
         ActiveModelsInfo info = new ActiveModelsInfo();
+        // No default model configured yet: return an empty active slot instead of
+        // throwing an NPE. The chat UI already treats a missing activeLlm as
+        // "use the agent/global fallback", so a 500 here only breaks employee
+        // switching and model hints for no reason.
+        if (model == null) {
+            info.setActiveLlm(null);
+            return R.ok(info);
+        }
         info.setActiveLlm(new ModelSlotConfig(model.getProvider(), model.getModelName()));
         return R.ok(info);
     }

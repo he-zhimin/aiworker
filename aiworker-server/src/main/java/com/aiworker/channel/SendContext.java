@@ -36,11 +36,15 @@ import java.util.Map;
  *                      passthrough paths where no row was created
  * @param extra         open-ended map; must never be null — use
  *                      {@link #empty()} if no extras
+ * @param replyReference 本次外发消息对应的入站消息引用；渠道据此建立原生
+ *                      回复关系或在正文前加引用行。null 表示无需引用
+ *                      （例如定时任务的主动推送）
  */
 public record SendContext(
         String feedbackId,
         Long savedMessageId,
-        Map<String, Object> extra
+        Map<String, Object> extra,
+        ReplyReference replyReference
 ) {
 
     public SendContext {
@@ -50,7 +54,19 @@ public record SendContext(
         }
     }
 
-    private static final SendContext EMPTY = new SendContext(null, null, Map.of());
+    /** 兼容旧调用方（只关心 feedback / messageId 两个侧信道）。 */
+    public SendContext(String feedbackId, Long savedMessageId, Map<String, Object> extra) {
+        this(feedbackId, savedMessageId, extra, null);
+    }
+
+    private static final SendContext EMPTY = new SendContext(null, null, Map.of(), null);
+
+    /** 仅携带回复引用时的便捷构造；引用为空时返回共享的空上下文。 */
+    public static SendContext forReply(ReplyReference replyReference) {
+        return replyReference == null
+                ? EMPTY
+                : new SendContext(null, null, Map.of(), replyReference);
+    }
 
     /**
      * Reusable empty context. Adapters and callers that have no
